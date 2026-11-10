@@ -106,6 +106,7 @@ Field :: enum {
 	Step_Bg,
 	Trigger_Name,
 	Trigger_Interval,
+	Trigger_Key,
 	Trigger_Variable,
 	Trigger_Value,
 	Bundle_Path,

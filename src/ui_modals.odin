@@ -948,6 +948,8 @@ trigger_event_label :: proc(e: string) -> string {
 	case "var_change": return "Variable changes"
 	case "focus": return "App focus changes"
 	case "device": return "Deck connects or disconnects"
+	case "key_hold": return "Key held"
+	case "key_double": return "Key double-tapped"
 	}
 	return e
 }
@@ -1033,19 +1035,33 @@ ui_triggers_modal :: proc(app: ^App) {
 		yy += 44
 		ui_label(app, "EVENT", rx, yy)
 		yy += 8
-		events := []string{"interval", "var_change", "focus", "device"}
+		events := []string{"interval", "var_change", "focus", "device", "key_hold", "key_double"}
 		eidx := 0
 		for e, i in events { if e == t.event { eidx = i } }
-		ne := ui_segmented(app, rx, yy, rw, 30, []string{"Interval", "Variable", "Focus", "Deck"}, eidx)
+		ne := ui_segmented(app, rx, yy, rw, 30, []string{"Interval", "Variable", "Focus", "Deck", "Hold", "Double"}, eidx)
 		if ne != eidx {
 			t.event = events[ne]
 			if t.event != "var_change" { t.variable = ""; t.value = "" }
+			if t.event == "key_hold" && t.interval_ms < 250 { t.interval_ms = 600 }
 			app.trigger_edit_scroll = 0
 			app_reset_trigger_runtime(app)
 			app_mark_dirty(app)
 		}
 		yy += 44
-		if t.event == "interval" {
+		if t.event == "key_hold" || t.event == "key_double" {
+			ui_label(app, "KEY INDEX", rx, yy)
+			yy += 8
+			ui_text_field(app, .Trigger_Key, rx, yy, 120, 32, fmt.tprintf("%d", t.key_index), "0")
+			draw_text(&app.cache, "Stream Deck keys are 0-based; dial presses follow the physical keys.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
+			yy += 40
+			if t.event == "key_hold" {
+				ui_label(app, "HOLD (MILLISECONDS)", rx, yy)
+				yy += 8
+				ui_text_field(app, .Trigger_Interval, rx, yy, 120, 32, fmt.tprintf("%d", t.interval_ms), "600")
+				draw_text(&app.cache, "The normal key action also runs on press; set it to none for hold-only.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
+				yy += 44
+			}
+		} else if t.event == "interval" {
 			ui_label(app, "INTERVAL (SECONDS)", rx, yy)
 			yy += 8
 			ui_text_field(app, .Trigger_Interval, rx, yy, rw, 32, fmt.tprintf("%d", max(1, t.interval_ms / 1000)), "60")

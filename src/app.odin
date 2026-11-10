@@ -44,6 +44,12 @@ App :: struct {
 	device_last_event: string,
 	device_event_count: int,
 	device_was_disconnected: bool,
+	focus_last_result: string,
+	focus_last_at: f64,
+	key_down: [32]bool,
+	key_down_at: [32]f64,
+	key_last_up: [32]f64,
+	key_hold_fired: [32]bool,
 	no_device:      bool,
 	plugins:        ^plugins.Plugin_Host,
 	plugin_dir:     string,
@@ -1121,6 +1127,7 @@ app_shutdown :: proc(app: ^App) {
 	if len(app.device_last_event) > 0 { delete(app.device_last_event) }
 	if len(app.device_hint) > 0 { delete(app.device_hint) }
 	if len(app.log_path) > 0 { delete(app.log_path) }
+	if len(app.focus_last_result) > 0 { delete(app.focus_last_result) }
 	idle.shutdown()
 	app_clear_image_cache(app)
 	tex_cache_destroy(&app.cache)
@@ -3631,6 +3638,9 @@ app_sync_focus :: proc(app: ^App) {
 				if len(app.active_instance) > 0 { delete(app.active_instance) }
 				app.active_app = strings.clone(ident.canonical)
 				app.active_instance = strings.clone(inst)
+				if len(app.focus_last_result) > 0 { delete(app.focus_last_result) }
+				app.focus_last_result = strings.clone("Focus changed")
+				app.focus_last_at = app_now()
 				if app.cfg.settings.auto_profiles {
 					matched := -1
 					best_rank := 0
@@ -3652,6 +3662,9 @@ app_sync_focus :: proc(app: ^App) {
 						app_remember_profile(app)
 						app_refresh(app, true)
 						app.auto_switched = true
+						if len(app.focus_last_result) > 0 { delete(app.focus_last_result) }
+						app.focus_last_result = strings.clone(fmt.tprintf("Switched to %s", app.cfg.profiles[matched].name))
+						app.focus_last_at = app_now()
 						app_toast(app, fmt.tprintf("Profile: %s", app.cfg.profiles[matched].name))
 					} else if matched < 0 && app.auto_switched {
 						for prof, i in app.cfg.profiles {
@@ -3670,6 +3683,9 @@ app_sync_focus :: proc(app: ^App) {
 							}
 						}
 						app.auto_switched = false
+						if len(app.focus_last_result) > 0 { delete(app.focus_last_result) }
+						app.focus_last_result = strings.clone("No profile match")
+						app.focus_last_at = app_now()
 					}
 				}
 			}
@@ -3682,6 +3698,51 @@ app_sync_focus :: proc(app: ^App) {
 			app.active_instance = ""
 		}
 		if len(cls) > 0 { delete(cls) }
+	}
+}
+
+app_fire_key_triggers :: proc(app: ^App, index: int, event: string) {
+	now := app_now()
+	for &t, i in app.cfg.triggers {
+		if i >= 32 || !t.enabled || t.event != event || t.key_index != index { continue }
+		if now < app.trigger_cooldown_until[i] { continue }
+		if !app_trigger_condition(app, &t) { continue }
+		app_fire_trigger(app, &t, i)
+		app.trigger_cooldown_until[i] = now + 2.0
+	}
+}
+
+app_note_key_event :: proc(app: ^App, index: int, down: bool) {
+	if index < 0 || index >= 32 { return }
+	if down {
+		now := app_now()
+		if app.key_last_up[index] > 0 && now - app.key_last_up[index] <= 0.30 {
+			app_fire_key_triggers(app, index, "key_double")
+			app.key_last_up[index] = 0
+		}
+		app.key_down[index] = true
+		app.key_down_at[index] = now
+		app.key_hold_fired[index] = false
+	} else {
+		app.key_down[index] = false
+		app.key_last_up[index] = app_now()
+	}
+}
+
+app_run_key_hold_triggers :: proc(app: ^App) {
+	now := app_now()
+	for index in 0 ..< 32 {
+		if !app.key_down[index] || app.key_hold_fired[index] { continue }
+		for &t, i in app.cfg.triggers {
+			if i >= 32 || !t.enabled || t.event != "key_hold" || t.key_index != index { continue }
+			hold := f64(max(250, min(10000, t.interval_ms))) / 1000.0
+			if now - app.key_down_at[index] < hold { continue }
+			if now < app.trigger_cooldown_until[i] { continue }
+			if !app_trigger_condition(app, &t) { continue }
+			app_fire_trigger(app, &t, i)
+			app.trigger_cooldown_until[i] = now + 2.0
+			app.key_hold_fired[index] = true
+		}
 	}
 }
 
@@ -3698,6 +3759,7 @@ app_handle_device_events :: proc(app: ^App) {
 			app_screen_wake(app)
 			continue
 		}
+		app_note_key_event(app, e.index, e.down)
 		if !e.down && e.index >= 0 && e.index < 32 && app.down_ptt[e.index] {
 			target := app.down_ptt_targets[e.index]
 			if len(target) == 0 { target = "mic" }
@@ -3888,6 +3950,7 @@ app_run_triggers :: proc(app: ^App) {
 	device_changed := app.trigger_seen_device != app.device_present
 	for &t, i in app.cfg.triggers {
 		if i >= 32 { break }
+		if t.event == "key_hold" || t.event == "key_double" { continue }
 		value, has_value := vars.get(&app.var_registry, t.variable)
 		changed := false
 		if t.event == "var_change" && len(t.variable) > 0 {
@@ -4289,6 +4352,7 @@ app_update :: proc(app: ^App) {
 		app_toast(app, "Stream Deck disconnected")
 	}
 	app_handle_device_events(app)
+	app_run_key_hold_triggers(app)
 	app_run_pending(app)
 	app_apply_plugin_settings(app)
 
@@ -4415,6 +4479,10 @@ app_commit_field :: proc(app: ^App) {
 	case .Trigger_Name:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
 			app.cfg.triggers[app.selected_trigger].name = strings.clone(value)
+		}
+	case .Trigger_Key:
+		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
+			if n, ok := strconv.parse_int(value); ok { app.cfg.triggers[app.selected_trigger].key_index = clamp(n, 0, 31) }
 		}
 	case .Trigger_Interval:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {

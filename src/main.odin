@@ -769,6 +769,26 @@ ui_selftest :: proc(app: ^App) -> bool {
 	neo, neo_ok := device.find_model(0x009a)
 	check(neo_ok && neo.touch_keys == 2, "Neo touch keys are represented", &pass, &fail)
 
+	app.cfg.triggers = make([]config.Trigger, 1)
+	app.trigger_cooldown_until[0] = 0
+	app.cfg.triggers[0] = config.Trigger{id = "t-hold", name = "Hold", enabled = true, event = "key_hold", key_index = 0, interval_ms = 250, actions = make([]config.Action, 1)}
+	app.cfg.triggers[0].actions[0] = config.action_set_var("hold_fired", "yes", "set")
+	app.key_down[0] = true
+	app.key_down_at[0] = app_now() - 0.3
+	app.key_hold_fired[0] = false
+	app_run_key_hold_triggers(app)
+	_, hold_ok := vars.get(&app.var_registry, "hold_fired")
+	check(hold_ok, "key hold trigger fires", &pass, &fail)
+	app.key_down[0] = false
+	app.cfg.triggers[0] = config.Trigger{id = "t-double", name = "Double", enabled = true, event = "key_double", key_index = 0, actions = make([]config.Action, 1)}
+	app.cfg.triggers[0].actions[0] = config.action_set_var("double_fired", "yes", "set")
+	app.trigger_cooldown_until[0] = 0
+	app.key_last_up[0] = app_now() - 0.1
+	app_note_key_event(app, 0, true)
+	_, double_ok := vars.get(&app.var_registry, "double_fired")
+	check(double_ok, "key double trigger fires", &pass, &fail)
+	app_note_key_event(app, 0, false)
+
 	app.modal = old_modal
 
 	fmt.println("selftest:", pass, "passed,", fail, "failed")
@@ -845,6 +865,9 @@ print_usage :: proc() {
 	fmt.println("  --no-tray              do not start the tray helper")
 	fmt.println("  --reset-config         back up and recreate config.json")
 	fmt.println("  --doctor               print a setup/environment diagnostic and exit")
+	fmt.println("  --backup-config PATH   copy config.json to PATH and exit")
+	fmt.println("  --restore-config PATH  validate and restore config.json from PATH, then exit")
+	fmt.println("  --check-update         ask GitHub for the latest release tag and exit")
 	fmt.println("  --log-file PATH        mirror stdout/stderr to a log file")
 	fmt.println("  --debug                enable debug behavior")
 	fmt.println()
@@ -892,10 +915,13 @@ main :: proc() {
 	reset_config := false
 	doctor := false
 	log_path := ""
+	backup_config_arg := ""
+	restore_config_arg := ""
+	check_update := false
 	select_set, page_set, scroll_set, scale_set := false, false, false, false
 	args := os.args
 	for i := 1; i < len(args); i += 1 {
-		needs_value := args[i] == "--screenshot" || args[i] == "--select" || args[i] == "--page" || args[i] == "--scale" || args[i] == "--scroll" || args[i] == "--mouse" || args[i] == "--modal" || args[i] == "--install-plugin" || args[i] == "--plugin-dir" || args[i] == "--log-file" || args[i] == "--window" || args[i] == "--settings-tab"
+		needs_value := args[i] == "--screenshot" || args[i] == "--select" || args[i] == "--page" || args[i] == "--scale" || args[i] == "--scroll" || args[i] == "--mouse" || args[i] == "--modal" || args[i] == "--install-plugin" || args[i] == "--plugin-dir" || args[i] == "--log-file" || args[i] == "--window" || args[i] == "--settings-tab" || args[i] == "--backup-config" || args[i] == "--restore-config"
 		if needs_value && i + 1 >= len(args) {
 			fmt.eprintf("starkad: %s requires a value\n", args[i])
 			os.exit(2)
@@ -949,6 +975,14 @@ main :: proc() {
 			reset_config = true
 		} else if args[i] == "--doctor" {
 			doctor = true
+		} else if args[i] == "--check-update" {
+			check_update = true
+		} else if args[i] == "--backup-config" && i + 1 < len(args) {
+			backup_config_arg = args[i + 1]
+			i += 1
+		} else if args[i] == "--restore-config" && i + 1 < len(args) {
+			restore_config_arg = args[i + 1]
+			i += 1
 		} else if args[i] == "--log-file" && i + 1 < len(args) {
 			log_path = args[i + 1]
 			i += 1
@@ -994,6 +1028,38 @@ main :: proc() {
 	}
 	if reset_config {
 		if !config.reset_config() { os.exit(1) }
+		return
+	}
+	if len(backup_config_arg) > 0 {
+		if !config.backup_config(backup_config_arg) { os.exit(1) }
+		fmt.println("starkad: config backed up to", backup_config_arg)
+		return
+	}
+	if len(restore_config_arg) > 0 {
+		if !config.restore_config(restore_config_arg) { os.exit(1) }
+		fmt.println("starkad: config restored; restart the editor")
+		return
+	}
+	if check_update {
+		if !tool_exists("curl") {
+			fmt.println("Check updates: install curl, or open https://github.com/syzygyhack/starkad/releases")
+			return
+		}
+		data := actions.run_capture([]string{"curl", "-fsSL", "--max-time", "6", "https://api.github.com/repos/syzygyhack/starkad/releases/latest"})
+		defer delete(data)
+		if len(data) == 0 {
+			fmt.println("Check updates: no release metadata available")
+			return
+		}
+		key := "\"tag_name\":"
+		idx := strings.index(data, key)
+		if idx < 0 { fmt.println("Check updates: unexpected release metadata"); return }
+		rest := strings.trim_space(data[idx + len(key):])
+		if len(rest) < 2 || rest[0] != '"' { fmt.println("Check updates: unexpected release metadata"); return }
+		end := strings.index(rest[1:], "\"")
+		if end < 0 { fmt.println("Check updates: unexpected release metadata"); return }
+		tag := rest[1:end + 1]
+		fmt.println("Starkad", APP_VERSION, "· latest release", tag)
 		return
 	}
 	if doctor {

@@ -379,7 +379,14 @@ ui_settings_automation :: proc(app: ^App, x, y0, w: f32) -> f32 {
 			app_toast(app, app.cfg.settings.auto_profiles ? "App switching on" : "App switching off")
 		}
 	}
-	y += UI_TOGGLE_H + UI_SECTION_GAP
+	y += UI_TOGGLE_H + 10
+	focus_b := actions.focus_backend()
+	focus_name := len(app.active_app) > 0 ? app.active_app : "none"
+	draw_text(&app.cache, fmt.tprintf("Backend: %s · Focus: %s", focus_b, focus_name), x, y, 11, .Medium, TEXT_DIM, w)
+	y += 18
+	last := len(app.focus_last_result) > 0 ? app.focus_last_result : "No focus change seen yet"
+	draw_text(&app.cache, last, x, y, 11, .Medium, app.cfg.settings.auto_profiles ? TEXT_MUTED : TEXT_DIM, w)
+	y += UI_SECTION_GAP
 
 	y = ui_settings_section(app, "VARIABLES", x, y)
 	var_h: f32 = 52 + f32(max(1, len(app.cfg.variables))) * 22
@@ -423,6 +430,15 @@ ui_settings_data :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		app_start_file_picker(app, .Bundle, .Bundle, "Choose a Starkad bundle", app.bundle_path)
 	}
 	y += UI_CONTROL_H + UI_SECTION_GAP
+	y = ui_settings_section(app, "CONFIGURATION BACKUP", x, y)
+	ui_settings_card(app, x, y, w, 100)
+	draw_text(&app.cache, config.backup_path(), x + UI_CARD_PAD, y + 26, 12, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2 - 128)
+	draw_text(&app.cache, "A copy is kept automatically before each save.", x + UI_CARD_PAD, y + 46, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2 - 128)
+	draw_text(&app.cache, "Restore: starkad --restore-config PATH (restart afterwards).", x + UI_CARD_PAD, y + 64, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+	if ui_settings_button(app, x + w - UI_CARD_PAD - 124, y + 28, 124, "Back up now", "download") {
+		if config.backup_config() { app_toast(app, "Configuration backed up") } else { app_toast(app, "Could not write backup") }
+	}
+	y += 100 + UI_SECTION_GAP
 	y = ui_settings_section(app, "CONFIGURATION FILE", x, y)
 	ui_settings_card(app, x, y, w, 62)
 	draw_text(&app.cache, config.config_path(), x + UI_CARD_PAD, y + 26, 12, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)

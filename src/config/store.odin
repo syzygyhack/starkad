@@ -19,6 +19,42 @@ config_path :: proc() -> string {
 	return fmt.tprintf("%s/config.json", config_dir())
 }
 
+backup_path :: proc() -> string {
+	return fmt.tprintf("%s/config.json.bak", config_dir())
+}
+
+backup_config :: proc(dest: string = "") -> bool {
+	src := config_path()
+	if !os.exists(src) { return false }
+	target := len(dest) > 0 ? dest : backup_path()
+	if err := os.copy_file(target, src); err != nil { return false }
+	_ = os.change_mode(target, os.perm_number(0o600))
+	return true
+}
+
+// restore_config validates a backup before replacing the live file. The caller
+// must restart Starkad: the in-memory Config is not mutated underneath the UI.
+restore_config :: proc(src: string) -> bool {
+	if len(src) == 0 || !os.exists(src) { return false }
+	data, err := os.read_entire_file_from_path(src, context.allocator)
+	if err != nil { return false }
+	defer delete(data)
+	cfg: Config
+	if json.unmarshal(data, &cfg) != nil || cfg.version != 1 || len(cfg.profiles) == 0 { return false }
+	dst := config_path()
+	_ = backup_config()
+	tmp := fmt.tprintf("%s.restore.%d.%d", dst, os.get_pid(), time.time_to_unix_nano(time.now()))
+	f, oerr := os.open(tmp, {.Write, .Create, .Excl}, os.perm_number(0o600))
+	if oerr != nil { return false }
+	written, werr := os.write(f, data)
+	if werr != nil || written != len(data) { _ = os.close(f); _ = os.remove(tmp); return false }
+	_ = os.sync(f)
+	_ = os.close(f)
+	_ = os.change_mode(tmp, os.perm_number(0o600))
+	if os.rename(tmp, dst) != nil { _ = os.remove(tmp); return false }
+	return true
+}
+
 @(private)
 valid_var_name :: proc(name: string) -> bool {
 	if len(name) == 0 { return false }
@@ -39,6 +75,12 @@ normalize_config :: proc(cfg: ^Config) {
 	}
 	cfg.brightness = clamp(cfg.brightness, 0, 100)
 	found_active := false
+	for &trigger in cfg.triggers {
+		if trigger.key_index < 0 { trigger.key_index = 0 }
+		if trigger.key_index > 31 { trigger.key_index = 31 }
+		if trigger.interval_ms < 250 { trigger.interval_ms = 600 }
+		if trigger.interval_ms > 10000 { trigger.interval_ms = 10000 }
+	}
 	for &profile in cfg.profiles {
 		if len(profile.pages) == 0 {
 			pages := make([]Page, 1)
@@ -104,7 +146,7 @@ normalize_config :: proc(cfg: ^Config) {
 			if len(clean) >= 32 { break }
 			id := len(t.id) > 0 ? t.id : strings.clone(fmt.tprintf("trigger-%d", i + 1))
 			if id in seen { continue }
-			valid_event := t.event == "interval" || t.event == "var_change" || t.event == "focus" || t.event == "device"
+			valid_event := t.event == "interval" || t.event == "var_change" || t.event == "focus" || t.event == "device" || t.event == "key_hold" || t.event == "key_double"
 			if !valid_event { continue }
 			if len(t.actions) == 0 { continue }
 			if t.event == "var_change" && len(strings.trim_space(t.variable)) == 0 { continue }
@@ -249,6 +291,7 @@ save_config :: proc(cfg: ^Config) -> bool {
 		fmt.eprintln("starkad: could not close config:", cerr)
 		return false
 	}
+	if os.exists(write_path) { _ = os.copy_file(fmt.tprintf("%s.bak", write_path), write_path) }
 	if rerr := os.rename(tmp, write_path); rerr != nil {
 		_ = os.remove(tmp)
 		fmt.eprintln("starkad: could not replace config:", rerr)
