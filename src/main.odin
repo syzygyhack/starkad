@@ -807,6 +807,7 @@ ui_selftest :: proc(app: ^App) -> bool {
 	app.key_down[0] = true
 	app.key_down_at[0] = app_now() - 0.3
 	app.key_hold_fired[0] = false
+	app.trigger_hold_fired[0] = false
 	app.trigger_cooldown_until[0] = 0
 	app.trigger_next[0] = 0
 	app_run_key_hold_triggers(app)

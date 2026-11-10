@@ -1059,7 +1059,7 @@ ui_triggers_modal :: proc(app: ^App) {
 			ui_label(app, "KEY INDEX", rx, yy)
 			yy += 8
 			ui_text_field(app, .Trigger_Key, rx, yy, 120, 32, fmt.tprintf("%d", t.key_index), "0")
-			draw_text(&app.cache, "Stream Deck keys are 0-based; dial presses follow the physical keys.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
+			draw_text(&app.cache, "0-based; dial presses follow physical keys.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
 			yy += 40
 			if t.event == "key_hold" {
 				ui_label(app, "HOLD (MILLISECONDS)", rx, yy)
