@@ -47,6 +47,23 @@ main :: proc() {
 			fmt.println("elgato after key_down:", d.title)
 		}
 	}
+	if len(host.plugins) > 0 {
+		path := plugins.plugin_log_path(host.plugins[0])
+		big := make([]u8, 1200 * 1024)
+		if os.write_entire_file_from_bytes(path, big) == nil {
+			plugins.plugin_trim_logs(host)
+			if info, err := os.stat(path, context.temp_allocator); err == nil && info.size <= 1024 * 1024 {
+				fmt.println("plugin log trimmed")
+			} else {
+				fmt.println("plugin log trim failed")
+				failures += 1
+			}
+		} else {
+			fmt.println("could not seed plugin log")
+			failures += 1
+		}
+		delete(big)
+	}
 	plugins.plugin_stop_all(host)
 	if failures > 0 { os.exit(1) }
 	fmt.println("stopped")

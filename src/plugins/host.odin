@@ -3,6 +3,7 @@ package plugins
 import "base:runtime"
 import "core:encoding/json"
 import "core:fmt"
+import "core:io"
 import "core:os"
 import "core:strings"
 import "core:sync"
@@ -159,10 +160,21 @@ plugin_trim_logs :: proc(host: ^Plugin_Host, max_bytes: i64 = 1024 * 1024) {
 		path := plugin_log_path(p)
 		info, err := os.stat(path, context.temp_allocator)
 		if err != nil || info.size <= max_bytes { continue }
+		keep := 64 * 1024
+		rf, rerr := os.open(path, {.Read})
+		if rerr != nil { continue }
+		if _, serr := os.seek(rf, -i64(keep), .End); serr != nil { _ = os.close(rf); continue }
+		tail := make([]u8, keep)
+		n, rderr := os.read(rf, tail)
+		_ = os.close(rf)
+		if rderr != nil { delete(tail); continue }
+		if n <= 0 { delete(tail); continue }
+		if os.write_entire_file_from_bytes(fmt.tprintf("%s.1", path), tail[:n]) != nil { delete(tail); continue }
+		delete(tail)
 		f, oerr := os.open(path, {.Write, .Append}, os.perm_number(0o600))
 		if oerr != nil { continue }
-		_ = posix.ftruncate(posix.FD(os.fd(f)), 0)
-		msg := "\n[starkad] plugin log truncated at 1 MiB\n"
+		if posix.ftruncate(posix.FD(os.fd(f)), 0) < posix.result(0) { _ = os.close(f); continue }
+		msg := "\n[starkad] plugin log trimmed; last 64 KiB kept in .1\n"
 		_, _ = os.write(f, transmute([]u8)msg)
 		_ = os.close(f)
 	}

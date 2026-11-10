@@ -27,6 +27,24 @@ manual_backup_path :: proc() -> string {
 	return fmt.tprintf("%s/config.json.manual.%d", config_dir(), time.time_to_unix_nano(time.now()))
 }
 
+resolve_write_path :: proc(path: string) -> (string, bool) {
+	current := path
+	base := path[:max(0, strings.last_index(path, "/"))]
+	for _ in 0 ..< 8 {
+		info, err := os.lstat(current, context.temp_allocator)
+		if err != nil || info.type != .Symlink { return current, true }
+		target, rerr := os.read_link(current, context.temp_allocator)
+		if rerr != nil || len(target) == 0 { return "", false }
+		if strings.has_prefix(target, "/") {
+			current = target
+		} else {
+			current = fmt.tprintf("%s/%s", strings.trim_suffix(base, "/"), target)
+		}
+		base = current[:max(0, strings.last_index(current, "/"))]
+	}
+	return "", false
+}
+
 backup_file :: proc(src, target: string) -> bool {
 	if target == src || !os.exists(src) { return false }
 	if si, serr := os.stat(src, context.temp_allocator); serr == nil {
@@ -48,13 +66,24 @@ backup_config :: proc(dest: string = "") -> bool {
 
 // restore_config validates a backup before replacing the live file. The caller
 // must restart Starkad: the in-memory Config is not mutated underneath the UI.
+restore_schema_ok :: proc(cfg: ^Config) -> bool {
+	if len(cfg.profiles) == 0 { return false }
+	for profile in cfg.profiles {
+		if len(profile.id) == 0 || len(profile.pages) == 0 { return false }
+		for page in profile.pages {
+			if len(page.id) == 0 { return false }
+		}
+	}
+	return true
+}
+
 restore_config :: proc(src: string) -> bool {
 	if len(src) == 0 || !os.exists(src) { return false }
 	data, err := os.read_entire_file_from_path(src, context.allocator)
 	if err != nil { return false }
 	defer delete(data)
 	cfg: Config
-	if json.unmarshal(data, &cfg) != nil || len(cfg.profiles) == 0 { return false }
+	if json.unmarshal(data, &cfg) != nil || !restore_schema_ok(&cfg) { return false }
 	if cfg.version == 0 {
 		cfg.version = 1
 		normalize_config(&cfg)
@@ -66,14 +95,10 @@ restore_config :: proc(src: string) -> bool {
 		return false
 	}
 	dst := config_path()
-	write_dst := dst
-	if info, lerr := os.lstat(dst, context.temp_allocator); lerr == nil && info.type == .Symlink {
-		if target, rerr := os.read_link(dst, context.temp_allocator); rerr == nil {
-			if strings.has_prefix(target, "/") { write_dst = target } else { write_dst = fmt.tprintf("%s/%s", strings.trim_suffix(config_dir(), "/"), target) }
-		}
-	}
+	write_dst, dst_ok := resolve_write_path(dst)
+	if !dst_ok { return false }
 	if os.exists(dst) {
-		if !backup_config(fmt.tprintf("%s.pre-restore.%d", write_dst, time.time_to_unix_nano(time.now()))) { return false }
+		if !backup_config(fmt.tprintf("%s.pre-restore.%d", backup_path(), time.time_to_unix_nano(time.now()))) { return false }
 	}
 	tmp := fmt.tprintf("%s.restore.%d.%d", write_dst, os.get_pid(), time.time_to_unix_nano(time.now()))
 	f, oerr := os.open(tmp, {.Write, .Create, .Excl}, os.perm_number(0o600))
@@ -113,7 +138,7 @@ normalize_config :: proc(cfg: ^Config) {
 		if trigger.event == "key_hold" {
 			if trigger.interval_ms < 250 { trigger.interval_ms = 600 }
 			trigger.interval_ms = clamp(trigger.interval_ms, 250, 10000)
-			trigger.repeat_ms = clamp(trigger.repeat_ms, 0, 60000)
+			trigger.repeat_ms = trigger.repeat_ms <= 0 ? 0 : clamp(trigger.repeat_ms, 100, 60000)
 		} else if trigger.event == "interval" {
 			if trigger.interval_ms <= 0 { trigger.interval_ms = 60000 }
 			trigger.interval_ms = clamp(trigger.interval_ms, 1000, 86400000)
@@ -193,7 +218,7 @@ normalize_config :: proc(cfg: ^Config) {
 			if t.event == "key_hold" {
 				if t.interval_ms < 250 { t.interval_ms = 600 }
 				t.interval_ms = clamp(t.interval_ms, 250, 10000)
-				t.repeat_ms = clamp(t.repeat_ms, 0, 60000)
+				t.repeat_ms = t.repeat_ms <= 0 ? 0 : clamp(t.repeat_ms, 100, 60000)
 			} else if t.event == "interval" {
 				if t.interval_ms <= 0 { t.interval_ms = 60000 }
 				t.interval_ms = clamp(t.interval_ms, 1000, 86400000)
@@ -287,9 +312,16 @@ load_config :: proc() -> (Config, bool) {
 	if cfg.version == 0 {
 		// Version 0 was written before the versioned schema; normalize and
 		// persist it as the current schema instead of rejecting the user's work.
+		// Keep a durable pre-migration copy because normal saves reuse .bak.
+		migrated_path, migrated_ok := resolve_write_path(path)
+		if !migrated_ok { return cfg, false }
+		if !backup_file(path, fmt.tprintf("%s.v0.%d", migrated_path, time.time_to_unix_nano(time.now()))) { return cfg, false }
 		cfg.version = 1
 		normalize_config(&cfg)
-		_ = save_config(&cfg)
+		if !save_config(&cfg) {
+			fmt.eprintln("starkad: could not persist the migrated config")
+			return cfg, false
+		}
 		return cfg, true
 	}
 	if cfg.version != 1 {
@@ -316,16 +348,8 @@ save_config :: proc(cfg: ^Config) -> bool {
 	}
 	defer delete(data)
 	path := config_path()
-	write_path := path
-	if info, lerr := os.lstat(path, context.temp_allocator); lerr == nil && info.type == .Symlink {
-		if target, rerr := os.read_link(path, context.temp_allocator); rerr == nil {
-			if strings.has_prefix(target, "/") {
-				write_path = target
-			} else {
-				write_path = fmt.tprintf("%s/%s", strings.trim_suffix(dir, "/"), target)
-			}
-		}
-	}
+	write_path, path_ok := resolve_write_path(path)
+	if !path_ok { fmt.eprintln("starkad: config path has an unresolved symlink chain"); return false }
 	tmp := fmt.tprintf("%s.tmp.%d.%d", write_path, os.get_pid(), time.time_to_unix_nano(time.now()))
 	f, oerr := os.open(tmp, {.Write, .Create, .Excl}, os.perm_number(0o600))
 	if oerr != nil {

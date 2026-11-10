@@ -77,3 +77,12 @@ if ! [ -L "$tmpdoc/cfg2/starkad/config.json" ] || ! cmp "$tmpdoc/backup/config.j
   exit 1
 fi
 echo "cli test: restore preserves a symlinked config"
+printf '{"version":1,"brightness":1,"active_profile":"p","profiles":[{"id":"p","name":"P","pages":[{"id":"main","name":"Main","keys":[]}]}],"settings":{}}\n' > "$tmpdoc/cfg2/target2.json"
+ln -sf "$tmpdoc/cfg2/target2.json" "$tmpdoc/cfg2/middle.json"
+ln -sf "$tmpdoc/cfg2/middle.json" "$tmpdoc/cfg2/starkad/config.json"
+XDG_CONFIG_HOME="$tmpdoc/cfg2" XDG_CACHE_HOME="$tmpdoc/cache2" ./starkad --restore-config "$tmpdoc/backup/config.json" >/dev/null
+if ! [ -L "$tmpdoc/cfg2/starkad/config.json" ] || ! [ -L "$tmpdoc/cfg2/middle.json" ] || ! cmp "$tmpdoc/backup/config.json" "$tmpdoc/cfg2/target2.json"; then
+  echo "restore did not follow a two-level symlink chain" >&2
+  exit 1
+fi
+echo "cli test: restore follows a two-level symlink chain"

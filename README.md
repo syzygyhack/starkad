@@ -297,7 +297,7 @@ tests/               regression probes
 
 ```
 sh tests/run_all.sh
-./starkad --selftest        # 122 UI/action checks
+./starkad --selftest        # 125 UI/action checks
 sh tests/cli_test.sh        # help, version, option validation and diagnostics
 sh tests/package_test.sh    # extracted beta tarball starts
 sh tests/plugin_install_test.sh # safe install, reinstall and traversal

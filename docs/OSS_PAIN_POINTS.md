@@ -168,9 +168,11 @@ upgrades and machine changes.
   [#1465](https://github.com/bitfocus/companion/issues/1465),
   [#4397](https://github.com/bitfocus/companion/issues/4397)
 
-Starkad already has atomic saves, bundle preview, and page/profile export. The
-next gap is **whole-config backup, versioned migration, and restore**. A beta
-tester who loses a profile will not care that the write was atomic.
+Starkad already has atomic saves, bundle preview, page/profile export, a
+whole-config backup/restore path and a version-0 migration. The remaining gap
+is **migration coverage for future schema versions and richer import from other
+tools**. A beta tester who loses a profile will not care that the write was
+atomic.
 
 ### 7. UI scale, layout and text rendering
 
@@ -252,11 +254,11 @@ matrix and Settings, not discovered by a tester with a Plus.
 | "My plugin doesn't work" | Elgato bridge, Node/Wine, HTML property inspector | JSON settings only; no compatibility list | Plugin diagnostics, manifest/source view, HTML inspector fallback |
 | "It lost my deck after sleep/unplug" | USB re-enumeration and wake repaint | Reconnects, but needs hardware soak testing | Hotplug/wake test matrix; visible reconnect state |
 | "Dials/touch do nothing" | Plus/Neo/Studio users expect full support | Dials decoded, rotation/touch ignored | Model support matrix; disable/hide unsupported UI; implement Plus next |
-| "No long press" | Users want more actions per key | Press only | Long-press, double-tap, repeat-while-held |
-| "I lost my config" | Upgrade or bad import | Atomic writes and bundles, no full backup/migration | Full backup/restore + schema migration |
+| "No long press" | Users want more actions per key | Trigger events for hold, double-tap and repeat-while-held; normal action is additive | Per-key gesture action slots and hardware timing validation |
+| "I lost my config" | Upgrade or bad import | Atomic writes, automatic `.bak`, CLI/UI backup/restore and version-0 migration | Migration fixtures for future schema versions |
 | "UI is tiny/clipped at 150%" | Multi-monitor and HiDPI | Physical-pixel renderer, tested at 135% | Scale test matrix; max-width/ellipsis rules |
 | "Why is it using RAM/CPU?" | Plugin bridge, image cache, GIF/video | Native core, but no long-soak budget | Memory/frame budgets, log rotation, soak test |
-| "How do I update?" | Beta testers run stale builds | Manual tarball | Release check + one-click/package instructions |
+| "How do I update?" | Beta testers run stale builds | `--check-update` and packaged tarball | In-app update check and signed release metadata |
 | "Can I control another machine?" | Companion/StreamController offer CLI/remote | Local-only by design | Defer; authenticated remote is Phase 3 |
 | "Can I import my old setup?" | Users migrate from Elgato/other tools | Bundle import only | Config migration/import plan |
 

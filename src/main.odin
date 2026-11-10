@@ -785,6 +785,38 @@ ui_selftest :: proc(app: ^App) -> bool {
 	app_run_key_hold_triggers(app)
 	_, hold_ok := vars.get(&app.var_registry, "hold_fired")
 	check(hold_ok, "key hold trigger fires", &pass, &fail)
+	app.cfg.triggers = make([]config.Trigger, 2)
+	app.cfg.triggers[0] = config.Trigger{id = "t-a", name = "A", enabled = true, event = "key_hold", key_index = 0, interval_ms = 250, actions = make([]config.Action, 1)}
+	app.cfg.triggers[1] = config.Trigger{id = "t-b", name = "B", enabled = true, event = "key_hold", key_index = 0, interval_ms = 300, actions = make([]config.Action, 1)}
+	app.cfg.triggers[0].actions[0] = config.action_set_var("hold_a", "yes", "set")
+	app.cfg.triggers[1].actions[0] = config.action_set_var("hold_b", "yes", "set")
+	app.key_down[0] = true
+	app.key_down_at[0] = app_now() - 0.4
+	app.key_hold_fired[0] = false
+	app.trigger_hold_fired[0] = false
+	app.trigger_hold_fired[1] = false
+	app.trigger_cooldown_until[0] = 0
+	app.trigger_cooldown_until[1] = 0
+	app_run_key_hold_triggers(app)
+	_, a_ok := vars.get(&app.var_registry, "hold_a")
+	_, b_ok := vars.get(&app.var_registry, "hold_b")
+	check(a_ok && b_ok, "each hold trigger fires independently", &pass, &fail)
+	app.key_down[0] = false
+	app.cfg.triggers[0] = config.Trigger{id = "t-repeat", name = "Repeat", enabled = true, event = "key_hold", key_index = 0, interval_ms = 250, repeat_ms = 100, actions = make([]config.Action, 1)}
+	app.cfg.triggers[0].actions[0] = config.action_set_var("repeat_fired", "yes", "set")
+	app.key_down[0] = true
+	app.key_down_at[0] = app_now() - 0.3
+	app.key_hold_fired[0] = false
+	app.trigger_cooldown_until[0] = 0
+	app.trigger_next[0] = 0
+	app_run_key_hold_triggers(app)
+	check(app.key_hold_fired[0] && app.trigger_next[0] > app_now(), "repeat hold schedules the next fire", &pass, &fail)
+	_ = vars.set(&app.var_registry, "repeat_fired", "no", .Custom)
+	app.trigger_next[0] = app_now() - 0.001
+	app.trigger_cooldown_until[0] = 0
+	app_run_key_hold_triggers(app)
+	repeat_val, repeat_ok := vars.get(&app.var_registry, "repeat_fired")
+	check(repeat_ok && repeat_val == "yes", "repeat hold fires again", &pass, &fail)
 	app.key_down[0] = false
 	app.cfg.triggers[0] = config.Trigger{id = "t-double", name = "Double", enabled = true, event = "key_double", key_index = 0, actions = make([]config.Action, 1)}
 	app.cfg.triggers[0].actions[0] = config.action_set_var("double_fired", "yes", "set")
@@ -1589,6 +1621,7 @@ main :: proc() {
 				}
 				#partial switch event.key.keysym.sym {
 				case .ESCAPE:
+					if app.modal == .Triggers && app.focus != .None { app_commit_field(&app) }
 					if app.modal == .Screensaver_Preview {
 						app_preview_close(&app)
 					} else if app.modal == .Action_Palette {

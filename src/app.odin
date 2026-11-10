@@ -50,6 +50,7 @@ App :: struct {
 	key_down_at: [32]f64,
 	key_last_up: [32]f64,
 	key_hold_fired: [32]bool,
+	trigger_hold_fired: [32]bool,
 	no_device:      bool,
 	plugins:        ^plugins.Plugin_Host,
 	plugin_dir:     string,
@@ -1215,6 +1216,7 @@ app_device_reset_transient :: proc(app: ^App) {
 		app.key_down_at[i] = 0
 		app.key_last_up[i] = 0
 		app.key_hold_fired[i] = false
+		app.trigger_hold_fired[i] = false
 	}
 	app_drag_reset(app)
 }
@@ -3743,6 +3745,13 @@ app_note_key_event :: proc(app: ^App, index: int, down: bool) {
 		app.key_down[index] = true
 		app.key_down_at[index] = now
 		app.key_hold_fired[index] = false
+		for &t, i in app.cfg.triggers {
+			if i < 32 && t.event == "key_hold" && t.key_index == index {
+				app.trigger_hold_fired[i] = false
+				app.trigger_cooldown_until[i] = 0
+				app.trigger_next[i] = 0
+			}
+		}
 	} else {
 		app.key_down[index] = false
 		app.key_last_up[index] = app_now()
@@ -3759,7 +3768,7 @@ app_run_key_hold_triggers :: proc(app: ^App) {
 			if i >= 32 || !t.enabled || t.event != "key_hold" || t.key_index != index { continue }
 			hold := f64(max(250, min(10000, t.interval_ms))) / 1000.0
 			if now - app.key_down_at[index] < hold { continue }
-			if app.key_hold_fired[index] {
+			if app.trigger_hold_fired[i] {
 				if t.repeat_ms <= 0 { continue }
 				if app.trigger_next[i] > now { continue }
 			}
@@ -3767,8 +3776,15 @@ app_run_key_hold_triggers :: proc(app: ^App) {
 			if !app_trigger_condition(app, &t) { continue }
 			app_fire_trigger(app, &t, i)
 			app.key_hold_fired[index] = true
-			app.trigger_cooldown_until[i] = now + 2.0
-			app.trigger_next[i] = t.repeat_ms > 0 ? now + f64(t.repeat_ms) / 1000.0 : 0
+			app.trigger_hold_fired[i] = true
+			repeat := t.repeat_ms > 0 ? f64(t.repeat_ms) / 1000.0 : 2.0
+			app.trigger_cooldown_until[i] = now + repeat
+			if t.repeat_ms > 0 {
+				next := app.trigger_next[i] + repeat
+				app.trigger_next[i] = next > now ? next : now + repeat
+			} else {
+				app.trigger_next[i] = 0
+			}
 		}
 	}
 }
@@ -3931,6 +3947,7 @@ app_reset_trigger_runtime :: proc(app: ^App) {
 		app.trigger_last_valid[i] = false
 		app.trigger_cooldown_until[i] = 0
 		app.trigger_next[i] = 0
+		app.trigger_hold_fired[i] = false
 	}
 	now := app_now()
 	for &t, i in app.cfg.triggers {
@@ -4519,7 +4536,7 @@ app_commit_field :: proc(app: ^App) {
 	case .Trigger_Repeat:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
 			if v, ok := strconv.parse_int(strings.trim_space(value)); ok {
-				app.cfg.triggers[app.selected_trigger].repeat_ms = clamp(v, 0, 60000)
+				app.cfg.triggers[app.selected_trigger].repeat_ms = v <= 0 ? 0 : clamp(v, 100, 60000)
 			}
 		}
 	case .Trigger_Interval:

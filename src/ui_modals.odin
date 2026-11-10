@@ -967,6 +967,7 @@ ui_triggers_modal :: proc(app: ^App) {
 	draw_text(&app.cache, "Triggers", px + 28, py + 44, 22, .Bold, TEXT)
 	draw_text(&app.cache, "Run an action list from a timer, variable, focus change or deck connection.", px + 28, py + 64, 11, .Medium, TEXT_MUTED)
 	if ui_icon_button(app, px + pw - 48, py + 20, 28, "close") {
+		if app.focus != .None { app_commit_field(app) }
 		app.modal = app.trigger_return_settings ? .Settings : .None
 		app.trigger_return_settings = false
 		app.focus = .None
@@ -1069,7 +1070,7 @@ ui_triggers_modal :: proc(app: ^App) {
 				ui_label(app, "REPEAT (MILLISECONDS, 0 = OFF)", rx, yy)
 				yy += 8
 				ui_text_field(app, .Trigger_Repeat, rx, yy, 120, 32, fmt.tprintf("%d", t.repeat_ms), "0")
-				draw_text(&app.cache, "Repeats while the key stays held; 0 fires once.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
+				draw_text(&app.cache, "Repeats while held; 0 fires once, minimum 100 ms.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
 				yy += 44
 			}
 		} else if t.event == "interval" {
