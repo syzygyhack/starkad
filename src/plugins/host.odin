@@ -179,7 +179,7 @@ plugin_trim_logs :: proc(host: ^Plugin_Host, max_bytes: i64 = 1024 * 1024) {
 		// Anything written between the tail read and this truncate is lost; the
 		// next 30 s check keeps the archive and the notice as recovery context.
 		msg := "\n[starkad] plugin log trimmed; last 64 KiB kept in .1\n"
-		_, _ = os.write(f, transmute([]u8)msg)
+		if n, werr := os.write(f, transmute([]u8)msg); werr != nil || n != len(msg) { _ = os.close(f); continue }
 		_ = os.close(f)
 	}
 }

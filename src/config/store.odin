@@ -27,12 +27,16 @@ manual_backup_path :: proc() -> string {
 	return fmt.tprintf("%s/config.json.manual.%d", config_dir(), time.time_to_unix_nano(time.now()))
 }
 
-resolve_write_path :: proc(path: string) -> (string, bool) {
+resolve_write_path :: proc(path: string, allow_missing: bool = false) -> (string, bool) {
 	current := path
 	base := path[:max(0, strings.last_index(path, "/"))]
 	for _ in 0 ..< 8 {
 		info, err := os.lstat(current, context.temp_allocator)
-		if err != nil || info.type != .Symlink { return current, true }
+		if err != nil {
+			if allow_missing && !os.exists(path) { return current, true }
+			return "", false
+		}
+		if info.type != .Symlink { return current, true }
 		target, rerr := os.read_link(current, context.temp_allocator)
 		if rerr != nil || len(target) == 0 { return "", false }
 		if strings.has_prefix(target, "/") {
@@ -55,7 +59,9 @@ backup_file :: proc(src, target: string) -> bool {
 	tmp := fmt.tprintf("%s.tmp.%d.%d", target, os.get_pid(), time.time_to_unix_nano(time.now()))
 	if err := os.copy_file(tmp, src); err != nil { return false }
 	_ = os.change_mode(tmp, os.perm_number(0o600))
+	if bf, berr := os.open(tmp, {.Read}); berr == nil { _ = os.sync(bf); _ = os.close(bf) }
 	if os.rename(tmp, target) != nil { _ = os.remove(tmp); return false }
+	if df, derr := os.open(target[:max(0, strings.last_index(target, "/"))], {.Read}); derr == nil { _ = os.sync(df); _ = os.close(df) }
 	return true
 }
 
@@ -95,7 +101,7 @@ restore_config :: proc(src: string) -> bool {
 		return false
 	}
 	dst := config_path()
-	write_dst, dst_ok := resolve_write_path(dst)
+	write_dst, dst_ok := resolve_write_path(dst, false)
 	if !dst_ok { return false }
 	if os.exists(dst) {
 		if !backup_config(fmt.tprintf("%s.pre-restore.%d", backup_path(), time.time_to_unix_nano(time.now()))) { return false }
@@ -109,6 +115,7 @@ restore_config :: proc(src: string) -> bool {
 	if os.close(f) != nil { _ = os.remove(tmp); return false }
 	_ = os.change_mode(tmp, os.perm_number(0o600))
 	if os.rename(tmp, write_dst) != nil { _ = os.remove(tmp); return false }
+	if df, derr := os.open(write_dst[:max(0, strings.last_index(write_dst, "/"))], {.Read}); derr == nil { _ = os.sync(df); _ = os.close(df) }
 	return true
 }
 
@@ -313,7 +320,7 @@ load_config :: proc() -> (Config, bool) {
 		// Version 0 was written before the versioned schema; normalize and
 		// persist it as the current schema instead of rejecting the user's work.
 		// Keep a durable pre-migration copy because normal saves reuse .bak.
-		migrated_path, migrated_ok := resolve_write_path(path)
+		migrated_path, migrated_ok := resolve_write_path(path, true)
 		if !migrated_ok {
 			fmt.eprintln("starkad: migrated config path has an unresolved symlink chain; keeping it in memory")
 			cfg.version = 1
@@ -357,7 +364,7 @@ save_config :: proc(cfg: ^Config) -> bool {
 	}
 	defer delete(data)
 	path := config_path()
-	write_path, path_ok := resolve_write_path(path)
+	write_path, path_ok := resolve_write_path(path, true)
 	if !path_ok { fmt.eprintln("starkad: config path has an unresolved symlink chain"); return false }
 	tmp := fmt.tprintf("%s.tmp.%d.%d", write_path, os.get_pid(), time.time_to_unix_nano(time.now()))
 	f, oerr := os.open(tmp, {.Write, .Create, .Excl}, os.perm_number(0o600))

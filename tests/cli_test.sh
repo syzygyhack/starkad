@@ -86,3 +86,11 @@ if ! [ -L "$tmpdoc/cfg2/starkad/config.json" ] || ! [ -L "$tmpdoc/cfg2/middle.js
   exit 1
 fi
 echo "cli test: restore follows a two-level symlink chain"
+rm -f "$tmpdoc/cfg2/middle.json" "$tmpdoc/cfg2/target2.json"
+ln -sf "$tmpdoc/cfg2/missing.json" "$tmpdoc/cfg2/middle.json"
+ln -sf "$tmpdoc/cfg2/middle.json" "$tmpdoc/cfg2/starkad/config.json"
+if XDG_CONFIG_HOME="$tmpdoc/cfg2" XDG_CACHE_HOME="$tmpdoc/cache2" ./starkad --restore-config "$tmpdoc/backup/config.json" >/dev/null 2>&1; then
+  echo "restore accepted a dangling symlink target" >&2
+  exit 1
+fi
+[ -L "$tmpdoc/cfg2/starkad/config.json" ] && echo "cli test: restore refuses a dangling symlink"
