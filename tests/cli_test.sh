@@ -94,3 +94,10 @@ if XDG_CONFIG_HOME="$tmpdoc/cfg2" XDG_CACHE_HOME="$tmpdoc/cache2" ./starkad --re
   exit 1
 fi
 [ -L "$tmpdoc/cfg2/starkad/config.json" ] && echo "cli test: restore refuses a dangling symlink"
+rm -f "$tmpdoc/cfg2/starkad/config.json"
+XDG_CONFIG_HOME="$tmpdoc/cfg2" XDG_CACHE_HOME="$tmpdoc/cache2" ./starkad --restore-config "$tmpdoc/backup/config.json" >/dev/null
+if ! cmp "$tmpdoc/backup/config.json" "$tmpdoc/cfg2/starkad/config.json"; then
+  echo "restore did not recreate a missing config" >&2
+  exit 1
+fi
+echo "cli test: restore recreates a missing config"

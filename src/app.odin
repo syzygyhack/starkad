@@ -4532,7 +4532,12 @@ app_commit_field :: proc(app: ^App) {
 		}
 	case .Trigger_Key:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
-			if n, ok := strconv.parse_int(value); ok { app.cfg.triggers[app.selected_trigger].key_index = clamp(n, 0, 31) }
+			if n, ok := strconv.parse_int(value); ok {
+				app.cfg.triggers[app.selected_trigger].key_index = clamp(n, 0, 31)
+				app.trigger_hold_fired[app.selected_trigger] = false
+				app.trigger_cooldown_until[app.selected_trigger] = 0
+				app.trigger_next[app.selected_trigger] = 0
+			}
 		}
 	case .Trigger_Repeat:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
