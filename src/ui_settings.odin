@@ -437,7 +437,6 @@ ui_settings_data :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	draw_text(&app.cache, "Restore: starkad --restore-config PATH (restart afterwards).", x + UI_CARD_PAD, y + 64, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
 	if ui_settings_button(app, x + w - UI_CARD_PAD - 124, y + 28, 124, "Back up now", "download") {
 		path := config.manual_backup_path()
-		defer delete(path)
 		if config.backup_config(path) { app_toast(app, "Configuration backed up") } else { app_toast(app, "Could not write backup") }
 	}
 	y += 100 + UI_SECTION_GAP

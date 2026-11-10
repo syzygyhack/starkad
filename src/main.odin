@@ -803,6 +803,15 @@ ui_selftest :: proc(app: ^App) -> bool {
 	config.normalize_config(&cfgtest)
 	check(cfgtest.triggers[0].interval_ms == 300000 && cfgtest.triggers[1].interval_ms == 600, "trigger timings normalize by event", &pass, &fail)
 
+	app.cfg.triggers = make([]config.Trigger, 1)
+	app.cfg.triggers[0] = config.Trigger{id = "field-hold", name = "Hold", event = "key_hold", interval_ms = 600, actions = make([]config.Action, 1)}
+	app.selected_trigger = 0
+	app.focus = .Trigger_Interval
+	clear(&app.text_buf)
+	append(&app.text_buf, '6', '0', '0')
+	app_commit_field(app)
+	check(app.cfg.triggers[0].interval_ms == 600, "hold field stores milliseconds", &pass, &fail)
+
 	app.modal = old_modal
 
 	fmt.println("selftest:", pass, "passed,", fail, "failed")
@@ -1041,6 +1050,10 @@ main :: proc() {
 		}
 	}
 	if reset_config {
+		if !app_single_instance() {
+			fmt.eprintln("starkad: close the running editor before resetting its config")
+			os.exit(1)
+		}
 		if !config.reset_config() { os.exit(1) }
 		return
 	}

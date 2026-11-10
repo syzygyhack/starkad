@@ -1044,7 +1044,11 @@ ui_triggers_modal :: proc(app: ^App) {
 		if ne != eidx {
 			t.event = events[ne]
 			if t.event != "var_change" { t.variable = ""; t.value = "" }
-			if t.event == "key_hold" && t.interval_ms < 250 { t.interval_ms = 600 }
+			if t.event == "key_hold" {
+				if t.interval_ms < 250 || t.interval_ms > 10000 { t.interval_ms = 600 }
+			} else if t.event == "interval" {
+				if t.interval_ms < 1000 || t.interval_ms > 86400000 { t.interval_ms = 60000 }
+			}
 			app.trigger_edit_scroll = 0
 			app_reset_trigger_runtime(app)
 			app_mark_dirty(app)

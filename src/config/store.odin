@@ -56,7 +56,9 @@ restore_config :: proc(src: string) -> bool {
 	cfg: Config
 	if json.unmarshal(data, &cfg) != nil || cfg.version != 1 || len(cfg.profiles) == 0 { return false }
 	dst := config_path()
-	if !backup_config(fmt.tprintf("%s.pre-restore", dst)) { return false }
+	if os.exists(dst) {
+		if !backup_config(fmt.tprintf("%s.pre-restore.%d", dst, time.time_to_unix_nano(time.now()))) { return false }
+	}
 	tmp := fmt.tprintf("%s.restore.%d.%d", dst, os.get_pid(), time.time_to_unix_nano(time.now()))
 	f, oerr := os.open(tmp, {.Write, .Create, .Excl}, os.perm_number(0o600))
 	if oerr != nil { return false }

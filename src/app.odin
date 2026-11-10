@@ -4361,7 +4361,6 @@ app_update :: proc(app: ^App) {
 		app_toast(app, "Stream Deck disconnected")
 	}
 	app_handle_device_events(app)
-	app_run_key_hold_triggers(app)
 	app_run_pending(app)
 	app_apply_plugin_settings(app)
 
@@ -4379,6 +4378,7 @@ app_update :: proc(app: ^App) {
 	}
 
 	app_publish_builtins(app)
+	app_run_key_hold_triggers(app)
 	app_run_triggers(app)
 	app_redraw_var_keys(app)
 
@@ -4496,8 +4496,13 @@ app_commit_field :: proc(app: ^App) {
 	case .Trigger_Interval:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
 			if v, ok := strconv.parse_int(strings.trim_space(value)); ok {
-				app.cfg.triggers[app.selected_trigger].interval_ms = clamp(v, 1, 86400) * 1000
-				app.trigger_next[app.selected_trigger] = app_now() + f64(app.cfg.triggers[app.selected_trigger].interval_ms) / 1000.0
+				t := &app.cfg.triggers[app.selected_trigger]
+				if t.event == "key_hold" {
+					t.interval_ms = clamp(v, 250, 10000)
+				} else {
+					t.interval_ms = clamp(v, 1, 86400) * 1000
+				}
+				app.trigger_next[app.selected_trigger] = app_now() + f64(t.interval_ms) / 1000.0
 			}
 		}
 	case .Trigger_Variable:
