@@ -231,8 +231,8 @@ docks, third-party controllers. Software lags.
   [#4596](https://github.com/bitfocus/companion/issues/4596),
   [#4594](https://github.com/bitfocus/companion/issues/4594)
 
-Long press / hold / double tap is the clearest missing interaction across all
-three:
+Long press / hold / double tap was the clearest interaction gap across all
+three; Starkad now covers it with trigger events, including repeat-while-held:
 
 - OpenDeck [#254](https://github.com/nekename/OpenDeck/issues/254)
 - StreamController [#110](https://github.com/StreamController/StreamController/issues/110),
@@ -284,9 +284,10 @@ matrix and Settings, not discovered by a tester with a Plus.
 
 ### P1 — high-value parity
 
-6. **Long press / hold / double tap.** A new key trigger mode and a repeat while
-   held. This is the clearest cross-project feature gap and fits the existing
-   action executor.
+6. **Long press / hold / double tap.** Implemented as key-hold/key-double
+   trigger events with repeat-while-held. The remaining polish is a per-key
+   gesture action model and hardware timing validation; the trigger engine
+   already provides the executor.
 7. **Plugin compatibility center.** Show source, manifest, runtime, last error,
    log path, and an install/update action. Keep JSON settings, but add a
    browser-based HTML property inspector fallback for Elgato plugins.
