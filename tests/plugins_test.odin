@@ -2,6 +2,7 @@ package main
 
 import "core:fmt"
 import "core:os"
+import "core:strings"
 import "core:time"
 import "starkad:plugins"
 
@@ -52,7 +53,9 @@ main :: proc() {
 		big := make([]u8, 1200 * 1024)
 		if os.write_entire_file_from_bytes(path, big) == nil {
 			plugins.plugin_trim_logs(host)
-			if info, err := os.stat(path, context.temp_allocator); err == nil && info.size <= 1024 * 1024 {
+			live, _ := os.read_entire_file_from_path(path, context.temp_allocator)
+			archive, aerr := os.read_entire_file_from_path(fmt.tprintf("%s.1", path), context.temp_allocator)
+			if info, err := os.stat(path, context.temp_allocator); err == nil && info.size <= 1024 * 1024 && strings.contains(string(live), "plugin log trimmed") && aerr == nil && len(archive) <= 64 * 1024 {
 				fmt.println("plugin log trimmed")
 			} else {
 				fmt.println("plugin log trim failed")

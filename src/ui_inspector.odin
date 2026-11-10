@@ -542,6 +542,7 @@ app_unique_trigger_id :: proc(app: ^App) -> string {
 }
 
 app_add_trigger :: proc(app: ^App) {
+	if app.focus != .None { app_commit_field(app) }
 	if len(app.cfg.triggers) >= 32 {
 		app_toast(app, "At most 32 triggers")
 		return
@@ -567,6 +568,7 @@ app_add_trigger :: proc(app: ^App) {
 
 app_delete_trigger :: proc(app: ^App, idx: int) {
 	if idx < 0 || idx >= len(app.cfg.triggers) { return }
+	if app.focus != .None { app_commit_field(app) }
 	triggers := make([]config.Trigger, len(app.cfg.triggers) - 1)
 	j := 0
 	for t, i in app.cfg.triggers {

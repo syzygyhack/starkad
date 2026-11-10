@@ -314,8 +314,16 @@ load_config :: proc() -> (Config, bool) {
 		// persist it as the current schema instead of rejecting the user's work.
 		// Keep a durable pre-migration copy because normal saves reuse .bak.
 		migrated_path, migrated_ok := resolve_write_path(path)
-		if !migrated_ok { return cfg, false }
-		if !backup_file(path, fmt.tprintf("%s.v0.%d", migrated_path, time.time_to_unix_nano(time.now()))) { return cfg, false }
+		if !migrated_ok {
+			cfg.version = 1
+			normalize_config(&cfg)
+			return cfg, false
+		}
+		if !backup_file(path, fmt.tprintf("%s.v0.%d", migrated_path, time.time_to_unix_nano(time.now()))) {
+			cfg.version = 1
+			normalize_config(&cfg)
+			return cfg, false
+		}
 		cfg.version = 1
 		normalize_config(&cfg)
 		if !save_config(&cfg) {

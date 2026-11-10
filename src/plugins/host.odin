@@ -169,11 +169,15 @@ plugin_trim_logs :: proc(host: ^Plugin_Host, max_bytes: i64 = 1024 * 1024) {
 		_ = os.close(rf)
 		if rderr != nil { delete(tail); continue }
 		if n <= 0 { delete(tail); continue }
-		if os.write_entire_file_from_bytes(fmt.tprintf("%s.1", path), tail[:n]) != nil { delete(tail); continue }
+		archive := fmt.tprintf("%s.1", path)
+		if os.write_entire_file_from_bytes(archive, tail[:n]) != nil { delete(tail); continue }
+		_ = os.change_mode(archive, os.perm_number(0o600))
 		delete(tail)
 		f, oerr := os.open(path, {.Write, .Append}, os.perm_number(0o600))
 		if oerr != nil { continue }
 		if posix.ftruncate(posix.FD(os.fd(f)), 0) < posix.result(0) { _ = os.close(f); continue }
+		// Anything written between the tail read and this truncate is lost; the
+		// next 30 s check keeps the archive and the notice as recovery context.
 		msg := "\n[starkad] plugin log trimmed; last 64 KiB kept in .1\n"
 		_, _ = os.write(f, transmute([]u8)msg)
 		_ = os.close(f)

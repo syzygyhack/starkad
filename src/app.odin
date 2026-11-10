@@ -935,7 +935,7 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 		}
 	}
 	if !diagnostic && !app.config_read_ok {
-		app_toast(app, "Config could not be read; run starkad --reset-config")
+		app_toast(app, "Config could not be loaded or saved; run starkad --doctor")
 	}
 	app.accent = render.color_hex(app.cfg.settings.accent, ACCENT)
 	vars.init(&app.var_registry)
@@ -3778,11 +3778,12 @@ app_run_key_hold_triggers :: proc(app: ^App) {
 			app.key_hold_fired[index] = true
 			app.trigger_hold_fired[i] = true
 			repeat := t.repeat_ms > 0 ? f64(t.repeat_ms) / 1000.0 : 2.0
-			app.trigger_cooldown_until[i] = now + repeat
 			if t.repeat_ms > 0 {
 				next := app.trigger_next[i] + repeat
 				app.trigger_next[i] = next > now ? next : now + repeat
+				app.trigger_cooldown_until[i] = app.trigger_next[i]
 			} else {
+				app.trigger_cooldown_until[i] = now + 2.0
 				app.trigger_next[i] = 0
 			}
 		}

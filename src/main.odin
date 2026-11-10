@@ -761,7 +761,7 @@ ui_selftest :: proc(app: ^App) -> bool {
 	check(cache_ok && cache_ok2 && len(app.image_cache) == 1, "image cache owns lookup keys", &pass, &fail)
 	delete(cache_path2)
 	app_clear_image_cache(app)
-	app.image_cache[strings.clone("evict-old")] = Image_Data{px = make([]u8, 1024), w = 256, h = 256, last_used = 0}
+	app.image_cache[strings.clone("evict-old")] = Image_Data{px = make([]u8, 16 * 16 * 4), w = 16, h = 16, last_used = 0}
 	app.image_cache_bytes = IMAGE_CACHE_MAX_BYTES
 	_, _, _, evict_ok := app_get_image(app, "assets/starkad-tray.png")
 	_, old_still_there := app.image_cache["evict-old"]
@@ -810,7 +810,7 @@ ui_selftest :: proc(app: ^App) -> bool {
 	app.trigger_cooldown_until[0] = 0
 	app.trigger_next[0] = 0
 	app_run_key_hold_triggers(app)
-	check(app.key_hold_fired[0] && app.trigger_next[0] > app_now(), "repeat hold schedules the next fire", &pass, &fail)
+	check(app.key_hold_fired[0] && app.trigger_next[0] > app_now() && app.trigger_cooldown_until[0] == app.trigger_next[0], "repeat hold schedules the next fire", &pass, &fail)
 	_ = vars.set(&app.var_registry, "repeat_fired", "no", .Custom)
 	app.trigger_next[0] = app_now() - 0.001
 	app.trigger_cooldown_until[0] = 0
