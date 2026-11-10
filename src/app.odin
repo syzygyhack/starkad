@@ -167,6 +167,7 @@ App :: struct {
 	image_cache_bytes: int,
 	log_path: string,
 	log_check_at: f64,
+	plugin_log_check_at: f64,
 	screensaver:    bool,
 	screen_minute:  int,
 	screen_source:  saver.Source,
@@ -570,6 +571,7 @@ Image_Data :: struct {
 	px: []u8,
 	w:  int,
 	h:  int,
+	last_used: f64,
 }
 
 IMAGE_CACHE_MAX_BYTES :: 64 * 1024 * 1024
@@ -605,6 +607,8 @@ app_get_image :: proc(app: ^App, path: string) -> ([]u8, int, int, bool) {
 		return nil, 0, 0, false
 	}
 	if d, ok := app.image_cache[path]; ok {
+		d.last_used = app_now()
+		app.image_cache[path] = d
 		return d.px, d.w, d.h, true
 	}
 	px, w, h, loaded := render.load_image_limited(path, 256)
@@ -612,11 +616,21 @@ app_get_image :: proc(app: ^App, path: string) -> ([]u8, int, int, bool) {
 		return nil, 0, 0, false
 	}
 	bytes := w * h * 4
-	if bytes > 0 && app.image_cache_bytes + bytes > IMAGE_CACHE_MAX_BYTES {
-		// Drop the whole cache rather than leaving an unbounded map behind.
-		app_clear_image_cache(app)
+	for len(app.image_cache) > 0 && app.image_cache_bytes + bytes > IMAGE_CACHE_MAX_BYTES {
+		oldest_key: string
+		oldest_at := max(f64)
+		for key, data in app.image_cache {
+			if data.last_used < oldest_at { oldest_at = data.last_used; oldest_key = key }
+		}
+		if len(oldest_key) == 0 { break }
+		if data, ok := app.image_cache[oldest_key]; ok {
+			if len(data.px) > 0 { delete(data.px) }
+			app.image_cache_bytes -= data.w * data.h * 4
+			delete_key(&app.image_cache, oldest_key)
+			delete(oldest_key)
+		}
 	}
-	app.image_cache[strings.clone(path)] = Image_Data{px = px, w = w, h = h}
+	app.image_cache[strings.clone(path)] = Image_Data{px = px, w = w, h = h, last_used = app_now()}
 	app.image_cache_bytes += bytes
 	return px, w, h, true
 }
@@ -4452,6 +4466,10 @@ app_update :: proc(app: ^App) {
 	}
 	app_poll_install_plugin(app)
 	app_rotate_log(app)
+	if app_now() >= app.plugin_log_check_at {
+		app.plugin_log_check_at = app_now() + 30.0
+		if app.plugins != nil { plugins.plugin_trim_logs(app.plugins) }
+	}
 	if app.config_dirty && app_now() >= app.save_at {
 		app_save(app)
 	}

@@ -153,6 +153,21 @@ plugin_stderr_file :: proc(p: ^Plugin) -> ^os.File {
 	return f
 }
 
+plugin_trim_logs :: proc(host: ^Plugin_Host, max_bytes: i64 = 1024 * 1024) {
+	if host == nil { return }
+	for p in host.plugins {
+		path := plugin_log_path(p)
+		info, err := os.stat(path, context.temp_allocator)
+		if err != nil || info.size <= max_bytes { continue }
+		f, oerr := os.open(path, {.Write, .Append}, os.perm_number(0o600))
+		if oerr != nil { continue }
+		_ = posix.ftruncate(posix.FD(os.fd(f)), 0)
+		msg := "\n[starkad] plugin log truncated at 1 MiB\n"
+		_, _ = os.write(f, transmute([]u8)msg)
+		_ = os.close(f)
+	}
+}
+
 start_plugin :: proc(p: ^Plugin) -> bool {
 	if sync.atomic_load(&p.running) != 0 {
 		return true

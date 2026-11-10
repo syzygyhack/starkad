@@ -69,4 +69,11 @@ XDG_CONFIG_HOME="$tmpdoc/cfg2" XDG_CACHE_HOME="$tmpdoc/cache2" ./starkad --backu
 cmp "$tmpdoc/backup/config.json" "$tmpdoc/cfg2/starkad/config.json"
 XDG_CONFIG_HOME="$tmpdoc/cfg2" XDG_CACHE_HOME="$tmpdoc/cache2" ./starkad --restore-config "$tmpdoc/backup/config.json" >/dev/null
 cmp "$tmpdoc/backup/config.json" "$tmpdoc/cfg2/starkad/config.json"
-echo "cli test: config backup/restore is identity-safe"
+printf '{"version":1,"brightness":1,"active_profile":"p","profiles":[{"id":"p","name":"P","pages":[{"id":"main","name":"Main","keys":[]}]}],"settings":{}}\n' > "$tmpdoc/cfg2/target.json"
+ln -sf "$tmpdoc/cfg2/target.json" "$tmpdoc/cfg2/starkad/config.json"
+XDG_CONFIG_HOME="$tmpdoc/cfg2" XDG_CACHE_HOME="$tmpdoc/cache2" ./starkad --restore-config "$tmpdoc/backup/config.json" >/dev/null
+if ! [ -L "$tmpdoc/cfg2/starkad/config.json" ] || ! cmp "$tmpdoc/backup/config.json" "$tmpdoc/cfg2/target.json"; then
+  echo "restore replaced the symlink or wrote the wrong target" >&2
+  exit 1
+fi
+echo "cli test: restore preserves a symlinked config"

@@ -761,6 +761,12 @@ ui_selftest :: proc(app: ^App) -> bool {
 	check(cache_ok && cache_ok2 && len(app.image_cache) == 1, "image cache owns lookup keys", &pass, &fail)
 	delete(cache_path2)
 	app_clear_image_cache(app)
+	app.image_cache[strings.clone("evict-old")] = Image_Data{px = make([]u8, 1024), w = 256, h = 256, last_used = 0}
+	app.image_cache_bytes = IMAGE_CACHE_MAX_BYTES
+	_, _, _, evict_ok := app_get_image(app, "assets/starkad-tray.png")
+	_, old_still_there := app.image_cache["evict-old"]
+	check(evict_ok && !old_still_there && len(app.image_cache) >= 1, "image cache evicts the oldest entry", &pass, &fail)
+	app_clear_image_cache(app)
 
 	mk2, mk2_ok := device.find_model(0x0080)
 	check(mk2_ok && device.model_support(mk2) == .Validated, "MK.2 is the validated model", &pass, &fail)

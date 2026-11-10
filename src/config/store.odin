@@ -54,12 +54,28 @@ restore_config :: proc(src: string) -> bool {
 	if err != nil { return false }
 	defer delete(data)
 	cfg: Config
-	if json.unmarshal(data, &cfg) != nil || cfg.version != 1 || len(cfg.profiles) == 0 { return false }
-	dst := config_path()
-	if os.exists(dst) {
-		if !backup_config(fmt.tprintf("%s.pre-restore.%d", dst, time.time_to_unix_nano(time.now()))) { return false }
+	if json.unmarshal(data, &cfg) != nil || len(cfg.profiles) == 0 { return false }
+	if cfg.version == 0 {
+		cfg.version = 1
+		normalize_config(&cfg)
+		migrated, merr := json.marshal(cfg, json.Marshal_Options{pretty = true, use_spaces = true})
+		if merr != nil { return false }
+		delete(data)
+		data = migrated
+	} else if cfg.version != 1 {
+		return false
 	}
-	tmp := fmt.tprintf("%s.restore.%d.%d", dst, os.get_pid(), time.time_to_unix_nano(time.now()))
+	dst := config_path()
+	write_dst := dst
+	if info, lerr := os.lstat(dst, context.temp_allocator); lerr == nil && info.type == .Symlink {
+		if target, rerr := os.read_link(dst, context.temp_allocator); rerr == nil {
+			if strings.has_prefix(target, "/") { write_dst = target } else { write_dst = fmt.tprintf("%s/%s", strings.trim_suffix(config_dir(), "/"), target) }
+		}
+	}
+	if os.exists(dst) {
+		if !backup_config(fmt.tprintf("%s.pre-restore.%d", write_dst, time.time_to_unix_nano(time.now()))) { return false }
+	}
+	tmp := fmt.tprintf("%s.restore.%d.%d", write_dst, os.get_pid(), time.time_to_unix_nano(time.now()))
 	f, oerr := os.open(tmp, {.Write, .Create, .Excl}, os.perm_number(0o600))
 	if oerr != nil { return false }
 	written, werr := os.write(f, data)
@@ -67,7 +83,7 @@ restore_config :: proc(src: string) -> bool {
 	if os.sync(f) != nil { _ = os.close(f); _ = os.remove(tmp); return false }
 	if os.close(f) != nil { _ = os.remove(tmp); return false }
 	_ = os.change_mode(tmp, os.perm_number(0o600))
-	if os.rename(tmp, dst) != nil { _ = os.remove(tmp); return false }
+	if os.rename(tmp, write_dst) != nil { _ = os.remove(tmp); return false }
 	return true
 }
 
