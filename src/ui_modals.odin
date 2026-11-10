@@ -1065,7 +1065,7 @@ ui_triggers_modal :: proc(app: ^App) {
 			app_reset_trigger_runtime(app)
 			app_mark_dirty(app)
 		}
-		yy += 44
+		yy += 52
 		if t.event == "key_hold" || t.event == "key_double" {
 			trigger_subheading(app, "KEY INDEX", rx, yy)
 			yy += 8
@@ -1104,7 +1104,7 @@ ui_triggers_modal :: proc(app: ^App) {
 			}
 		} else {
 			draw_text(&app.cache, "Fires whenever this event changes. No condition.", rx, yy + 16, 11, .Medium, TEXT_DIM, rw)
-			yy += 54
+			yy += 38
 		}
 		yy += 20
 		trigger_subheading(app, "ACTION", rx, yy)
@@ -1127,7 +1127,7 @@ ui_triggers_modal :: proc(app: ^App) {
 		extra := ui_action_fields(app, nil, rx, yy, rw, &t.actions[0])
 		yy += 74 + extra
 		draw_text(&app.cache, "Actions run on the UI thread through the normal executor.", rx, yy, 10, .Medium, TEXT_DIM, rw)
-		yy += 18
+		yy += 28
 		app.trigger_edit_content_h = yy - (list_top - app.trigger_edit_scroll)
 		draw_clip_reset(app.renderer)
 		app.clip_active = false

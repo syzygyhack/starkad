@@ -62,6 +62,8 @@ ui_inspector :: proc(app: ^App) {
 	draw_panel(&app.cache, ix, TOP_H, iw, f32(app.height - TOP_H), 0, PANEL, BG_2, BORDER_SOFT)
 	draw_line(app.renderer, ix, TOP_H, ix, f32(app.height), BORDER_SOFT)
 	draw_clip(app.renderer, ix, TOP_H, iw, f32(app.height - TOP_H))
+	app.clip_active = true
+	app.clip_x = ix; app.clip_y = TOP_H; app.clip_w = iw; app.clip_h = f32(app.height - TOP_H)
 	x := ix + 24
 	w := iw - 48
 	if app.inspector_content_h > 0 {
@@ -76,6 +78,7 @@ ui_inspector :: proc(app: ^App) {
 		app.inspector_content_h = content + 16
 		app.scroll_inspector = clamp(app.scroll_inspector, 0, max(0, app.inspector_content_h - (f32(app.height) - 96)))
 		draw_clip_reset(app.renderer)
+		app.clip_active = false
 		ui_inspector_scrollbar(app, ix, iw)
 		return
 	}
@@ -347,6 +350,7 @@ ui_inspector :: proc(app: ^App) {
 		app.scroll_inspector = clamp(app.scroll_inspector, 0, max(0, app.inspector_content_h - (f32(app.height) - 96)))
 	}
 	draw_clip_reset(app.renderer)
+	app.clip_active = false
 	ui_inspector_scrollbar(app, ix, iw)
 }
 
@@ -799,7 +803,7 @@ ui_inspector_page :: proc(app: ^App, x, y, w: f32) -> f32 {
 	ui_label(app, "PAGE NAME", x, yy)
 	yy += 8
 	ui_text_field(app, .Page_Name, x, yy, w, 34, page.name, "Page name")
-	yy += 66
+	yy += 60
 	ui_label(app, "PROFILE NAME", x, yy)
 	yy += 8
 	ui_text_field(app, .Profile_Name, x, yy, w, 34, profile.name, "Profile name")
@@ -831,5 +835,5 @@ ui_inspector_page :: proc(app: ^App, x, y, w: f32) -> f32 {
 		}
 		yy += 44
 	}
-	return yy + 16 - y + 24
+	return yy - y + 24
 }

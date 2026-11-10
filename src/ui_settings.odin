@@ -173,7 +173,7 @@ ui_settings_general :: proc(app: ^App, x, y0, w: f32) -> f32 {
 			app.settings_scroll = 0
 		}
 	}
-	y += 102
+	y += 88
 	return y - start
 }
 
@@ -362,7 +362,7 @@ ui_settings_screensaver :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		draw_text(&app.cache, "Clock tiles on every key while idle.", ix, footer_y + 22, 11, .Medium, TEXT_DIM, iw - 120)
 	}
 	if ui_settings_button(app, ix + iw - 100, footer_y, 100, "Preview", "play") { app_preview_open(app) }
-	y += card_h + UI_LABEL_GAP
+	y += card_h
 	return y - start
 }
 
@@ -445,7 +445,7 @@ ui_settings_data :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	ui_settings_card(app, x, y, w, 62)
 	draw_text(&app.cache, config.config_path(), x + UI_CARD_PAD, y + 26, 12, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)
 	draw_text(&app.cache, "If this file is damaged, run: starkad --reset-config", x + UI_CARD_PAD, y + 45, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
-	y += 76
+	y += 62
 	return y - start
 }
 
