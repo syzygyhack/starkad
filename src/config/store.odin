@@ -23,13 +23,27 @@ backup_path :: proc() -> string {
 	return fmt.tprintf("%s/config.json.bak", config_dir())
 }
 
-backup_config :: proc(dest: string = "") -> bool {
-	src := config_path()
-	if !os.exists(src) { return false }
-	target := len(dest) > 0 ? dest : backup_path()
-	if err := os.copy_file(target, src); err != nil { return false }
-	_ = os.change_mode(target, os.perm_number(0o600))
+manual_backup_path :: proc() -> string {
+	return fmt.tprintf("%s/config.json.manual.%d", config_dir(), time.time_to_unix_nano(time.now()))
+}
+
+backup_file :: proc(src, target: string) -> bool {
+	if target == src || !os.exists(src) { return false }
+	if si, serr := os.stat(src, context.temp_allocator); serr == nil {
+		if ti, terr := os.stat(target, context.temp_allocator); terr == nil && ti.inode == si.inode && ti.device == si.device {
+			return false
+		}
+	}
+	tmp := fmt.tprintf("%s.tmp.%d.%d", target, os.get_pid(), time.time_to_unix_nano(time.now()))
+	if err := os.copy_file(tmp, src); err != nil { return false }
+	_ = os.change_mode(tmp, os.perm_number(0o600))
+	if os.rename(tmp, target) != nil { _ = os.remove(tmp); return false }
 	return true
+}
+
+backup_config :: proc(dest: string = "") -> bool {
+	target := len(dest) > 0 ? dest : backup_path()
+	return backup_file(config_path(), target)
 }
 
 // restore_config validates a backup before replacing the live file. The caller
@@ -42,14 +56,14 @@ restore_config :: proc(src: string) -> bool {
 	cfg: Config
 	if json.unmarshal(data, &cfg) != nil || cfg.version != 1 || len(cfg.profiles) == 0 { return false }
 	dst := config_path()
-	_ = backup_config()
+	if !backup_config(fmt.tprintf("%s.pre-restore", dst)) { return false }
 	tmp := fmt.tprintf("%s.restore.%d.%d", dst, os.get_pid(), time.time_to_unix_nano(time.now()))
 	f, oerr := os.open(tmp, {.Write, .Create, .Excl}, os.perm_number(0o600))
 	if oerr != nil { return false }
 	written, werr := os.write(f, data)
 	if werr != nil || written != len(data) { _ = os.close(f); _ = os.remove(tmp); return false }
-	_ = os.sync(f)
-	_ = os.close(f)
+	if os.sync(f) != nil { _ = os.close(f); _ = os.remove(tmp); return false }
+	if os.close(f) != nil { _ = os.remove(tmp); return false }
 	_ = os.change_mode(tmp, os.perm_number(0o600))
 	if os.rename(tmp, dst) != nil { _ = os.remove(tmp); return false }
 	return true
@@ -78,8 +92,13 @@ normalize_config :: proc(cfg: ^Config) {
 	for &trigger in cfg.triggers {
 		if trigger.key_index < 0 { trigger.key_index = 0 }
 		if trigger.key_index > 31 { trigger.key_index = 31 }
-		if trigger.interval_ms < 250 { trigger.interval_ms = 600 }
-		if trigger.interval_ms > 10000 { trigger.interval_ms = 10000 }
+		if trigger.event == "key_hold" {
+			if trigger.interval_ms < 250 { trigger.interval_ms = 600 }
+			trigger.interval_ms = clamp(trigger.interval_ms, 250, 10000)
+		} else if trigger.event == "interval" {
+			if trigger.interval_ms <= 0 { trigger.interval_ms = 60000 }
+			trigger.interval_ms = clamp(trigger.interval_ms, 1000, 86400000)
+		}
 	}
 	for &profile in cfg.profiles {
 		if len(profile.pages) == 0 {
@@ -152,8 +171,13 @@ normalize_config :: proc(cfg: ^Config) {
 			if t.event == "var_change" && len(strings.trim_space(t.variable)) == 0 { continue }
 			seen[id] = true
 			t.id = id
-			if t.interval_ms <= 0 { t.interval_ms = 60000 }
-			t.interval_ms = clamp(t.interval_ms, 1000, 86400000)
+			if t.event == "key_hold" {
+				if t.interval_ms < 250 { t.interval_ms = 600 }
+				t.interval_ms = clamp(t.interval_ms, 250, 10000)
+			} else if t.event == "interval" {
+				if t.interval_ms <= 0 { t.interval_ms = 60000 }
+				t.interval_ms = clamp(t.interval_ms, 1000, 86400000)
+			}
 			for &a in t.actions { if len(a.kind) == 0 { a.kind = "none" } }
 			append(&clean, t)
 		}
@@ -291,7 +315,7 @@ save_config :: proc(cfg: ^Config) -> bool {
 		fmt.eprintln("starkad: could not close config:", cerr)
 		return false
 	}
-	if os.exists(write_path) { _ = os.copy_file(fmt.tprintf("%s.bak", write_path), write_path) }
+	if os.exists(write_path) { _ = backup_file(write_path, fmt.tprintf("%s.bak", write_path)) }
 	if rerr := os.rename(tmp, write_path); rerr != nil {
 		_ = os.remove(tmp)
 		fmt.eprintln("starkad: could not replace config:", rerr)

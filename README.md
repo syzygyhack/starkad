@@ -17,7 +17,8 @@ Wayland limits.
   serial and firmware reporting.
 - Device table covers Original, Original V2, Mini, Mini MK.2, XL, XL V2, Plus,
   Pedal, Neo, Studio and MK.2 variants. Dial presses are decoded as virtual keys;
-  touch strips are not mapped yet.
+  touch strips are not mapped yet. Settings → Device labels the validated MK.2
+  target and the experimental Plus/Neo/Studio limitations.
 - Editor: profiles with per-app activation, pages, per-key actions, labels,
   32-icon library, custom key images, styles, gradients, accent theming,
   brightness, autosave, startup toggle, composed image/GIF/slideshow/video
@@ -136,11 +137,15 @@ run `sh scripts/install-udev.sh` yourself.
   Import & Export, and System. Automation contains app switching, variables and
   trigger management; Screensaver has its own tab.
 - Triggers: **Settings → Automation → Manage** opens trigger events for
-  interval, variable changes, app focus and deck connect/disconnect. The editor
-  scrolls long forms and validates variable names.
+  interval, variable changes, app focus, deck connect/disconnect, key hold and
+  key double-tap. Hold/double are trigger-based: the normal key action still
+  runs unless you set it to none. The editor scrolls long forms and validates
+  variable names.
 - Portable bundles: **Settings → Import & Export** exports a page or profile
   atomically and previews an import before changing config. Bundles validate
-  actions, steps, indexes, command state and image paths first.
+  actions, steps, indexes, command state and image paths first. A full config
+  backup is kept before each save; use `--backup-config PATH` and
+  `--restore-config PATH` for explicit copies and restoration.
 - Multi Action: add steps, set a delay per step, and edit each step's settings.
 - Hotkey: use "Record" and press the combination; Esc cancels.
 - Type Text sends a string to the focused window.
@@ -176,6 +181,10 @@ run `sh scripts/install-udev.sh` yourself.
   bezel-aware virtual canvas; bezel gaps are nominal per model. Video audio is
   ignored and loops at 8 fps; see `docs/DECODER.md`.
 - Sidebar, inspector and action palette scroll with the mouse wheel.
+- Setup check: **Settings → System → Run check** or `starkad --doctor` reports
+  config, deck access, udev, input/focus backends, Node, plugins and optional
+  tools without modifying the configuration. **Input Test** sends a real text
+  string or Ctrl+Alt+Shift+F12 through the active backend.
 - Changes autosave; `Ctrl+S` saves now. Dragging the interface-scale slider
   previews the percentage and applies it on release, so the editor does not
   rebuild every texture per pixel. `Ctrl+=` / `Ctrl+-` adjust interface
@@ -326,8 +335,13 @@ sh tests/mpris_test.sh     # native MPRIS fake player on a private D-Bus session
 
 - Linux-only transport in this build.
 - Touch strips and touch keys are not mapped yet; dial rotation is ignored.
+- Long press and double tap are available as trigger events, not per-key action
+  slots; the normal action is additive. Repeat-while-held is not implemented.
+- `--check-update` reports the latest GitHub release tag; `--restore-config`
+  requires a restart.
 - No firmware update yet.
-- No plugin marketplace browser; install is by URL/path.
+- No plugin marketplace browser; install is by URL/path. Plugin Info shows the
+  runtime, source, log path and a copyable report.
 - Elgato property inspectors are not rendered as HTML. Plugin settings can be
   edited directly as JSON in the inspector (including API keys), and settings
   written by the plugin itself are persisted.

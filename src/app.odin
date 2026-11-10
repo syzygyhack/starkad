@@ -1196,6 +1196,12 @@ app_device_reset_transient :: proc(app: ^App) {
 	app.marquee = false
 	app.marquee_pending = false
 	app.mouse_down = false
+	for i in 0 ..< 32 {
+		app.key_down[i] = false
+		app.key_down_at[i] = 0
+		app.key_last_up[i] = 0
+		app.key_hold_fired[i] = false
+	}
 	app_drag_reset(app)
 }
 
@@ -3730,6 +3736,8 @@ app_note_key_event :: proc(app: ^App, index: int, down: bool) {
 }
 
 app_run_key_hold_triggers :: proc(app: ^App) {
+	if app.device == nil && !app.diagnostic { return }
+	if app.device != nil && !app.device_present { return }
 	now := app_now()
 	for index in 0 ..< 32 {
 		if !app.key_down[index] || app.key_hold_fired[index] { continue }
@@ -3759,7 +3767,7 @@ app_handle_device_events :: proc(app: ^App) {
 			app_screen_wake(app)
 			continue
 		}
-		app_note_key_event(app, e.index, e.down)
+		if !e.down { app_note_key_event(app, e.index, false) }
 		if !e.down && e.index >= 0 && e.index < 32 && app.down_ptt[e.index] {
 			target := app.down_ptt_targets[e.index]
 			if len(target) == 0 { target = "mic" }
@@ -3821,6 +3829,7 @@ app_handle_device_events :: proc(app: ^App) {
 				app_execute_action(app, key)
 			}
 			app_render_key_device(app, e.index)
+			app_note_key_event(app, e.index, true)
 		} else {
 			if e.index >= 0 && e.index < 32 && len(app.down_pids[e.index]) > 0 {
 				i := e.index

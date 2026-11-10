@@ -1036,6 +1036,10 @@ main :: proc() {
 		return
 	}
 	if len(restore_config_arg) > 0 {
+		if !app_single_instance() {
+			fmt.eprintln("starkad: close the running editor before restoring its config")
+			os.exit(1)
+		}
 		if !config.restore_config(restore_config_arg) { os.exit(1) }
 		fmt.println("starkad: config restored; restart the editor")
 		return
@@ -1059,7 +1063,10 @@ main :: proc() {
 		end := strings.index(rest[1:], "\"")
 		if end < 0 { fmt.println("Check updates: unexpected release metadata"); return }
 		tag := rest[1:end + 1]
+		current := strings.trim_prefix(APP_VERSION, "v")
+		latest := strings.trim_prefix(tag, "v")
 		fmt.println("Starkad", APP_VERSION, "· latest release", tag)
+		if latest == current { fmt.println("Up to date") } else { fmt.println("Update available: restart after installing", tag) }
 		return
 	}
 	if doctor {

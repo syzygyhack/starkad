@@ -567,8 +567,10 @@ ui_plugin_info_modal :: proc(app: ^App) {
 	ui_label(app, "DETAILS", px + 28, y)
 	y += 14
 	runtime := "Native JSON"
-	if len(p.manifest.command) > 0 && strings.contains(p.manifest.command[0], "elgato_bridge.py") {
-		runtime = "Elgato SDK bridge (partial)"
+	if len(p.manifest.command) > 0 {
+		for part in p.manifest.command {
+			if strings.contains(part, "elgato_bridge.py") { runtime = "Elgato SDK bridge (partial)"; break }
+		}
 	}
 	details := [6][2]string{
 		{"Author", len(p.manifest.author) > 0 ? p.manifest.author : "Unknown"},
