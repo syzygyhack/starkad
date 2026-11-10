@@ -477,7 +477,7 @@ app_scroll :: proc(app: ^App, dir: f32) {
 		return
 	}
 	if app.modal == .Settings {
-		ph := min(700, f32(app.height) - 32)
+		ph := min(732, f32(app.height) - 32)
 		visible := ph - 154
 		app.settings_scroll = clamp(app.settings_scroll - dir * 72, 0, max(0, app.settings_content_h - visible))
 		return

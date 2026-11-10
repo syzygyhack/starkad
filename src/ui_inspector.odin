@@ -42,6 +42,20 @@ ui_style_picker :: proc(app: ^App, x, y, w: f32, current: render.Key_Style, icon
 	return result
 }
 
+ui_inspector_scrollbar :: proc(app: ^App, ix, iw: f32) {
+	visible := f32(app.height) - 96
+	if app.inspector_content_h <= visible && app.scroll_inspector <= 0 { return }
+	track_x := ix + iw - 6
+	track_y := f32(TOP_H + 8)
+	track_h := f32(app.height - TOP_H - 16)
+	draw_panel(&app.cache, track_x, track_y, 5, track_h, 2, BORDER_SOFT, BORDER_SOFT)
+	thumb_h := max(40, track_h * clamp(visible / max(1, app.inspector_content_h), 0.05, 1.0))
+	max_scroll := max(1, app.inspector_content_h - visible)
+	t := clamp(app.scroll_inspector / max_scroll, 0.0, 1.0)
+	thumb_y := track_y + t * (track_h - thumb_h)
+	draw_panel(&app.cache, track_x, thumb_y, 5, thumb_h, 2, accent_tint(app, 190), accent_tint(app, 150))
+}
+
 ui_inspector :: proc(app: ^App) {
 	ix := f32(app.width) - ui_inspector_w(app.scale)
 	iw := ui_inspector_w(app.scale)
@@ -60,7 +74,9 @@ ui_inspector :: proc(app: ^App) {
 	if key == nil {
 		content := ui_inspector_page(app, x, y, w)
 		app.inspector_content_h = content + 16
+		app.scroll_inspector = clamp(app.scroll_inspector, 0, max(0, app.inspector_content_h - (f32(app.height) - 96)))
 		draw_clip_reset(app.renderer)
+		ui_inspector_scrollbar(app, ix, iw)
 		return
 	}
 	draw_text(&app.cache, fmt.tprintf("KEY %02d", key.index + 1), x, y + 20, 18, .Bold, TEXT)
@@ -331,19 +347,7 @@ ui_inspector :: proc(app: ^App) {
 		app.scroll_inspector = clamp(app.scroll_inspector, 0, max(0, app.inspector_content_h - (f32(app.height) - 96)))
 	}
 	draw_clip_reset(app.renderer)
-	// Scroll affordance: the inspector can exceed the window height.
-	visible := f32(app.height) - 96
-	if app.inspector_content_h > visible || app.scroll_inspector > 0 {
-		track_x := ix + iw - 6
-		track_y := f32(TOP_H + 8)
-		track_h := f32(app.height - TOP_H - 16)
-		draw_panel(&app.cache, track_x, track_y, 5, track_h, 2, BORDER_SOFT, BORDER_SOFT)
-		thumb_h := max(40, track_h * clamp(visible / max(1, app.inspector_content_h), 0.05, 1.0))
-		max_scroll := max(1, app.inspector_content_h - visible)
-		t := clamp(app.scroll_inspector / max_scroll, 0.0, 1.0)
-		thumb_y := track_y + t * (track_h - thumb_h)
-		draw_panel(&app.cache, track_x, thumb_y, 5, thumb_h, 2, accent_tint(app, 190), accent_tint(app, 150))
-	}
+	ui_inspector_scrollbar(app, ix, iw)
 }
 
 app_action_desc :: proc(a: config.Action) -> string {

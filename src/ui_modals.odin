@@ -546,8 +546,8 @@ ui_plugins_modal :: proc(app: ^App) {
 	if content_h > list_h {
 		thumb_h := max(36, list_h * list_h / content_h)
 		thumb_y := list_top + (list_h - thumb_h) * (app.plugin_scroll / max(1, content_h - list_h))
-		draw_panel(&app.cache, px + pw - 10, list_top, 4, list_h, 2, BORDER, BORDER)
-		draw_panel(&app.cache, px + pw - 10, thumb_y, 4, thumb_h, 2, TEXT_DIM, TEXT_DIM)
+		draw_panel(&app.cache, px + pw - 10, list_top, 5, list_h, 2, BORDER, BORDER)
+		draw_panel(&app.cache, px + pw - 10, thumb_y, 5, thumb_h, 2, accent_tint(app, 190), accent_tint(app, 150))
 	}
 }
 
@@ -1071,7 +1071,7 @@ ui_triggers_modal :: proc(app: ^App) {
 			yy += 8
 			ui_text_field(app, .Trigger_Key, rx, yy, 120, 32, fmt.tprintf("%d", t.key_index), "0")
 			draw_text(&app.cache, "0-based; dial presses follow physical keys.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
-			yy += 50
+			yy += 54
 			if t.event == "key_hold" {
 				trigger_subheading(app, "HOLD (MILLISECONDS)", rx, yy)
 				yy += 8
@@ -1082,32 +1082,31 @@ ui_triggers_modal :: proc(app: ^App) {
 				yy += 8
 				ui_text_field(app, .Trigger_Repeat, rx, yy, 120, 32, fmt.tprintf("%d", t.repeat_ms), "0")
 				draw_text(&app.cache, "Repeats while held; 0 fires once, minimum 100 ms.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
-				yy += 44
+				yy += 54
 			}
 		} else if t.event == "interval" {
-			yy += 10
 			trigger_subheading(app, "INTERVAL (SECONDS)", rx, yy)
 			yy += 8
 			ui_text_field(app, .Trigger_Interval, rx, yy, rw, 32, fmt.tprintf("%d", max(1, t.interval_ms / 1000)), "60")
-			yy += 44
+			yy += 54
 		} else if t.event == "var_change" {
 			trigger_subheading(app, "VARIABLE", rx, yy)
 			yy += 8
 			ui_text_field(app, .Trigger_Variable, rx, yy, rw, 32, t.variable, "Variable name, e.g. page.name")
-			yy += 38
+			yy += 54
 			trigger_subheading(app, "VALUE", rx, yy)
 			yy += 8
 			ui_text_field(app, .Trigger_Value, rx, yy, rw, 32, t.value, "Value; empty = any change")
-			yy += 44
+			yy += 54
 			if len(strings.trim_space(t.variable)) == 0 || !vars.valid_name(strings.trim_space(t.variable)) {
 				draw_text(&app.cache, "Choose a valid variable; invalid triggers do not run.", rx, yy, 10, .Medium, AMBER, rw)
 				yy += 16
 			}
 		} else {
 			draw_text(&app.cache, "Fires whenever this event changes. No condition.", rx, yy + 16, 11, .Medium, TEXT_DIM, rw)
-			yy += 36
+			yy += 54
 		}
-		yy += 12
+		yy += 20
 		trigger_subheading(app, "ACTION", rx, yy)
 		yy += 8
 		a := len(t.actions) > 0 ? t.actions[0] : config.empty_action()
@@ -1136,8 +1135,8 @@ ui_triggers_modal :: proc(app: ^App) {
 			track_y := list_top
 			thumb_h := max(30, list_h * list_h / app.trigger_edit_content_h)
 			thumb_y := track_y + (list_h - thumb_h) * (app.trigger_edit_scroll / max(1, app.trigger_edit_content_h - list_h))
-			draw_panel(&app.cache, px + pw - 10, track_y, 4, list_h, 2, BORDER, BORDER)
-			draw_panel(&app.cache, px + pw - 10, thumb_y, 4, thumb_h, 2, TEXT_DIM, TEXT_DIM)
+			draw_panel(&app.cache, px + pw - 10, track_y, 5, list_h, 2, BORDER, BORDER)
+			draw_panel(&app.cache, px + pw - 10, thumb_y, 5, thumb_h, 2, accent_tint(app, 190), accent_tint(app, 150))
 		}
 	} else {
 		app.trigger_edit_content_h = 0

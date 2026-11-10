@@ -134,7 +134,7 @@ ui_settings_general :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	draw_text(&app.cache, "135%", x + w - 70, y + 9, 11, .Medium, TEXT_DIM, 0, .Right)
 	y += 26
 	draw_text(&app.cache, "Text and icons rasterize at native pixel density. Ctrl +/- and Ctrl+0 adjust.", x, y + 8, 11, .Medium, TEXT_DIM, w)
-	y += UI_SECTION_GAP
+	y += 8 + UI_SECTION_GAP
 
 	y = ui_settings_section(app, "STARTUP", x, y)
 	if ui_toggle(app, x, y, w, UI_TOGGLE_H, "Launch Starkad at login", app.cfg.settings.start_with_session) {
@@ -150,7 +150,7 @@ ui_settings_general :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	}
 	y += UI_TOGGLE_H + 16
 	draw_text(&app.cache, "Closing the window hides Starkad; the deck stays active.", x, y + 8, 11, .Medium, TEXT_DIM, w)
-	y += UI_SECTION_GAP
+	y += 8 + UI_SECTION_GAP
 	y = ui_settings_section(app, "AT A GLANCE", x, y)
 	ui_settings_card(app, x, y, w, 88)
 	cell := w / 3
@@ -174,7 +174,7 @@ ui_settings_general :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		}
 	}
 	y += 102
-	return y - start + 24
+	return y - start
 }
 
 ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
@@ -197,7 +197,8 @@ ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		} else {
 			draw_text(&app.cache, "Plug in a Stream Deck; Starkad reconnects automatically.", x + UI_CARD_PAD, y + 50, 11, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)
 		}
-		if ui_settings_button(app, x + w - UI_CARD_PAD - 240, y + 68, 116, "Setup check", "settings") {
+		check_x := app.no_device ? x + w - UI_CARD_PAD - 116 : x + w - UI_CARD_PAD - 240
+		if ui_settings_button(app, check_x, y + 68, 116, "Setup check", "settings") {
 			app_doctor_open(app)
 		}
 		if !app.no_device && ui_settings_button(app, x + w - UI_CARD_PAD - 116, y + 68, 116, "Reconnect", "refresh") {
@@ -224,7 +225,7 @@ ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	}
 	y = next
 	draw_text(&app.cache, "The hardware keeps the last brightness after the editor closes.", x, y + 8, 11, .Medium, TEXT_DIM, w)
-	y += 28
+	y += 8 + UI_SECTION_GAP
 
 	y = ui_settings_section(app, "MODEL SUPPORT", x, y)
 	ui_settings_card(app, x, y, w, 150)
@@ -243,7 +244,7 @@ ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		draw_text(&app.cache, fmt.tprintf("%d dial(s), %d touch key(s) present — input mapping is partial.", app.device.model.dials, app.device.model.touch_keys), x + UI_CARD_PAD, y + 122, 11, .Medium, AMBER, w - UI_CARD_PAD * 2)
 	}
 	y += 150
-	return y - start + 24
+	return y - start
 }
 
 ui_settings_screensaver :: proc(app: ^App, x, y0, w: f32) -> f32 {
@@ -362,7 +363,7 @@ ui_settings_screensaver :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	}
 	if ui_settings_button(app, ix + iw - 100, footer_y, 100, "Preview", "play") { app_preview_open(app) }
 	y += card_h + UI_LABEL_GAP
-	return y - start + 24
+	return y - start
 }
 
 ui_settings_automation :: proc(app: ^App, x, y0, w: f32) -> f32 {
@@ -412,7 +413,7 @@ ui_settings_automation :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		app.selected_trigger = len(app.cfg.triggers) > 0 ? 0 : -1
 	}
 	y += 70
-	return y - start + 24
+	return y - start
 }
 
 ui_settings_data :: proc(app: ^App, x, y0, w: f32) -> f32 {
@@ -445,7 +446,7 @@ ui_settings_data :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	draw_text(&app.cache, config.config_path(), x + UI_CARD_PAD, y + 26, 12, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)
 	draw_text(&app.cache, "If this file is damaged, run: starkad --reset-config", x + UI_CARD_PAD, y + 45, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
 	y += 76
-	return y - start + 24
+	return y - start
 }
 
 ui_settings_system :: proc(app: ^App, x, y0, w: f32) -> f32 {
@@ -493,13 +494,13 @@ ui_settings_system :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	y += 104 + UI_SECTION_GAP
 
 	y = ui_settings_section(app, "KEYBOARD SHORTCUTS", x, y)
-	ui_settings_card(app, x, y, w, 168)
-	shortcuts := [6][2]string{{"Save now", "Ctrl+S"}, {"Copy key", "Ctrl+C"}, {"Paste key", "Ctrl+V"}, {"Scale up", "Ctrl+="}, {"Scale down", "Ctrl+-"}, {"Reset scale", "Ctrl+0"}}
+	ui_settings_card(app, x, y, w, 192)
+	shortcuts := [7][2]string{{"Save now", "Ctrl+S"}, {"Copy key", "Ctrl+C"}, {"Paste key", "Ctrl+V"}, {"Multi-select", "Ctrl+click / Shift+drag"}, {"Scale up", "Ctrl+="}, {"Scale down", "Ctrl+-"}, {"Reset scale", "Ctrl+0"}}
 	for row, i in shortcuts {
 		draw_text(&app.cache, row[0], x + UI_CARD_PAD, y + 26 + f32(i) * 24, 11, .Medium, TEXT_MUTED)
 		draw_text(&app.cache, row[1], x + w - UI_CARD_PAD, y + 26 + f32(i) * 24, 11, .SemiBold, TEXT, 0, .Right)
 	}
-	y += 168 + UI_SECTION_GAP
+	y += 192 + UI_SECTION_GAP
 
 	y = ui_settings_section(app, "ABOUT", x, y)
 	ui_settings_card(app, x, y, w, 92)
@@ -512,7 +513,7 @@ ui_settings_system :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		app.running = false
 	}
 	y += 92
-	return y - start + 24
+	return y - start
 }
 
 ui_settings_modal :: proc(app: ^App) {
@@ -556,7 +557,7 @@ ui_settings_modal :: proc(app: ^App) {
 	case .Data: ch = ui_settings_data(app, content_x, y, content_w)
 	case .System: ch = ui_settings_system(app, content_x, y, content_w)
 	}
-	app.settings_content_h = ch
+	app.settings_content_h = ch + 12 + 24
 	body_h := body_bottom - body_top
 	if app.settings_content_h <= body_h {
 		app.settings_scroll = 0
