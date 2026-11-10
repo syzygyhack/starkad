@@ -1190,7 +1190,7 @@ main :: proc() {
 					app_screen_wake(&app)
 					continue
 				}
-				if app.focus != .None {
+				if app.focus != .None && app.modal != .Input_Test {
 					// Commit any in-flight edit before the click changes selection.
 					app_commit_field(&app)
 					sdl2.StopTextInput()
@@ -1258,6 +1258,14 @@ main :: proc() {
 				app.last_input = app_now()
 				if app.screensaver {
 					app_screen_wake(&app)
+					continue
+				}
+				if app.modal == .Input_Test && event.key.keysym.sym == .F12 &&
+					(.LCTRL in event.key.keysym.mod || .RCTRL in event.key.keysym.mod) &&
+					(.LALT in event.key.keysym.mod || .RALT in event.key.keysym.mod) &&
+					(.LSHIFT in event.key.keysym.mod || .RSHIFT in event.key.keysym.mod) {
+					app.input_test_hotkey_seen = true
+					app_toast(&app, "Hotkey received by Starkad")
 					continue
 				}
 				if app.recording {

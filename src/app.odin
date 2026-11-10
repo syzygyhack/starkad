@@ -65,6 +65,7 @@ App :: struct {
 	doctor_return_settings: bool,
 	doctor_scroll: f32,
 	input_test_return_settings: bool,
+	input_test_hotkey_seen: bool,
 	focus:          Field,
 	text_buf:       [dynamic]u8,
 	text_cursor:    int,

@@ -144,6 +144,8 @@ cap_cache: Capabilities
 cap_cached: bool
 @(private)
 input_error: string
+@(private)
+input_backend: string
 
 @(private)
 set_input_error :: proc(message: string) {
@@ -153,6 +155,15 @@ set_input_error :: proc(message: string) {
 
 input_last_error :: proc() -> string {
 	return input_error
+}
+
+input_last_backend :: proc() -> string {
+	return input_backend
+}
+
+// A backend can start successfully and still reach only XWayland clients.
+backend_xwayland_only :: proc(backend: string) -> bool {
+	return is_wayland() && (backend == "xtest" || backend == "xdotool")
 }
 
 is_wayland :: proc() -> bool {
@@ -469,6 +480,7 @@ run_hotkey_wtype :: proc(mods: []string, key: string) -> bool {
 run_hotkey_ydotool :: proc(mods: []string, key: string) -> bool {
 	code := linux_keycode(key)
 	if code < 0 {
+		set_input_error(fmt.tprintf("ydotool does not know key %s", key))
 		return false
 	}
 	args: [dynamic]string
@@ -510,6 +522,7 @@ send_key :: proc(display: ^xlib.Display, name: string, press: bool) -> bool {
 
 run_hotkey :: proc(combo: string) -> bool {
 	if len(input_error) > 0 { delete(input_error); input_error = "" }
+	if len(input_backend) > 0 { delete(input_backend); input_backend = "" }
 	parts := strings.split(combo, "+")
 	defer delete(parts)
 	if len(parts) == 0 {
@@ -538,15 +551,23 @@ run_hotkey :: proc(combo: string) -> bool {
 	}
 	c := detect_capabilities()
 	ok := false
+	attempted_uinput := false
 	if c.hotkey == "uinput" {
+		input_backend = strings.clone("uinput")
+		uinput.clear_error()
+		attempted_uinput = true
 		ok = uinput.hotkey(combo)
 	} else if c.hotkey == "wtype" {
+		input_backend = strings.clone("wtype")
 		ok = run_hotkey_wtype(mods[:], key)
 	} else if c.hotkey == "ydotool" {
+		input_backend = strings.clone("ydotool")
 		ok = run_hotkey_ydotool(mods[:], key)
 	} else if c.hotkey == "xdotool" {
+		input_backend = strings.clone("xdotool")
 		ok = spawn([]string{"xdotool", "key", "--clearmodifiers", combo})
 	} else if c.hotkey == "xtest" {
+		input_backend = strings.clone("xtest")
 		display := xlib.OpenDisplay(nil)
 		if display == nil {
 			set_input_error("cannot open the X display")
@@ -571,7 +592,15 @@ run_hotkey :: proc(combo: string) -> bool {
 		set_input_error("no hotkey backend for this session")
 		return false
 	}
-	if !ok { set_input_error(fmt.tprintf("%s did not accept the hotkey", c.hotkey)) }
+	if !ok && len(input_error) == 0 {
+		if attempted_uinput {
+			err := uinput.load_error_string()
+			if len(err) > 0 { set_input_error(err) } else { set_input_error("uinput did not accept the hotkey") }
+		} else {
+			backend := len(input_backend) > 0 ? input_backend : c.hotkey
+			set_input_error(fmt.tprintf("%s did not accept the hotkey", backend))
+		}
+	}
 	return ok
 }
 // X11 text injection: keysyms are looked up in the current XKB map, and
@@ -802,27 +831,47 @@ run_text :: proc(text: string) -> bool {
 		return false
 	}
 	if len(input_error) > 0 { delete(input_error); input_error = "" }
+	if len(input_backend) > 0 { delete(input_backend); input_backend = "" }
 	c := detect_capabilities()
 	ok := false
+	attempted_uinput := false
 	if c.text == "xtest" {
 		// XTest is the preferred X11 backend; uinput is never used there.
+		input_backend = strings.clone("xtest")
 		ok = run_text_xtest(text)
 	} else if c.text == "wtype" {
+		input_backend = strings.clone("wtype")
 		ok = spawn([]string{"wtype", "--", text})
 	} else if c.text == "ydotool" {
+		input_backend = strings.clone("ydotool")
 		ok = spawn([]string{"ydotool", "type", "--", text})
 	} else if c.text == "xdotool" {
+		input_backend = strings.clone("xdotool")
 		ok = spawn([]string{"xdotool", "type", "--clearmodifiers", "--delay", "12", "--", text})
 	} else if c.text == "uinput" {
+		input_backend = strings.clone("uinput")
+		uinput.clear_error()
+		attempted_uinput = true
 		ok = uinput.type_text(text)
 	}
 	// On Wayland, an absent or unstartable CLI tool falls through to the
-	// opt-in virtual keyboard. On X11 the XTest path above already returned.
-	if !ok && c.text != "xtest" && is_wayland() {
+	// opt-in virtual keyboard. Never retry an already-attempted uinput
+	// injection: it may have emitted a prefix before failing.
+	if !ok && !attempted_uinput && c.text != "xtest" && is_wayland() {
+		if len(input_backend) > 0 { delete(input_backend); input_backend = "" }
+		input_backend = strings.clone("uinput")
+		uinput.clear_error()
+		attempted_uinput = true
 		ok = uinput.type_text(text)
 	}
-	if !ok {
-		set_input_error(c.text == "none" ? "no text backend for this session" : fmt.tprintf("%s did not accept the text", c.text))
+	if !ok && len(input_error) == 0 {
+		if attempted_uinput {
+			err := uinput.load_error_string()
+			if len(err) > 0 { set_input_error(err) } else { set_input_error("uinput did not accept the text") }
+		} else {
+			backend := len(input_backend) > 0 ? input_backend : c.text
+			set_input_error(backend == "none" ? "no text backend for this session" : fmt.tprintf("%s did not accept the text", backend))
+		}
 	}
 	return ok
 }
@@ -1595,6 +1644,8 @@ shutdown_backends :: proc() {
 	mpris.shutdown()
 	dbus.shutdown()
 	uinput.shutdown()
+	if len(input_error) > 0 { delete(input_error); input_error = "" }
+	if len(input_backend) > 0 { delete(input_backend); input_backend = "" }
 }
 
 @(private)

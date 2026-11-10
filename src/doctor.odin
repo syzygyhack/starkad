@@ -181,7 +181,7 @@ doctor_build :: proc(ctx: Doctor_Context, probe_device := true) -> Doctor_Report
 	}
 
 	caps := actions.detect_capabilities()
-	xwayland_only := actions.is_wayland() && (caps.hotkey == "xtest" || caps.hotkey == "xdotool")
+	xwayland_only := actions.backend_xwayland_only(caps.hotkey)
 	if caps.hotkey != "none" && !xwayland_only {
 		doctor_add(&report, "Hotkeys", caps.hotkey, "", .Pass)
 	} else if caps.hotkey == "none" {
@@ -189,7 +189,7 @@ doctor_build :: proc(ctx: Doctor_Context, probe_device := true) -> Doctor_Report
 	} else {
 		doctor_add(&report, "Hotkeys", fmt.tprintf("%s (XWayland only)", caps.hotkey), "Native Wayland apps will ignore XTest/xdotool. Install ydotool or opt in with STARKAD_UINPUT=1.", .Warn)
 	}
-	text_xwayland := actions.is_wayland() && caps.text == "xdotool"
+	text_xwayland := actions.backend_xwayland_only(caps.text)
 	text_ok := caps.text != "none" && !text_xwayland
 	text_hint := "Install ydotool for native Wayland text, or xdotool for XWayland only; use the backend shown in Settings."
 	if caps.desktop != "" && (strings.contains(strings.to_lower(caps.desktop), "gnome") || strings.contains(strings.to_lower(caps.desktop), "kde")) {

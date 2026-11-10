@@ -375,6 +375,10 @@ load_error_string :: proc() -> string {
 	return load_error
 }
 
+clear_error :: proc() {
+	if len(load_error) > 0 { delete(load_error); load_error = "" }
+}
+
 // device_ready reports whether the virtual keyboard is currently created.
 device_ready :: proc() -> bool {
 	return device_open
