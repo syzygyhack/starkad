@@ -1,0 +1,31 @@
+# build outputs
+/starkad
+/starkad-asan
+/dist/
+/lib/
+
+# local test artifacts
+video_test.bin
+tests/*.png
+tests/*.jpg
+tests/*.o
+tests/*_test
+tests/sdl_test
+
+# logs and caches
+*.log
+*.log.*
+.cache/
+tmp/
+.tmp/
+
+# python
+__pycache__/
+*.pyc
+
+# local secrets / config
+.env
+.env.*
+*.pem
+*.key
+credentials.*

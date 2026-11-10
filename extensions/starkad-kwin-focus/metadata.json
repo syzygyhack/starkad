@@ -1,0 +1,13 @@
+{
+  "KPlugin": {
+    "Id": "starkad-focus",
+    "Name": "Starkad Focus",
+    "Description": "Reports the active window to Starkad for per-app profiles.",
+    "Version": "1.0",
+    "License": "MIT"
+  },
+  "KPackageStructure": "KWin/Script",
+  "X-Plasma-API": "javascript",
+  "X-Plasma-API-Minimum-Version": "6.0",
+  "X-Plasma-MainScript": "code/main.js"
+}

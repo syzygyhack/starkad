@@ -1,0 +1,17 @@
+{
+  "id": "com.starkad.sysmon",
+  "name": "System Monitor",
+  "version": "1.0.0",
+  "author": "Starkad",
+  "description": "CPU and memory load on a key. Tap to switch metrics.",
+  "command": ["python3", "plugin.py"],
+  "actions": [
+    {
+      "id": "cpu",
+      "name": "CPU Monitor",
+      "icon": "cpu",
+      "description": "Shows system CPU or memory usage.",
+      "default_style": "value"
+    }
+  ]
+}

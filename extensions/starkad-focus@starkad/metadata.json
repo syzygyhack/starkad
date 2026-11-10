@@ -1,0 +1,7 @@
+{
+  "uuid": "starkad-focus@starkad",
+  "name": "Starkad Focus",
+  "description": "Reports the focused application to Starkad so per-app profiles work on GNOME Wayland.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "version": 1
+}

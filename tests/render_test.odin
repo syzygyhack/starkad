@@ -1,0 +1,64 @@
+package main
+
+import "core:fmt"
+import "core:os"
+import "starkad:render"
+
+main :: proc() {
+	ok := render.load_fonts("assets")
+	fmt.println("fonts loaded:", ok)
+
+	visuals := []render.Key_Visual{
+		{label = "Terminal", icon = "terminal", bg = "indigo", fg = "#FFFFFF", style = .Icon_Label},
+		{label = "Browser", icon = "globe", bg = "ocean", fg = "#FFFFFF", style = .Icon_Label},
+		{label = "Play", icon = "play", bg = "emerald", fg = "#FFFFFF", style = .Icon_Label},
+		{label = "Clock", icon = "clock", bg = "cyan", fg = "#FFFFFF", style = .Title, title = "14:32", subtitle = "Thursday"},
+		{label = "CPU", icon = "cpu", bg = "sunset", fg = "#FFFFFF", style = .Value, title = "23%", subtitle = "system load"},
+		{label = "", icon = "bolt", bg = "violet", fg = "#FFFFFF", style = .Icon_Label},
+		{empty = true},
+	}
+
+	sheet := render.canvas_init(144 * 4 + 60, 144 * 2 + 40)
+	defer render.canvas_destroy(&sheet)
+	render.canvas_clear(&sheet, render.Color{11, 13, 18, 255})
+
+	for v, i in visuals {
+		c := render.render_key(v, 144)
+		defer render.canvas_destroy(&c)
+		x := 20 + (i % 4) * 154
+		y := 20 + (i / 4) * 154
+		render.canvas_blit(&sheet, &c, x, y)
+	}
+
+	png := render.encode_png(sheet.px, sheet.w, sheet.h)
+	 _ = os.write_entire_file("tests/keys.png", png)
+	fmt.println("sheet:", sheet.w, sheet.h, "png bytes:", len(png))
+
+	// Icon sheet
+	icons := []string{
+		"terminal", "globe", "folder", "calculator", "power", "volume", "mute", "volume_down",
+		"prev", "play", "pause", "next", "stop", "record", "clock", "cpu",
+		"music", "camera", "moon", "sun", "monitor", "bolt", "layers", "puzzle",
+		"settings", "grid", "plus", "back", "search", "close", "check", "refresh",
+		"trash", "external", "keyboard", "type", "sliders", "info", "home", "star",
+	}
+	icon_sheet := render.canvas_init(8 * 80 + 40, 5 * 90 + 40)
+	defer render.canvas_destroy(&icon_sheet)
+	render.canvas_clear(&icon_sheet, render.Color{16, 19, 26, 255})
+	for name, i in icons {
+		x := 20 + (i % 8) * 80
+		y := 20 + (i / 8) * 90
+		render.draw_icon(&icon_sheet, name, f32(x + 10), f32(y), 48, render.WHITE)
+		render.draw_text(&icon_sheet, name, f32(x + 10), f32(y + 70), 9, .Regular, render.Color{148, 163, 184, 255}, 0, .Left)
+	}
+	ipng := render.encode_png(icon_sheet.px, icon_sheet.w, icon_sheet.h)
+	 _ = os.write_entire_file("tests/icons.png", ipng)
+	fmt.println("icon sheet:", icon_sheet.w, icon_sheet.h, "png bytes:", len(ipng))
+
+	// JPEG for device
+	c := render.render_key(visuals[0], 72)
+	defer render.canvas_destroy(&c)
+	jpg := render.encode_jpeg(c.px, c.w, c.h, 92, true)
+	 _ = os.write_entire_file("tests/key72.jpg", jpg)
+	fmt.println("jpeg bytes:", len(jpg))
+}

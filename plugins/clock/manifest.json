@@ -1,0 +1,17 @@
+{
+  "id": "com.starkad.clock",
+  "name": "Clock",
+  "version": "1.0.0",
+  "author": "Starkad",
+  "description": "Live clock for your deck. Tap to toggle 12/24 hour time.",
+  "command": ["python3", "plugin.py"],
+  "actions": [
+    {
+      "id": "clock",
+      "name": "Clock",
+      "icon": "clock",
+      "description": "Shows the current time and updates every second.",
+      "default_style": "title"
+    }
+  ]
+}

@@ -1,0 +1,262 @@
+package config
+
+import "core:encoding/json"
+import "core:fmt"
+import "core:os"
+import "core:strings"
+import "core:time"
+
+config_dir :: proc() -> string {
+	xdg := os.get_env_alloc("XDG_CONFIG_HOME", context.allocator)
+	if len(xdg) > 0 {
+		return fmt.tprintf("%s/starkad", xdg)
+	}
+	home := os.get_env_alloc("HOME", context.allocator)
+	return fmt.tprintf("%s/.config/starkad", home)
+}
+
+config_path :: proc() -> string {
+	return fmt.tprintf("%s/config.json", config_dir())
+}
+
+@(private)
+valid_var_name :: proc(name: string) -> bool {
+	if len(name) == 0 { return false }
+	for c in name {
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' { continue }
+		return false
+	}
+	return true
+}
+
+normalize_config :: proc(cfg: ^Config) {
+	if len(cfg.profiles) == 0 {
+		cfg^ = default_config()
+		return
+	}
+	if cfg.brightness <= 0 {
+		cfg.brightness = 75
+	}
+	cfg.brightness = clamp(cfg.brightness, 0, 100)
+	found_active := false
+	for &profile in cfg.profiles {
+		if len(profile.pages) == 0 {
+			pages := make([]Page, 1)
+			keys := make([]Key, 15)
+			for i in 0 ..< 15 {
+				keys[i] = empty_key(i)
+			}
+			pages[0] = Page{id = "main", name = "Main", keys = keys}
+			profile.pages = pages
+		}
+		for &page in profile.pages {
+			ensure_page_keys(&page, 15)
+			for &key in page.keys {
+				if len(key.bg) == 0 {
+					key.bg = "slate"
+				}
+				if len(key.fg) == 0 {
+					key.fg = "#FFFFFF"
+				}
+				key.style = normalize_style(key.style)
+				if len(key.action.kind) == 0 {
+					key.action.kind = "none"
+				}
+				if len(key.steps) > 16 {
+					key.steps = key.steps[:16]
+				}
+				for &st in key.steps {
+					if len(strings.trim_space(st.style)) > 0 { st.style = normalize_style(st.style) }
+					if len(st.action.kind) == 0 { st.action.kind = "none" }
+				}
+			}
+		}
+		if profile.id == cfg.active_profile {
+			found_active = true
+		}
+	}
+	if !found_active {
+		cfg.active_profile = cfg.profiles[0].id
+	}
+	if len(cfg.settings.accent) == 0 {
+		cfg.settings.accent = "#7C5CFF"
+	}
+	if cfg.settings.last_key_count <= 0 {
+		cfg.settings.last_key_count = 15
+	}
+	if len(cfg.variables) > 0 {
+		clean := make([dynamic]Variable, 0, len(cfg.variables))
+		seen := make(map[string]bool)
+		for v in cfg.variables {
+			if !valid_var_name(v.name) || strings.contains(v.name, ".") || v.name in seen {
+				continue
+			}
+			seen[v.name] = true
+			append(&clean, v)
+		}
+		delete(seen)
+		cfg.variables = clean[:]
+	}
+	if len(cfg.triggers) > 0 {
+		clean := make([dynamic]Trigger, 0, min(len(cfg.triggers), 32))
+		seen := make(map[string]bool)
+		for &t, i in cfg.triggers {
+			if len(clean) >= 32 { break }
+			id := len(t.id) > 0 ? t.id : strings.clone(fmt.tprintf("trigger-%d", i + 1))
+			if id in seen { continue }
+			valid_event := t.event == "interval" || t.event == "var_change" || t.event == "focus" || t.event == "device"
+			if !valid_event { continue }
+			if len(t.actions) == 0 { continue }
+			if t.event == "var_change" && len(strings.trim_space(t.variable)) == 0 { continue }
+			seen[id] = true
+			t.id = id
+			if t.interval_ms <= 0 { t.interval_ms = 60000 }
+			t.interval_ms = clamp(t.interval_ms, 1000, 86400000)
+			for &a in t.actions { if len(a.kind) == 0 { a.kind = "none" } }
+			append(&clean, t)
+		}
+		delete(seen)
+		cfg.triggers = clean[:]
+	}
+	cfg.settings.screensaver_min = clamp(cfg.settings.screensaver_min, 0, 60)
+	if cfg.settings.screensaver_mode != "image" && cfg.settings.screensaver_mode != "slideshow" && cfg.settings.screensaver_mode != "video" {
+		cfg.settings.screensaver_mode = "clock"
+	}
+	if cfg.settings.screensaver_fit != "contain" && cfg.settings.screensaver_fit != "stretch" {
+		cfg.settings.screensaver_fit = "cover"
+	}
+	if cfg.settings.screensaver_align != "bezel" {
+		cfg.settings.screensaver_align = "content"
+	}
+	if cfg.settings.screensaver_interval <= 0 {
+		cfg.settings.screensaver_interval = 30
+	}
+	cfg.settings.screensaver_interval = clamp(cfg.settings.screensaver_interval, 5, 300)
+	if cfg.settings.screensaver_brightness <= 0 {
+		cfg.settings.screensaver_brightness = 30
+	}
+	cfg.settings.screensaver_brightness = clamp(cfg.settings.screensaver_brightness, 1, 100)
+}
+
+@(private)
+backup_invalid_config :: proc(path: string) -> bool {
+	seq := int(time.time_to_unix_nano(time.now()))
+	backup := fmt.tprintf("%s.invalid.%d", path, seq)
+	if err := os.copy_file(backup, path); err == nil {
+		fmt.eprintln("starkad: kept a copy of the rejected config at", backup)
+		return true
+	}
+	return false
+}
+
+reset_config :: proc() -> bool {
+	path := config_path()
+	if os.exists(path) {
+		if !backup_invalid_config(path) {
+			fmt.eprintln("starkad: could not back up the existing config; refusing to reset")
+			return false
+		}
+	}
+	cfg := default_config()
+	normalize_config(&cfg)
+	if !save_config(&cfg) {
+		return false
+	}
+	fmt.println("starkad: config reset; the previous file was kept next to it")
+	return true
+}
+
+load_config :: proc() -> (Config, bool) {
+	path := config_path()
+	if !os.exists(path) {
+		cfg := default_config()
+		normalize_config(&cfg)
+		_ = save_config(&cfg)
+		return cfg, true
+	}
+	data, err := os.read_entire_file_from_path(path, context.allocator)
+	if err != nil {
+		fmt.eprintln("starkad: could not read config:", err)
+		_ = backup_invalid_config(path)
+		cfg := default_config()
+		return cfg, false
+	}
+	defer delete(data)
+	cfg: Config
+	jerr := json.unmarshal(data, &cfg)
+	if jerr != nil {
+		fmt.eprintln("starkad: invalid config JSON:", jerr)
+		_ = backup_invalid_config(path)
+		cfg = default_config()
+		normalize_config(&cfg)
+		return cfg, false
+	}
+	if cfg.version != 1 || len(cfg.profiles) == 0 {
+		fmt.eprintln("starkad: config has an unsupported or incomplete schema")
+		_ = backup_invalid_config(path)
+		cfg = default_config()
+		normalize_config(&cfg)
+		return cfg, false
+	}
+	normalize_config(&cfg)
+	return cfg, true
+}
+
+save_config :: proc(cfg: ^Config) -> bool {
+	dir := config_dir()
+	if err := os.make_directory_all(dir); err != nil && err != .Exist {
+		fmt.eprintln("starkad: could not create config dir:", err)
+		return false
+	}
+	data, err := json.marshal(cfg^, json.Marshal_Options{pretty = true, use_spaces = true})
+	if err != nil {
+		fmt.eprintln("starkad: could not marshal config:", err)
+		return false
+	}
+	defer delete(data)
+	path := config_path()
+	write_path := path
+	if info, lerr := os.lstat(path, context.temp_allocator); lerr == nil && info.type == .Symlink {
+		if target, rerr := os.read_link(path, context.temp_allocator); rerr == nil {
+			if strings.has_prefix(target, "/") {
+				write_path = target
+			} else {
+				write_path = fmt.tprintf("%s/%s", strings.trim_suffix(dir, "/"), target)
+			}
+		}
+	}
+	tmp := fmt.tprintf("%s.tmp.%d.%d", write_path, os.get_pid(), time.time_to_unix_nano(time.now()))
+	f, oerr := os.open(tmp, {.Write, .Create, .Excl}, os.perm_number(0o600))
+	if oerr != nil {
+		fmt.eprintln("starkad: could not create config temp file:", oerr)
+		return false
+	}
+	written, werr := os.write(f, data)
+	if werr != nil || written != len(data) {
+		_ = os.close(f)
+		_ = os.remove(tmp)
+		fmt.eprintln("starkad: could not write config:", werr)
+		return false
+	}
+	if serr := os.sync(f); serr != nil {
+		_ = os.close(f)
+		_ = os.remove(tmp)
+		fmt.eprintln("starkad: could not sync config:", serr)
+		return false
+	}
+	if cerr := os.close(f); cerr != nil {
+		_ = os.remove(tmp)
+		fmt.eprintln("starkad: could not close config:", cerr)
+		return false
+	}
+	if rerr := os.rename(tmp, write_path); rerr != nil {
+		_ = os.remove(tmp)
+		fmt.eprintln("starkad: could not replace config:", rerr)
+		return false
+	}
+	if df, derr := os.open(dir, {.Read}); derr == nil {
+		_ = os.sync(df)
+		_ = os.close(df)
+	}
+	return true
+}

@@ -1,0 +1,817 @@
+package main
+
+import "core:fmt"
+import "core:strings"
+import "vendor:sdl2"
+import "starkad:config"
+import "starkad:plugins"
+import "starkad:render"
+import "starkad:vars"
+
+// Four unlabelled previews: icon, icon+label, title, value. The shapes are
+// deliberately textual-free so the control reads as a style selector rather
+// than a second set of ambiguous names.
+ui_style_picker :: proc(app: ^App, x, y, w: f32, current: render.Key_Style, icon: string) -> render.Key_Style {
+	styles := []render.Key_Style{.Icon, .Icon_Label, .Title, .Value}
+	tw := (w - 18) / 4
+	result := current
+	for style, i in styles {
+		bx := x + f32(i) * (tw + 6)
+		sel := style == current
+		hover := ui_hover(app, bx, y, tw, 34)
+		draw_panel(&app.cache, bx, y, tw, 34, 8, sel ? accent_fill(app, 0.18) : (hover ? PANEL_3 : PANEL_2), sel ? accent_fill(app, 0.10) : PANEL, sel ? app.accent : BORDER)
+		ic := len(icon) > 0 ? icon : "dot"
+		switch style {
+		case .Icon:
+			draw_icon(&app.cache, ic, bx + tw * 0.5 - 9, y + 8, 18, sel ? WHITE : TEXT_MUTED)
+		case .Icon_Label:
+			draw_icon(&app.cache, ic, bx + tw * 0.5 - 7, y + 6, 14, sel ? WHITE : TEXT_MUTED)
+			draw_panel(&app.cache, bx + tw * 0.25, y + 26, tw * 0.5, 3, 1, sel ? WHITE : TEXT_DIM, sel ? WHITE : TEXT_DIM)
+		case .Title:
+			draw_panel(&app.cache, bx + tw * 0.2, y + 13, tw * 0.6, 5, 2, sel ? WHITE : TEXT_MUTED, sel ? WHITE : TEXT_MUTED)
+			draw_panel(&app.cache, bx + tw * 0.3, y + 23, tw * 0.4, 3, 1, sel ? WHITE : TEXT_DIM, sel ? WHITE : TEXT_DIM)
+		case .Value:
+			draw_panel(&app.cache, bx + tw * 0.2, y + 9, tw * 0.6, 14, 3, sel ? WHITE : TEXT_MUTED, sel ? WHITE : TEXT_MUTED)
+		}
+		if ui_click(app, bx, y, tw, 34) { result = style }
+	}
+	names := []string{"Icon only", "Icon + label", "Title", "Value"}
+	idx := 0
+	for style, i in styles { if style == result { idx = i } }
+	draw_text(&app.cache, names[idx], x, y + 48, 10, .Medium, TEXT_DIM, w)
+	return result
+}
+
+ui_inspector :: proc(app: ^App) {
+	ix := f32(app.width) - ui_inspector_w(app.scale)
+	iw := ui_inspector_w(app.scale)
+	draw_panel(&app.cache, ix, TOP_H, iw, f32(app.height - TOP_H), 0, PANEL, BG_2, BORDER_SOFT)
+	draw_line(app.renderer, ix, TOP_H, ix, f32(app.height), BORDER_SOFT)
+	draw_clip(app.renderer, ix, TOP_H, iw, f32(app.height - TOP_H))
+	x := ix + 24
+	w := iw - 48
+	y := f32(96) - app.scroll_inspector
+	ui_label(app, "INSPECTOR", x, y)
+	y += 16
+	key := app_selected_key(app)
+	if key == nil {
+		content := ui_inspector_page(app, x, y, w)
+		app.inspector_content_h = content + app.scroll_inspector
+		draw_clip_reset(app.renderer)
+		return
+	}
+	draw_text(&app.cache, fmt.tprintf("KEY %02d", key.index + 1), x, y + 20, 18, .Bold, TEXT)
+	act := app_key_action(app, key)
+	badge := app_action_name(act)
+	bw := render.measure_text(badge, 10, .SemiBold) + 20
+	draw_panel(&app.cache, x + w - bw, y + 4, bw, 22, 11, accent_fill(app, 0.16), accent_fill(app, 0.10), accent_tint(app, 70))
+	draw_text(&app.cache, badge, x + w - bw * 0.5, y + 18, 10, .SemiBold, app.accent, 0, .Center)
+	y += 42
+
+	// Action card
+	draw_panel(&app.cache, x, y, w, 68, 10, PANEL_2, PANEL, BORDER)
+	draw_panel(&app.cache, x + 10, y + 10, 48, 48, 9, accent_fill(app, 0.14), accent_fill(app, 0.08), accent_tint(app, 60))
+	draw_icon(&app.cache, app_action_icon_state(app, act), x + 24, y + 24, 20, app.accent)
+	draw_text(&app.cache, app_action_name(act), x + 70, y + 28, 13, .SemiBold, TEXT, w - 150)
+	desc := app_action_desc(act)
+	draw_text(&app.cache, desc, x + 70, y + 45, 11, .Medium, TEXT_MUTED, w - 150)
+	if len(key.steps) > 0 {
+		if ui_button(app, x + w - 86, y + 22, 76, 28, "Edit steps", "") {
+			app.selected_key_step = 0
+		}
+	} else if ui_button(app, x + w - 76, y + 22, 66, 28, "Change", "") {
+		app_open_palette(app, .Actions)
+		app.focus = .Search
+		clear(&app.text_buf)
+		clear(&app.search_buf)
+		sdl2.StartTextInput()
+	}
+	y += 88
+
+	ui_label(app, "LABEL", x, y)
+	y += 8
+	ui_text_field(app, .Label, x, y, w, 34, key.label, "Key label or {{variable}}")
+	if vars.has_refs(key.label) {
+		resolved := vars.interpolate(&app.var_registry, key.label)
+		draw_text(&app.cache, fmt.tprintf("Shows: %s", resolved), x, y + 50, 11, .Medium, TEXT_DIM, w)
+		y += 18
+	}
+	y += 54
+
+	ui_label(app, "ICON", x, y)
+	y += 10
+	draw_panel(&app.cache, x, y, 40, 40, 8, accent_fill(app, 0.12), accent_fill(app, 0.06), accent_tint(app, 45))
+	draw_icon(&app.cache, len(key.icon) > 0 ? key.icon : "dot", x + 10, y + 10, 20, app.accent)
+	draw_text(&app.cache, len(key.icon) > 0 ? key.icon : "No icon", x + 50, y + 25, 12, .Medium, TEXT_MUTED, w - 160)
+	if ui_button(app, x + w - 112, y + 4, 112, 32, "Choose icon", "grid") {
+		app.icon_picker_on = false
+		app.icon_picker_step = false
+		app.modal = .Icon_Picker
+	}
+	y += 60
+
+	ui_label(app, "STYLE", x, y)
+	y += 8
+	current_style := app_parse_style(key.style)
+	new_style := ui_style_picker(app, x, y, w, current_style, key.icon)
+	if new_style != current_style {
+		key.style = app_style_name(new_style)
+		app_mark_dirty(app)
+	}
+	y += 64
+
+	ui_label(app, "STATE (ON / OFF)", x, y)
+	y += 14
+	providers := []struct{id, label: string}{
+		{"", "None"}, {"mic", "Mic"}, {"speaker", "Spk"}, {"caps", "Caps"}, {"command", "Cmd"}, {"var", "Var"},
+	}
+	state_bw := (w - 5 * 6) / 6
+	for p, i in providers {
+		if ui_button(app, x + f32(i) * (state_bw + 6), y, state_bw, 30, p.label, "", p.id == key.state_source) {
+			key.state_source = p.id
+			app_stop_state_commands(app)
+			clear(&app.key_states)
+			app.state_poll_at = 0
+			app_mark_dirty(app)
+		}
+		if p.id == key.state_source {
+			draw_panel(&app.cache, x + f32(i) * (state_bw + 6) + 6, y + 6, 5, 5, 2, on_accent(app), on_accent(app))
+		}
+	}
+	y += 42
+	draw_text(&app.cache, "Mic / Spk = muted · Caps = active", x, y, 11, .Medium, TEXT_DIM, w)
+	draw_text(&app.cache, "Cmd = exit 0 · Var = value / truthy", x, y + 14, 11, .Medium, TEXT_DIM, w)
+	y += 38
+	if key.state_source == "command" {
+		ui_text_field(app, .State_Command, x, y, w, 30, key.state_command, "Shell command; exit 0 = on")
+		y += 38
+	}
+	if key.state_source == "var" {
+		ui_text_field(app, .State_Var, x, y, w, 30, key.state_var, "Variable name, e.g. my_flag")
+		y += 38
+		ui_text_field(app, .State_Value, x, y, w, 30, key.state_value, "Equal value; empty = truthy")
+		y += 38
+	}
+	if len(key.state_source) > 0 {
+		ui_label(app, "ON-STATE ICON", x, y)
+		y += 14
+		preview := len(key.icon_on) > 0 ? key.icon_on : "dot"
+		draw_panel(&app.cache, x, y, 32, 32, 7, accent_fill(app, 0.12), accent_fill(app, 0.06), accent_tint(app, 45))
+		draw_icon(&app.cache, preview, x + 8, y + 8, 16, app.accent)
+		draw_text(&app.cache, len(key.icon_on) > 0 ? key.icon_on : "Default", x + 42, y + 21, 11, .Medium, TEXT_MUTED, w - 150)
+		if ui_button(app, x + w - 104, y, 104, 32, "Choose icon", "grid") {
+			app.icon_picker_on = true
+			app.icon_picker_step = false
+			app.modal = .Icon_Picker
+		}
+		y += 42
+		if len(key.icon_on) > 0 {
+			if ui_button(app, x, y, 78, 26, "Clear", "trash") {
+				key.icon_on = ""
+				app_mark_dirty(app)
+			}
+			y += 32
+		}
+		ui_text_field(app, .Label_On, x, y, w, 30, key.label_on, "On label (optional)")
+		y += 38
+		half := (w - 8) * 0.5
+		ui_text_field(app, .Bg_On, x, y, half, 30, key.bg_on, "On background")
+		ui_text_field(app, .Fg_On, x + half + 8, y, half, 30, key.fg_on, "On text color")
+		y += 38
+		hint := "On = microphone muted."
+		if key.state_source == "speaker" { hint = "On = speaker muted." }
+		if key.state_source == "caps" { hint = "On = Caps Lock is active." }
+		if key.state_source == "command" { hint = "On = command exits with 0." }
+		if key.state_source == "var" { hint = "On = variable equals the value, or is truthy." }
+		draw_text(&app.cache, hint, x, y, 11, .Medium, TEXT_DIM, w)
+		y += 10
+	}
+
+	ui_label(app, "BACKGROUND", x, y)
+	y += 8
+	bgs := []string{"indigo", "violet", "cyan", "emerald", "amber", "rose", "slate", "midnight", "graphite", "ocean", "sunset", "forest", "plum", "steel", "crimson"}
+	bcols := max(4, int((w + 4) / 37))
+	if len(bgs) % bcols == 1 { bcols -= 1 }
+	for name, i in bgs {
+		col := i % bcols
+		row := i / bcols
+		bx := x + f32(col) * 37
+		by := y + f32(row) * 28
+		top, bottom := render.preset_gradient(name)
+		draw_panel(&app.cache, bx, by, 33, 22, 6, top, bottom, key.bg == name ? WHITE : render.Color{255, 255, 255, 36})
+		if ui_click(app, bx, by, 33, 22) {
+			key.bg = name
+			app_mark_dirty(app)
+		}
+	}
+	y += f32((len(bgs) + bcols - 1) / bcols) * 28 + 14
+
+	ui_label(app, "IMAGE", x, y)
+	y += 8
+	ui_text_field(app, .Key_Image, x, y, w, 32, key.image, "Path or drop a file")
+	y += 40
+	image_btn_w := (w - 8) * 0.5
+	if ui_button(app, x, y, image_btn_w, 32, "Browse", "folder") {
+		app_start_file_picker(app, .Key_Image, .File, "Choose key image", key.image)
+	}
+	if ui_button(app, x + image_btn_w + 8, y, image_btn_w, 32, "Remove", "trash") {
+		if len(key.image) > 0 { delete(key.image) }
+		key.image = ""
+		app_mark_dirty(app)
+	}
+	y += 44
+
+	if len(key.steps) > 0 {
+		step_header := y
+		ui_label(app, "STEPS", x, step_header)
+		if ui_button(app, x + w - 104, step_header - 12, 104, 28, "Add step", "plus") {
+			app_open_palette(app, .Actions)
+			app.key_step_mode = true
+			app.focus = .Search
+			clear(&app.text_buf)
+			clear(&app.search_buf)
+			sdl2.StartTextInput()
+		}
+		y += 16
+		for &st, i in key.steps {
+			sel := app.selected_key_step == i
+			draw_panel(&app.cache, x, y, w, 34, 8, sel ? accent_fill(app, 0.18) : PANEL_2, sel ? accent_fill(app, 0.10) : PANEL, sel ? app.accent : BORDER)
+			draw_text(&app.cache, fmt.tprintf("%d", i + 1), x + 10, y + 21, 11, .SemiBold, sel ? WHITE : TEXT_MUTED)
+			if app_key_step_index(app, key) == i {
+				draw_panel(&app.cache, x + w - 132, y + 13, 5, 5, 2, GREEN, GREEN)
+			}
+			draw_text(&app.cache, app_action_name(st.action), x + 30, y + 21, 11, .SemiBold, TEXT, w - 150)
+			if i > 0 && ui_button(app, x + w - 120, y + 4, 22, 24, "↑", "") {
+				app_move_key_step(app, key, i, i - 1)
+				draw_clip_reset(app.renderer)
+				return
+			}
+			if i + 1 < len(key.steps) && ui_button(app, x + w - 94, y + 4, 22, 24, "↓", "") {
+				app_move_key_step(app, key, i, i + 1)
+				draw_clip_reset(app.renderer)
+				return
+			}
+			if ui_icon_button(app, x + w - 34, y + 4, 26, "trash") {
+				app_remove_key_step(app, key, i)
+				draw_clip_reset(app.renderer)
+				return
+			}
+			if ui_click(app, x, y, w - 40, 34) {
+				app.selected_key_step = i
+			}
+			y += 38
+		}
+		if app.selected_key_step < 0 || app.selected_key_step >= len(key.steps) {
+			app.selected_key_step = 0
+		}
+		if app.selected_key_step >= 0 && app.selected_key_step < len(key.steps) {
+			st := &key.steps[app.selected_key_step]
+			ui_label(app, "STEP SETTINGS", x, y + 8)
+			y += 18
+			ui_text_field(app, .Step_Label, x, y, w, 30, st.label, "Step label; empty uses key label")
+			y += 36
+			ui_text_field(app, .Step_Icon, x, y, w - 112, 30, st.icon, "Step icon; empty uses key icon")
+			if ui_button(app, x + w - 106, y, 106, 30, "Choose icon", "grid") {
+				app.icon_picker_step = true
+				app.icon_picker_on = false
+				app.modal = .Icon_Picker
+			}
+			y += 36
+			ui_text_field(app, .Step_Bg, x, y, w, 30, st.bg, "Step background; empty uses key")
+			y += 36
+			ui_label(app, "STYLE", x, y)
+			y += 8
+			step_style := app_parse_style(len(st.style) > 0 ? st.style : key.style)
+			new_step_style := ui_style_picker(app, x, y, w, step_style, len(st.icon) > 0 ? st.icon : key.icon)
+			if new_step_style != step_style { st.style = app_style_name(new_step_style); app_mark_dirty(app) }
+			y += 64
+			extra := ui_action_fields(app, key, x, y, w, &st.action)
+			y += 74 + extra
+		}
+	} else {
+		if ui_button(app, x + w - 104, y - 12, 104, 28, "Add step", "plus") {
+			app_open_palette(app, .Actions)
+			app.key_step_mode = true
+			app.focus = .Search
+			clear(&app.text_buf)
+			clear(&app.search_buf)
+			sdl2.StartTextInput()
+		}
+		y += 30
+		extra := ui_action_fields(app, key, x, y, w)
+		y += 74 + extra
+	}
+	app.test_button_y = y
+
+	if ui_button(app, x, y, (w - 10) * 0.5, 36, "Test action", "play", true) {
+		test_act := app_key_action(app, key)
+		if test_act.kind == "ptt" {
+			app_toast(app, "Push-to-talk requires a physical press and release")
+		} else {
+			app_execute_action(app, key)
+		}
+	}
+	if ui_button(app, x + (w + 10) * 0.5, y, (w - 10) * 0.5, 36, "Clear key", "trash") {
+		idx := key.index
+		app_save_key_undo(app, idx)
+		key^ = config.empty_key(idx)
+		app_finish_key_undo(app, idx)
+		app.key_step_idx[idx] = 0
+		app.selected_key_step = -1
+		app_mark_dirty(app)
+		app_refresh(app, true)
+	}
+	app.inspector_content_h = y + 36 - 96 + app.scroll_inspector + 24
+	draw_clip_reset(app.renderer)
+	// Scroll affordance: the inspector can exceed the window height.
+	visible := f32(app.height) - 96
+	if app.inspector_content_h > visible || app.scroll_inspector > 0 {
+		track_x := ix + iw - 6
+		track_y := f32(TOP_H + 8)
+		track_h := f32(app.height - TOP_H - 16)
+		draw_panel(&app.cache, track_x, track_y, 5, track_h, 2, BORDER_SOFT, BORDER_SOFT)
+		thumb_h := max(40, track_h * clamp(visible / max(1, app.inspector_content_h), 0.05, 1.0))
+		max_scroll := max(1, app.inspector_content_h - visible)
+		t := clamp(app.scroll_inspector / max_scroll, 0.0, 1.0)
+		thumb_y := track_y + t * (track_h - thumb_h)
+		draw_panel(&app.cache, track_x, thumb_y, 5, thumb_h, 2, accent_tint(app, 190), accent_tint(app, 150))
+	}
+}
+
+app_action_desc :: proc(a: config.Action) -> string {
+	switch a.kind {
+	case "command": return a.command
+	case "open":    return a.target
+	case "hotkey":  return a.hotkey
+	case "volume":  return fmt.tprintf("Volume %s", a.mode)
+	case "media":   return fmt.tprintf("Media %s", a.mode)
+	case "mute":    return a.target == "mic" ? "Toggle microphone mute" : "Toggle output mute"
+	case "ptt":     return "Hold to unmute the default microphone"
+	case "multi":   return fmt.tprintf("%d step(s)", len(a.steps))
+	case "text":    return a.text
+	case "profile": return "Switch to another profile"
+	case "page":    return "Switch to another page"
+	case "back":    return "Return to previous page"
+	case "plugin":  return fmt.tprintf("%s / %s", a.plugin_id, a.plugin_action)
+	}
+	return "Choose an action to assign"
+}
+
+app_step_default :: proc(app: ^App, kind: string) -> config.Action {
+	if kind == "command" { return config.action_command("") }
+	if kind == "open" { return config.action_open("https://") }
+	if kind == "hotkey" { return config.action_hotkey("ctrl+alt+t") }
+	if kind == "text" { return config.action_text("") }
+	if kind == "set_var" { return config.action_set_var("", "true", "set") }
+	if kind == "multi" { return config.action_multi() }
+	if kind == "mute_mic" { return config.action_mute("mic") }
+	if kind == "mute" { return config.action_mute("speaker") }
+	if kind == "ptt" { return config.action_ptt("mic") }
+	if kind == "volume" { return config.action_volume("up") }
+	if kind == "media" { return config.action_media("play_pause") }
+	if kind == "lock" { return config.action_command(config.COMMAND_LOCK) }
+	if kind == "sleep" { return config.action_command(config.COMMAND_SLEEP) }
+	if kind == "logout" { return config.action_command(config.COMMAND_LOGOUT) }
+	if kind == "screensaver" { return config.action_command(config.COMMAND_SCREENSAVER) }
+	if kind == "back" { return config.action_back() }
+	if kind == "page" {
+		prof := app_profile(app)
+		page := app_page(app)
+		if prof != nil && page != nil {
+			for p in prof.pages {
+				if p.id != page.id {
+					return config.action_page(p.id)
+				}
+			}
+		}
+		return config.action_page("")
+	}
+	if kind == "profile" {
+		prof := app_profile(app)
+		if prof != nil {
+			for p in app.cfg.profiles {
+				if p.id != prof.id {
+					return config.action_profile(p.id)
+				}
+			}
+		}
+		return config.action_profile("")
+	}
+	return config.empty_action()
+}
+
+app_remove_step :: proc(owner: ^config.Action, idx: int) {
+	if owner == nil || idx < 0 || idx >= len(owner.steps) { return }
+	steps := make([]config.Action, len(owner.steps) - 1)
+	j := 0
+	for st, i in owner.steps {
+		if i == idx { continue }
+		steps[j] = st
+		j += 1
+	}
+	owner.steps = steps
+}
+
+app_append_step :: proc(owner: ^config.Action, step: config.Action) {
+	steps := make([]config.Action, len(owner.steps) + 1)
+	copy(steps, owner.steps)
+	steps[len(owner.steps)] = step
+	owner.steps = steps
+}
+
+app_multi_owner :: proc(app: ^App, key: ^config.Key) -> ^config.Action {
+	if app.modal == .Triggers || app.trigger_step_mode {
+		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
+			t := &app.cfg.triggers[app.selected_trigger]
+			if len(t.actions) > 0 { return &t.actions[0] }
+		}
+		return nil
+	}
+	if key == nil { return nil }
+	if st := app_key_step_ptr(app, key); st != nil { return &st.action }
+	if len(key.steps) > 0 {
+		idx := app_key_step_index(app, key)
+		if idx >= 0 { return &key.steps[idx].action }
+	}
+	return &key.action
+}
+
+app_add_step :: proc(app: ^App, kind: string) {
+	key := app_selected_key(app)
+	owner := app.multi_add_owner
+	if owner == nil { owner = app_multi_owner(app, key) }
+	app.multi_add_owner = nil
+	if owner == nil { return }
+	if owner.kind != "multi" { owner^ = config.action_multi() }
+	app_append_step(owner, app_step_default(app, kind))
+	app.selected_step = len(owner.steps) - 1
+	app_mark_dirty(app)
+	app_refresh(app, true)
+}
+
+app_add_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin_Action_Info) {
+	key := app_selected_key(app)
+	owner := app.multi_add_owner
+	if owner == nil { owner = app_multi_owner(app, key) }
+	app.multi_add_owner = nil
+	if owner == nil { return }
+	if owner.kind != "multi" { owner^ = config.action_multi() }
+	app_append_step(owner, config.action_plugin(p.manifest.id, a.id))
+	app.selected_step = len(owner.steps) - 1
+	app_mark_dirty(app)
+	app_refresh(app, true)
+}
+
+app_append_key_step :: proc(key: ^config.Key, step: config.Key_Step) {
+	steps := make([]config.Key_Step, len(key.steps) + 1)
+	copy(steps, key.steps)
+	steps[len(key.steps)] = step
+	key.steps = steps
+}
+
+app_add_key_step :: proc(app: ^App, kind: string) {
+	key := app_selected_key(app)
+	if key == nil { return }
+	if len(key.steps) >= 16 {
+		app_toast(app, "A key can have at most 16 steps")
+		return
+	}
+	st := config.Key_Step{style = "icon_label", action = app_step_default(app, kind)}
+	if len(kind) > 0 && kind != "none" { st.label = "" }
+	app_append_key_step(key, st)
+	app.selected_key_step = len(key.steps) - 1
+	if key.index >= 0 && key.index < 32 { app.key_step_idx[key.index] = 0 }
+	app_mark_dirty(app)
+	app_refresh(app, true)
+}
+
+app_add_key_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin_Action_Info) {
+	key := app_selected_key(app)
+	if key == nil { return }
+	if len(key.steps) >= 16 {
+		app_toast(app, "A key can have at most 16 steps")
+		return
+	}
+	st := config.Key_Step{style = "icon_label", action = config.action_plugin(p.manifest.id, a.id)}
+	app_append_key_step(key, st)
+	app.selected_key_step = len(key.steps) - 1
+	if key.index >= 0 && key.index < 32 { app.key_step_idx[key.index] = 0 }
+	app_mark_dirty(app)
+	app_refresh(app, true)
+}
+
+app_move_key_step :: proc(app: ^App, key: ^config.Key, from, to: int) {
+	if key == nil || from < 0 || to < 0 || from >= len(key.steps) || to >= len(key.steps) { return }
+	if from == to { return }
+	tmp := key.steps[from]
+	key.steps[from] = key.steps[to]
+	key.steps[to] = tmp
+	app.selected_key_step = to
+	app.key_step_idx[key.index] = 0
+	app_mark_dirty(app)
+	app_refresh(app, true)
+}
+
+app_remove_key_step :: proc(app: ^App, key: ^config.Key, idx: int) {
+	if key == nil || idx < 0 || idx >= len(key.steps) { return }
+	steps := make([]config.Key_Step, len(key.steps) - 1)
+	j := 0
+	for st, i in key.steps {
+		if i == idx { continue }
+		steps[j] = st
+		j += 1
+	}
+	key.steps = steps
+	if app.selected_key_step >= idx { app.selected_key_step -= 1 }
+	if app.selected_key_step < 0 || app.selected_key_step >= len(key.steps) {
+		app.selected_key_step = len(key.steps) > 0 ? 0 : -1
+	}
+	if key.index >= 0 && key.index < 32 { app.key_step_idx[key.index] = 0 }
+	app_mark_dirty(app)
+	app_refresh(app, true)
+}
+
+app_unique_trigger_id :: proc(app: ^App) -> string {
+	for n := 1; n <= 64; n += 1 {
+		id := fmt.tprintf("trigger-%d", n)
+		used := false
+		for t in app.cfg.triggers { if t.id == id { used = true; break } }
+		if !used { return strings.clone(id) }
+	}
+	return strings.clone(fmt.tprintf("trigger-%d", len(app.cfg.triggers) + 1))
+}
+
+app_add_trigger :: proc(app: ^App) {
+	if len(app.cfg.triggers) >= 32 {
+		app_toast(app, "At most 32 triggers")
+		return
+	}
+	t := config.Trigger{
+		id = app_unique_trigger_id(app),
+		name = "New trigger",
+		enabled = true,
+		event = "interval",
+		interval_ms = 60000,
+		actions = make([]config.Action, 1),
+	}
+	t.actions[0] = config.empty_action()
+	triggers := make([]config.Trigger, len(app.cfg.triggers) + 1)
+	copy(triggers, app.cfg.triggers)
+	triggers[len(app.cfg.triggers)] = t
+	app.cfg.triggers = triggers
+	app.selected_trigger = len(app.cfg.triggers) - 1
+	app.trigger_edit_scroll = 0
+	app_reset_trigger_runtime(app)
+	app_mark_dirty(app)
+}
+
+app_delete_trigger :: proc(app: ^App, idx: int) {
+	if idx < 0 || idx >= len(app.cfg.triggers) { return }
+	triggers := make([]config.Trigger, len(app.cfg.triggers) - 1)
+	j := 0
+	for t, i in app.cfg.triggers {
+		if i == idx { continue }
+		triggers[j] = t
+		j += 1
+	}
+	app.cfg.triggers = triggers
+	app.selected_trigger = len(triggers) > 0 ? min(idx, len(triggers) - 1) : -1
+	app.trigger_edit_scroll = 0
+	app_reset_trigger_runtime(app)
+	app_mark_dirty(app)
+}
+
+app_set_trigger_action :: proc(app: ^App, a: config.Action) {
+	if app.selected_trigger < 0 || app.selected_trigger >= len(app.cfg.triggers) { return }
+	t := &app.cfg.triggers[app.selected_trigger]
+	if len(t.actions) == 0 { t.actions = make([]config.Action, 1) }
+	t.actions[0] = a
+	app_mark_dirty(app)
+}
+
+ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^config.Action = nil) -> f32 {
+	label_y := y + 12
+	ui_label(app, "ACTION SETTINGS", x, label_y)
+	yy := label_y + 10
+	act := owner != nil ? owner : &key.action
+	// Keep the previous owner until the displayed non-Multi action is known.
+	// The Multi parent has no fields; its child recursion sets the owner after
+	// row clicks have had a chance to commit the previous child.
+	if act.kind != "multi" { app.edit_action_owner = act }
+	kind := act.kind
+	if kind == "command" {
+		ui_text_field(app, .Command, x, yy, w, 34, act.command, "e.g. gnome-terminal")
+	} else if kind == "set_var" {
+		ui_text_field(app, .Target, x, yy, w, 34, act.target, "Variable name, e.g. my_flag")
+		ui_text_field(app, .Text, x, yy + 40, w, 34, act.text, "Value (set mode)")
+		mode_idx := act.mode == "toggle" ? 1 : 0
+		ni := ui_segmented(app, x, yy + 84, w, 30, []string{"Set", "Toggle"}, mode_idx)
+		if ni != mode_idx {
+			act.mode = ni == 1 ? "toggle" : "set"
+			app_mark_dirty(app)
+		}
+		return 122
+	} else if kind == "open" {
+		ui_text_field(app, .Target, x, yy, w, 34, act.target, "URL, app or path")
+	} else if kind == "hotkey" {
+		ui_text_field(app, .Hotkey, x, yy, w - 102, 34, act.hotkey, "e.g. ctrl+shift+t")
+		if ui_button(app, x + w - 96, yy, 96, 34, app.recording ? "Listening…" : "Record", "keyboard", app.recording) {
+			app.recording = true
+			app.focus = .None
+			sdl2.StopTextInput()
+			app_toast(app, "Press a key combination, Esc to cancel")
+		}
+	} else if kind == "volume" {
+		idx := 0
+		if act.mode == "down" { idx = 0 }
+		if act.mode == "mute" { idx = 1 }
+		if act.mode == "up" { idx = 2 }
+		ni := ui_segmented(app, x, yy, w, 32, []string{"Down", "Mute", "Up"}, idx)
+		if ni != idx {
+			vol_modes := []string{"down", "mute", "up"}
+			act.mode = vol_modes[ni]
+			app_mark_dirty(app)
+		}
+	} else if kind == "mute" {
+		idx := act.target == "mic" ? 1 : 0
+		ni := ui_segmented(app, x, yy, w, 32, []string{"Speaker", "Microphone"}, idx)
+		if ni != idx {
+			act.target = ni == 1 ? "mic" : "speaker"
+			app_mark_dirty(app)
+		}
+		draw_text(&app.cache, "Icon follows the system mute state. Press to toggle.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
+	} else if kind == "ptt" {
+		idx := act.target == "mic" ? 1 : 0
+		ni := ui_segmented(app, x, yy, w, 32, []string{"Speaker", "Microphone"}, idx)
+		if ni != idx {
+			act.target = ni == 1 ? "mic" : "speaker"
+			app_mark_dirty(app)
+		}
+		draw_text(&app.cache, "Hold to unmute. Release to mute again.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
+	} else if kind == "media" {
+		modes := []string{"prev", "play_pause", "next", "stop"}
+		idx := 0
+		for m, i in modes {
+			if m == act.mode {
+				idx = i
+			}
+		}
+		ni := ui_segmented(app, x, yy, w, 32, []string{"Prev", "Play", "Next", "Stop"}, idx)
+		if ni != idx {
+			act.mode = modes[ni]
+			app_mark_dirty(app)
+		}
+		ui_text_field(app, .Target, x, yy + 36, w, 28, act.target, "preferred player, empty = auto")
+	} else if kind == "page" {
+		prof := app_profile(app)
+		if prof != nil {
+			for &page, i in prof.pages {
+				bw := w / f32(min(3, len(prof.pages)))
+				bx := x + f32(i) * bw
+				if i >= 3 {
+					break
+				}
+				if ui_button(app, bx, yy, bw - 6, 32, page.name, "layers", page.id == act.page_id) {
+					act.page_id = page.id
+					app_mark_dirty(app)
+				}
+			}
+		}
+	} else if kind == "text" {
+		ui_text_field(app, .Text, x, yy, w, 34, act.text, "Text to type into the focused window")
+	} else if kind == "profile" {
+		for &prof, i in app.cfg.profiles {
+			row := i / 2
+			col := i % 2
+			bw := (w - 8) * 0.5
+			bx := x + f32(col) * (bw + 8)
+			by := yy + f32(row) * 40
+			if ui_button(app, bx, by, bw, 34, prof.name, "layers", prof.id == act.profile_id) {
+				act.profile_id = prof.id
+				app_mark_dirty(app)
+			}
+		}
+	} else if kind == "multi" {
+		steps := act.steps
+		row_h: f32 = 36
+		for &step, i in steps {
+			ry := yy + f32(i) * (row_h + 6)
+			sel := i == app.selected_step
+			draw_panel(&app.cache, x, ry, w, row_h, 8, sel ? accent_fill(app, 0.18) : PANEL_2, sel ? accent_fill(app, 0.10) : PANEL, sel ? app.accent : BORDER)
+			draw_icon(&app.cache, app_action_icon(step), x + 10, ry + 10, 16, sel ? WHITE : TEXT_MUTED)
+			draw_text(&app.cache, fmt.tprintf("%d. %s", i + 1, app_action_name(step)), x + 34, ry + 16, 11, .SemiBold, TEXT, w - 200)
+			draw_text(&app.cache, app_action_desc(step), x + 34, ry + 29, 11, .Medium, TEXT_DIM, w - 200)
+			if ui_button(app, x + w - 128, ry + 6, 22, 24, "−", "") {
+				step.delay_ms = max(0, step.delay_ms - 100)
+				app_mark_dirty(app)
+			}
+			draw_text(&app.cache, fmt.tprintf("%.1fs", f32(step.delay_ms) / 1000.0), x + w - 102, ry + 22, 10, .SemiBold, TEXT_MUTED)
+			if ui_button(app, x + w - 74, ry + 6, 22, 24, "+", "") {
+				step.delay_ms = min(10000, step.delay_ms + 100)
+				app_mark_dirty(app)
+			}
+			if ui_icon_button(app, x + w - 44, ry + 5, 26, "trash") {
+				app_commit_field(app)
+				app_remove_step(act, i)
+				if app.selected_step >= i { app.selected_step -= 1 }
+				app_mark_dirty(app)
+				app_refresh(app, true)
+			}
+			if ui_click(app, x, ry, w - 140, row_h) {
+				app_commit_field(app)
+				app.selected_step = i
+			}
+		}
+		add_y := yy + f32(len(steps)) * (row_h + 6) + 2
+		if ui_button(app, x, add_y, w * 0.52, 30, "Add step", "plus") {
+			trigger_step := app.modal == .Triggers
+			app_commit_field(app)
+			app_open_palette(app, .Actions)
+			app.multi_add_owner = act
+			app.trigger_step_mode = trigger_step
+			app.step_mode = !trigger_step
+			app.focus = .Search
+			clear(&app.text_buf)
+			clear(&app.search_buf)
+			sdl2.StartTextInput()
+		}
+		extra := f32(len(steps)) * (row_h + 6) + 42
+		if app.selected_step >= 0 && app.selected_step < len(steps) {
+			sub_y := add_y + 40
+			draw_text(&app.cache, "STEP SETTINGS", x, sub_y + 8, 10, .SemiBold, TEXT_DIM)
+			sub := ui_action_fields(app, key, x, sub_y + 14, w, &act.steps[app.selected_step])
+			extra += 96 + sub
+		}
+		return extra
+	} else if kind == "plugin" {
+		p := plugins.find_plugin(app.plugins, act.plugin_id)
+		name := act.plugin_id
+		desc := act.plugin_action
+		if p != nil {
+			name = p.manifest.name
+			if a, ok := plugins.plugin_find_action(p, act.plugin_action); ok {
+				desc = a.description
+			}
+		}
+		draw_panel(&app.cache, x, yy, w, 52, 8, PANEL_2, PANEL, BORDER)
+		draw_icon(&app.cache, "puzzle", x + 12, yy + 14, 20, app.accent)
+		draw_text(&app.cache, name, x + 42, yy + 24, 12, .SemiBold, TEXT, w - 60)
+		draw_text(&app.cache, desc, x + 42, yy + 39, 11, .Medium, TEXT_MUTED, w - 60)
+		ui_label(app, "PLUGIN SETTINGS (JSON)", x, yy + 76)
+		ui_text_field(app, .Plugin_Settings, x, yy + 84, w, 34, act.settings_json, "{\"key\": \"value\"} — passed to the plugin")
+		return 128
+	} else {
+		draw_text(&app.cache, "No action assigned. Use Change to pick one.", x, yy + 20, 11, .Medium, TEXT_DIM, w)
+	}
+	return 0
+}
+
+ui_inspector_page :: proc(app: ^App, x, y, w: f32) -> f32 {
+	page := app_page(app)
+	profile := app_profile(app)
+	if page == nil || profile == nil { return 0 }
+	yy := y
+	draw_panel(&app.cache, x, yy, w, 70, 10, PANEL_2, PANEL, accent_tint(app, 60))
+	draw_icon(&app.cache, "grid", x + 18, yy + 20, 22, app.accent)
+	draw_text(&app.cache, "Select a key", x + 52, yy + 26, 14, .Bold, TEXT)
+	draw_text(&app.cache, "Click any key on the deck to edit it.", x + 52, yy + 46, 11, .Medium, TEXT_MUTED, w - 64)
+	yy += 88
+	draw_text(&app.cache, "PAGE / PROFILE", x, yy + 18, 14, .Bold, TEXT)
+	yy += 38
+	ui_label(app, "PAGE NAME", x, yy)
+	yy += 8
+	ui_text_field(app, .Page_Name, x, yy, w, 34, page.name, "Page name")
+	yy += 66
+	ui_label(app, "PROFILE NAME", x, yy)
+	yy += 8
+	ui_text_field(app, .Profile_Name, x, yy, w, 34, profile.name, "Profile name")
+	yy += 60
+	ui_label(app, "APP MATCH", x, yy)
+	yy += 8
+	ui_text_field(app, .App_Match, x, yy, w, 34, profile.app_match, "canonical id, alias or glob; empty = manual")
+	yy += 38
+	if profile.app_match_legacy {
+		draw_text(&app.cache, "Legacy substring match — edit the field to make it exact.", x, yy - 8, 11, .Medium, AMBER, w)
+		yy += 10
+	}
+	draw_text(&app.cache, "With app switching enabled, this profile activates while", x, yy + 10, 11, .Medium, TEXT_DIM, w)
+	draw_text(&app.cache, "the matched app has focus.", x, yy + 22, 11, .Medium, TEXT_DIM, w)
+	yy += 38
+	draw_panel(&app.cache, x, yy, w, 52, 10, PANEL_2, PANEL, BORDER)
+	draw_icon(&app.cache, "grid", x + 14, yy + 16, 20, TEXT_MUTED)
+	draw_text(&app.cache, fmt.tprintf("%d keys on this page", page_visible_keys(app, page)), x + 44, yy + 31, 12, .Medium, TEXT)
+	yy += 66
+	if len(profile.pages) > 1 {
+		if ui_button(app, x, yy, w, 34, "Delete this page", "trash", false, true) {
+			app.pending_delete_page = app.page_idx; app.modal = .Delete_Page
+		}
+		yy += 44
+	}
+	if len(app.cfg.profiles) > 1 {
+		if ui_button(app, x, yy, w, 34, "Delete this profile", "trash", false, true) {
+			app.pending_delete_profile = app.profile_idx; app.modal = .Delete_Profile
+		}
+		yy += 44
+	}
+	return yy + 16 - y + 24
+}

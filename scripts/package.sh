@@ -1,0 +1,69 @@
+#!/bin/sh
+# Build a relocatable beta tarball. The extracted tree runs as-is:
+#   ./starkad-<version>/bin/starkad
+# No root install is required.
+set -eu
+version="${STARKAD_VERSION:-0.2.0-beta1}"
+root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+cd "$root"
+
+if [ "${SKIP_BUILD:-0}" != "1" ]; then
+  ./build.sh
+fi
+
+stage_root="${TMPDIR:-/tmp}/starkad-package.$$"
+trap 'rm -rf "$stage_root"' EXIT HUP INT TERM
+pkg="$stage_root/starkad-$version-linux-x86_64"
+mkdir -p "$pkg/bin" "$pkg/share/starkad" \
+  "$pkg/share/icons/hicolor/64x64/apps" \
+  "$pkg/share/icons/hicolor/scalable/apps" "$pkg/udev"
+
+install -m 755 starkad "$pkg/bin/starkad"
+cp -a assets "$pkg/share/starkad/assets"
+cp -a plugins "$pkg/share/starkad/plugins"
+find "$pkg/share/starkad/plugins" -type d -name __pycache__ -prune -exec rm -rf {} +
+find "$pkg/share/starkad/plugins" -name '*.pyc' -delete
+cp -a docs "$pkg/share/starkad/docs"
+cp -a extensions "$pkg/share/starkad/extensions"
+install -m 644 README.md "$pkg/share/starkad/README.md"
+install -d "$pkg/share/starkad/scripts"
+install -m 755 scripts/elgato_bridge.py "$pkg/share/starkad/scripts/elgato_bridge.py"
+install -m 755 scripts/starkad_tray.py "$pkg/share/starkad/scripts/starkad_tray.py"
+install -m 755 scripts/starkad_focus_bridge.py "$pkg/share/starkad/scripts/starkad_focus_bridge.py"
+install -m 755 scripts/install-gnome-extension.sh "$pkg/share/starkad/scripts/install-gnome-extension.sh"
+install -m 755 scripts/install-kwin-focus.sh "$pkg/share/starkad/scripts/install-kwin-focus.sh"
+install -m 755 scripts/install-desktop.sh "$pkg/share/starkad/scripts/install-desktop.sh"
+install -m 644 assets/starkad-tray.png "$pkg/share/icons/hicolor/64x64/apps/starkad.png"
+install -m 644 assets/starkad-tray.svg "$pkg/share/icons/hicolor/scalable/apps/starkad.svg"
+install -m 644 udev/70-starkad.rules "$pkg/udev/70-starkad.rules"
+
+cat > "$pkg/BETA-README.txt" <<EOF
+Starkad $version — Linux x86_64 beta
+=====================================
+
+Run without installing:
+  ./bin/starkad
+
+Requirements: SDL2, libX11, libXtst, libXss, Python 3.
+On Debian/Ubuntu:
+  sudo apt install libsdl2-2.0-0 libx11-6 libxtst6 libxss1 python3
+
+Deck permissions:
+  sudo cp udev/70-starkad.rules /etc/udev/rules.d/
+  sudo udevadm control --reload-rules && sudo udevadm trigger
+  Then unplug and replug the Stream Deck.
+
+The app stores configuration in \$XDG_CONFIG_HOME/starkad/config.json.
+Use --no-device for an editor-only run, and --help for all options.
+
+Report issues with:
+  - Debian version, GNOME version, X11 or Wayland
+  - Stream Deck model and firmware
+  - exact command and terminal output
+  - ~/.cache/starkad logs and the config file (remove secrets first)
+EOF
+
+mkdir -p "$root/dist"
+out="$root/dist/starkad-$version-linux-x86_64.tar.gz"
+tar -C "$stage_root" -czf "$out" "starkad-$version-linux-x86_64"
+printf 'package: %s\n' "$out"
