@@ -47,6 +47,7 @@ Modal :: enum {
 	Action_Palette,
 	Settings,
 	Plugins,
+	Plugin_Browser,
 	New_Page,
 	Delete_Page,
 	Delete_Profile,

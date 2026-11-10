@@ -18,6 +18,7 @@ Usage (from a generated manifest):
 
 import base64
 import ctypes
+import glob
 import hashlib
 import json
 import os
@@ -29,6 +30,29 @@ import subprocess
 import sys
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+def find_node():
+    """Find Node even when a desktop launch does not inherit the shell PATH."""
+    candidates = []
+    explicit = os.environ.get("STARKAD_NODE", "").strip()
+    if explicit:
+        candidates.append(explicit)
+    candidates.append(shutil.which("node"))
+    home = os.path.expanduser("~")
+    candidates += [
+        os.path.join(home, ".volta", "bin", "node"),
+        os.path.join(home, ".local", "bin", "node"),
+        os.path.join(home, ".nvm", "current", "bin", "node"),
+        "/usr/local/bin/node",
+        "/usr/bin/node",
+    ]
+    candidates += sorted(glob.glob(os.path.join(home, ".nvm", "versions", "node", "*", "bin", "node")), reverse=True)
+    candidates += sorted(glob.glob(os.path.join(home, ".local", "share", "fnm", "node-versions", "*", "installation", "bin", "node")), reverse=True)
+    for candidate in candidates:
+        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
 CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "starkad")
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "starkad")
 IMAGE_CACHE = os.path.join(CACHE_DIR, "elgato_images")
@@ -232,10 +256,11 @@ class Bridge:
             log("CodePath missing:", code)
             return False
         if code.endswith(".js"):
-            if not shutil.which("node"):
-                log("node not found; install Node.js to run Elgato SDK plugins")
+            node = find_node()
+            if not node:
+                log("node not found; install Node.js or set STARKAD_NODE")
                 return False
-            cmd = ["node", code]
+            cmd = [node, code]
         elif code.endswith(".py"):
             cmd = [sys.executable, code]
         else:

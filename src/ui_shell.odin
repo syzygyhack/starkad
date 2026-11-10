@@ -275,6 +275,8 @@ ui_draw :: proc(app: ^App) {
 		ui_settings_modal(app)
 	case .Plugins:
 		ui_plugins_modal(app)
+	case .Plugin_Browser:
+		ui_plugin_browser_modal(app)
 	case .New_Page:
 		ui_new_page_modal(app)
 	case .Delete_Page:

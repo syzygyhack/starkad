@@ -5,6 +5,7 @@ import "core:strings"
 import "core:sync"
 import "core:time"
 import "vendor:sdl2"
+import "starkad:actions"
 import "starkad:config"
 import "starkad:plugins"
 import "starkad:presets"
@@ -472,6 +473,9 @@ ui_plugins_modal :: proc(app: ^App) {
 		app.modal = .None
 		app.focus = .None
 	}
+	if ui_button(app, px + pw - 226, py + 20, 86, 28, "Browse", "globe") {
+		app.modal = .Plugin_Browser
+	}
 	if ui_button(app, px + pw - 136, py + 20, 80, 28, "Refresh", "refresh") {
 		app_reload_plugins(app)
 	}
@@ -522,7 +526,7 @@ ui_plugins_modal :: proc(app: ^App) {
 		draw_text(&app.cache, p.manifest.description, px + 100, y + 68, 12, .Medium, TEXT_DIM, pw - 390)
 		running := sync.atomic_load(&p.running) != 0
 		failed := !running && len(p.last_error) > 0
-		status := running ? "RUNNING" : failed ? "FAILED" : "IDLE"
+		status := running ? "RUNNING" : failed ? "FAILED" : "READY"
 		scol := running ? GREEN : failed ? render.Color{224, 110, 100, 255} : TEXT_DIM
 		draw_panel(&app.cache, px + pw - 144, y + 16, 96, 24, 11, PANEL_2, PANEL_2, BORDER)
 		draw_text(&app.cache, status, px + pw - 96, y + 32, 11, .Bold, scol, 0, .Center)
@@ -548,6 +552,48 @@ ui_plugins_modal :: proc(app: ^App) {
 		thumb_y := list_top + (list_h - thumb_h) * (app.plugin_scroll / max(1, content_h - list_h))
 		draw_panel(&app.cache, px + pw - 10, list_top, 5, list_h, 2, BORDER, BORDER)
 		draw_panel(&app.cache, px + pw - 10, thumb_y, 5, thumb_h, 2, accent_tint(app, 190), accent_tint(app, 150))
+	}
+}
+
+ui_plugin_browser_modal :: proc(app: ^App) {
+	draw_panel(&app.cache, 0, 0, f32(app.width), f32(app.height), 0, render.Color{0, 0, 0, 160}, render.Color{0, 0, 0, 160})
+	pw: f32 = min(720, f32(app.width) - 32)
+	ph: f32 = min(560, f32(app.height) - 32)
+	px := (f32(app.width) - pw) * 0.5
+	py := (f32(app.height) - ph) * 0.5
+	draw_shadow(&app.cache, px, py, pw, ph, 20, 140)
+	draw_panel(&app.cache, px, py, pw, ph, 20, PANEL_2, PANEL, BORDER)
+	draw_text(&app.cache, "Plugin library", px + 28, py + 44, 22, .Bold, TEXT)
+	draw_text(&app.cache, "Known Stream Deck sources. Download a plugin, then install it from the field above.", px + 28, py + 64, 11, .Medium, TEXT_MUTED, pw - 56)
+	if ui_icon_button(app, px + pw - 48, py + 20, 28, "close") {
+		app.modal = .Plugins
+	}
+	repos := [4][2]string{
+		{"Elgato Marketplace", "https://marketplace.elgato.com/stream-deck/plugins"},
+		{"Elgato plugin samples", "https://github.com/elgatosf/streamdeck-plugin-samples"},
+		{"Elgato Stream Deck SDK", "https://github.com/elgatosf/streamdeck"},
+		{"GitHub community search", "https://github.com/search?q=streamdeck+plugin&type=repositories"},
+	}
+	desc := [4]string{
+		"Official catalogue. Browse, sign in and download plugins from Elgato.",
+		"Official Hello World, Lights Out and layout samples.",
+		"SDK docs, CLI and templates for building plugins.",
+		"Community repositories; review the source before installing.",
+	}
+	y := py + 82
+	for repo, i in repos {
+		draw_panel(&app.cache, px + 20, y, pw - 40, 74, 10, PANEL, PANEL, BORDER)
+		draw_text(&app.cache, repo[0], px + 38, y + 20, 14, .SemiBold, TEXT, pw - 200)
+		draw_text(&app.cache, repo[1], px + 38, y + 37, 11, .Medium, TEXT_MUTED, pw - 190)
+		draw_text(&app.cache, desc[i], px + 38, y + 55, 11, .Medium, TEXT_DIM, pw - 190)
+		if ui_button(app, px + pw - 140, y + 21, 104, 30, "Open", "globe") {
+			if actions.open_external(repo[1]) { app_toast(app, "Opened in your browser") } else { app_toast(app, "Could not open a browser") }
+		}
+		y += 84
+	}
+	draw_text(&app.cache, "Marketplace downloads may require the official Stream Deck app. GitHub samples can be zipped and installed here.", px + 28, py + ph - 48, 11, .Medium, TEXT_DIM, pw - 190)
+	if ui_button(app, px + pw - 140, py + ph - 64, 112, 34, "Close", "check", true) {
+		app.modal = .Plugins
 	}
 }
 
@@ -584,7 +630,7 @@ ui_plugin_info_modal :: proc(app: ^App) {
 		{"Runtime", runtime},
 		{"Directory", p.dir},
 		{"Log", plugins.plugin_log_path(p)},
-		{"Status", sync.atomic_load(&p.running) != 0 ? "Running" : (len(p.last_error) > 0 ? "Failed" : "Idle")},
+		{"Status", sync.atomic_load(&p.running) != 0 ? "Running" : (len(p.last_error) > 0 ? "Failed" : "Ready (starts on first use)")},
 		{"Error", len(p.last_error) > 0 ? p.last_error : "None"},
 	}
 	for row in details {
@@ -615,13 +661,20 @@ ui_plugin_info_modal :: proc(app: ^App) {
 	fy := py + ph - 58
 	draw_line(app.renderer, px + 24, fy - 14, px + pw - 24, fy - 14, BORDER_SOFT)
 	if ui_button(app, px + 24, fy, 132, 36, "Copy report", "info") {
-		text := fmt.tprintf("Starkad plugin report\nName: %s\nID: %s\nVersion: %s\nRuntime: %s\nDirectory: %s\nLog: %s\nStatus: %s\nError: %s\nActions: %d\nPresets: %d", p.manifest.name, p.manifest.id, p.manifest.version, runtime, p.dir, plugins.plugin_log_path(p), sync.atomic_load(&p.running) != 0 ? "Running" : (len(p.last_error) > 0 ? "Failed" : "Idle"), len(p.last_error) > 0 ? p.last_error : "None", len(p.manifest.actions), len(p.manifest.presets))
+		text := fmt.tprintf("Starkad plugin report\nName: %s\nID: %s\nVersion: %s\nRuntime: %s\nDirectory: %s\nLog: %s\nStatus: %s\nError: %s\nActions: %d\nPresets: %d", p.manifest.name, p.manifest.id, p.manifest.version, runtime, p.dir, plugins.plugin_log_path(p), sync.atomic_load(&p.running) != 0 ? "Running" : (len(p.last_error) > 0 ? "Failed" : "Ready (starts on first use)"), len(p.last_error) > 0 ? p.last_error : "None", len(p.manifest.actions), len(p.manifest.presets))
 		cs := strings.clone_to_cstring(text)
 		_ = sdl2.SetClipboardText(cs)
 		delete(cs)
 		app_toast(app, "Plugin report copied")
 	}
-	if ui_button(app, px + 164, fy, 110, 36, "Remove", "trash", false, true) {
+	if ui_button(app, px + 164, fy, 100, 36, "Start", "play") {
+		if plugins.plugin_start(app.plugins, p.manifest.id) {
+			app_toast(app, fmt.tprintf("%s started", p.manifest.name))
+		} else {
+			app_toast(app, len(p.last_error) > 0 ? p.last_error : "Plugin could not start")
+		}
+	}
+	if ui_button(app, px + 274, fy, 110, 36, "Remove", "trash", false, true) {
 		app.pending_remove_plugin = app.plugin_info_idx
 		app.modal = .Delete_Plugin
 	}

@@ -203,7 +203,14 @@ Install from the Plugins dialog or the CLI:
 Git installs are cloned, every `.sdPlugin` in the repo is built with npm when
 needed (TypeScript plugins), and each is installed into the plugin folder.
 Elgato manifests are detected automatically and run through the adapter; native
-Starkad manifests use the JSON-stdio protocol.
+Starkad manifests use the JSON-stdio protocol. The adapter finds Node from PATH,
+Volta, nvm, fnm, `~/.local/bin`, or `STARKAD_NODE`, so desktop launches do not
+depend on the shell PATH.
+
+Use **Plugins → Browse** for known sources: the official Elgato Marketplace,
+Elgato's plugin samples, the Stream Deck SDK, and a community GitHub search.
+Download a plugin, then install it from the Plugins field. Plugin cards show
+`READY` until first use; open **Info → Start** to load and test one immediately.
 
 ### Interface scale and rendering
 
@@ -320,9 +327,10 @@ sh tests/mpris_test.sh     # native MPRIS fake player on a private D-Bus session
   `wtype` (or `ydotool`); Settings shows the active backend and warns when XTest
   is the only option.
 - **Typing does nothing**: requires `wtype` or `xdotool`.
-- **Elgato plugin shows IDLE / no display**: ensure Node.js is installed and the
-  plugin's `CodePath` exists (reinstall from git to trigger the npm build).
-  Adapter logs are written to `~/.cache/starkad/elgato_bridge.log`.
+- **Elgato plugin shows READY but no display**: cards are READY until first use.
+  Open **Info → Start** to load it, then check the error. Ensure Node.js is
+  installed and the plugin's `CodePath` exists (reinstall from git to trigger the
+  npm build). Adapter logs are written to `~/.cache/starkad/elgato_bridge.log`.
 - **Tray icon is missing**: GNOME needs the AppIndicator extension; KDE and
   XFCE show StatusNotifier items directly. The helper also needs `python3-gi`.
   Use `--no-tray` if the desktop has no tray host.

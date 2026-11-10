@@ -119,6 +119,22 @@ doctor_udev_installed :: proc() -> bool {
 	return false
 }
 
+doctor_find_node :: proc() -> string {
+	if tool_exists("node") { return "node (PATH)" }
+	home := os.get_env_alloc("HOME", context.temp_allocator)
+	candidates := []string{
+		fmt.tprintf("%s/.volta/bin/node", home),
+		fmt.tprintf("%s/.local/bin/node", home),
+		fmt.tprintf("%s/.nvm/current/bin/node", home),
+		"/usr/local/bin/node",
+		"/usr/bin/node",
+	}
+	for candidate in candidates {
+		if os.exists(candidate) { return candidate }
+	}
+	return ""
+}
+
 doctor_build :: proc(ctx: Doctor_Context, probe_device := true) -> Doctor_Report {
 	report := Doctor_Report{}
 	if ctx.diagnostic {
@@ -204,10 +220,11 @@ doctor_build :: proc(ctx: Doctor_Context, probe_device := true) -> Doctor_Report
 		doctor_add(&report, "App focus", "Unavailable", "Per-app profiles need X11 or the GNOME/KDE focus bridge.", .Warn)
 	}
 
-	if tool_exists("node") {
-		doctor_add(&report, "Elgato plugins", "Node.js available", "", .Pass)
+	node_path := doctor_find_node()
+	if len(node_path) > 0 {
+		doctor_add(&report, "Elgato plugins", "Node.js available", node_path, .Pass)
 	} else {
-		doctor_add(&report, "Elgato plugins", "Node.js missing", "Install Node.js and npm to run Elgato SDK plugins; native Starkad plugins still work.", .Warn)
+		doctor_add(&report, "Elgato plugins", "Node.js missing", "Install Node.js or set STARKAD_NODE to run Elgato SDK plugins; native Starkad plugins still work.", .Warn)
 	}
 	if ctx.plugin_count > 0 {
 		doctor_add(&report, "Plugin directory", fmt.tprintf("%d loaded", ctx.plugin_count), ctx.plugin_dir, .Pass)

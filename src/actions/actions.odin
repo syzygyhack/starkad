@@ -265,6 +265,8 @@ reset_capabilities :: proc() {
 	cap_cached = false
 }
 
+open_external :: proc(target: string) -> bool { return run_open(target) }
+
 @(private)
 run_open :: proc(target: string) -> bool {
 	expanded := expand_home(target)

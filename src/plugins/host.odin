@@ -467,6 +467,14 @@ plugin_take_settings :: proc(host: ^Plugin_Host) -> []Setting_Update {
 	return out[:]
 }
 
+plugin_start :: proc(host: ^Plugin_Host, plugin_id: string) -> bool {
+	if host == nil { return false }
+	for p in host.plugins {
+		if p.manifest.id == plugin_id { return start_plugin(p) }
+	}
+	return false
+}
+
 plugin_activate :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, settings: []config.Setting, settings_json: string = "") -> bool {
 	p := find_plugin(host, plugin_id)
 	if p == nil {

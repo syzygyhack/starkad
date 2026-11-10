@@ -950,7 +950,7 @@ print_usage :: proc() {
 	fmt.println("  --screenshot PATH      render one frame to PNG and exit")
 	fmt.println("  --select N             select deck key N")
 	fmt.println("  --page N               open page N")
-	fmt.println("  --modal NAME           settings|plugins|triggers|actions|presets|preview|palette|doctor|input-test")
+	fmt.println("  --modal NAME           settings|plugins|plugin-browser|triggers|actions|presets|preview|palette|doctor|input-test")
 	fmt.println("  --scale PERCENT        interface scale, 85..135")
 	fmt.println("  --scroll N             initial scroll offset for the active modal")
 	fmt.println("  --mouse X,Y            inject a pointer position")
@@ -1174,7 +1174,7 @@ main :: proc() {
 	if scroll_set && scroll_arg < 0 { cli_value_error("--scroll", fmt.tprintf("%d", scroll_arg)) }
 	if scale_set && (scale_arg < 85 || scale_arg > 135) { cli_value_error("--scale", fmt.tprintf("%d", scale_arg)) }
 	if len(modal_arg) > 0 {
-		valid_modal := modal_arg == "settings" || modal_arg == "plugins" || modal_arg == "triggers" || modal_arg == "actions" || modal_arg == "presets" || modal_arg == "preview" || modal_arg == "palette" || modal_arg == "doctor" || modal_arg == "input-test"
+		valid_modal := modal_arg == "settings" || modal_arg == "plugins" || modal_arg == "plugin-browser" || modal_arg == "triggers" || modal_arg == "actions" || modal_arg == "presets" || modal_arg == "preview" || modal_arg == "palette" || modal_arg == "doctor" || modal_arg == "input-test"
 		if !valid_modal { cli_value_error("--modal", modal_arg) }
 	}
 	root := find_root()
@@ -1294,6 +1294,8 @@ main :: proc() {
 		app_input_test_open(&app)
 	} else if modal_arg == "plugins" {
 		app.modal = .Plugins
+	} else if modal_arg == "plugin-browser" {
+		app.modal = .Plugin_Browser
 	} else if modal_arg == "triggers" {
 		app.modal = .Triggers
 		app.selected_trigger = len(app.cfg.triggers) > 0 ? 0 : -1
@@ -1645,6 +1647,8 @@ main :: proc() {
 						app_doctor_close(&app)
 					} else if app.modal == .Input_Test {
 						app_input_test_close(&app)
+					} else if app.modal == .Plugin_Browser {
+						app.modal = .Plugins
 					} else if app.modal == .Plugin_Info || app.modal == .Delete_Plugin {
 						app.modal = .Plugins
 						app.plugin_info_idx = -1
