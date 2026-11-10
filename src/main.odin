@@ -8,6 +8,7 @@ import "core:strings"
 import "core:sys/posix"
 import "core:time"
 import "vendor:sdl2"
+import "starkad:actions"
 import "starkad:bundle"
 import "starkad:config"
 import "starkad:presets"
@@ -728,6 +729,14 @@ ui_selftest :: proc(app: ^App) -> bool {
 	app_doctor_close(app)
 	check(app.modal == .None, "doctor closes to none without settings", &pass, &fail)
 
+	check(!actions.run_hotkey("ctrl+") && len(actions.input_last_error()) > 0, "invalid hotkey reports backend error", &pass, &fail)
+	check(!actions.run_text("") && len(actions.input_last_error()) > 0, "empty text reports backend error", &pass, &fail)
+	app.modal = .Settings
+	app_input_test_open(app)
+	check(app.modal == .Input_Test && app.focus == .Input_Test, "input test opens with focused field", &pass, &fail)
+	app_input_test_close(app)
+	check(app.modal == .Settings && app.focus == .None, "input test returns to settings", &pass, &fail)
+
 	app.modal = old_modal
 
 	fmt.println("selftest:", pass, "passed,", fail, "failed")
@@ -815,7 +824,7 @@ print_usage :: proc() {
 	fmt.println("  --screenshot PATH      render one frame to PNG and exit")
 	fmt.println("  --select N             select deck key N")
 	fmt.println("  --page N               open page N")
-	fmt.println("  --modal NAME           settings|plugins|triggers|actions|presets|preview|palette|doctor")
+	fmt.println("  --modal NAME           settings|plugins|triggers|actions|presets|preview|palette|doctor|input-test")
 	fmt.println("  --scale PERCENT        interface scale, 85..135")
 	fmt.println("  --scroll N             initial scroll offset for the active modal")
 	fmt.println("  --mouse X,Y            inject a pointer position")
@@ -982,7 +991,7 @@ main :: proc() {
 	if scroll_set && scroll_arg < 0 { cli_value_error("--scroll", fmt.tprintf("%d", scroll_arg)) }
 	if scale_set && (scale_arg < 85 || scale_arg > 135) { cli_value_error("--scale", fmt.tprintf("%d", scale_arg)) }
 	if len(modal_arg) > 0 {
-		valid_modal := modal_arg == "settings" || modal_arg == "plugins" || modal_arg == "triggers" || modal_arg == "actions" || modal_arg == "presets" || modal_arg == "preview" || modal_arg == "palette" || modal_arg == "doctor"
+		valid_modal := modal_arg == "settings" || modal_arg == "plugins" || modal_arg == "triggers" || modal_arg == "actions" || modal_arg == "presets" || modal_arg == "preview" || modal_arg == "palette" || modal_arg == "doctor" || modal_arg == "input-test"
 		if !valid_modal { cli_value_error("--modal", modal_arg) }
 	}
 	root := find_root()
@@ -1097,6 +1106,8 @@ main :: proc() {
 	} else if modal_arg == "doctor" {
 		app_doctor_open(&app)
 		if scroll_arg > 0 { app.doctor_scroll = f32(scroll_arg) }
+	} else if modal_arg == "input-test" {
+		app_input_test_open(&app)
 	} else if modal_arg == "plugins" {
 		app.modal = .Plugins
 	} else if modal_arg == "triggers" {
@@ -1439,6 +1450,8 @@ main :: proc() {
 						app_cancel_bundle_preview(&app)
 					} else if app.modal == .Doctor {
 						app_doctor_close(&app)
+					} else if app.modal == .Input_Test {
+						app_input_test_close(&app)
 					} else if app.modal == .Plugin_Info || app.modal == .Delete_Plugin {
 						app.modal = .Plugins
 						app.plugin_info_idx = -1

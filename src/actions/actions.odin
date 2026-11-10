@@ -142,6 +142,18 @@ have_tool :: proc(name: string) -> bool {
 cap_cache: Capabilities
 @(private)
 cap_cached: bool
+@(private)
+input_error: string
+
+@(private)
+set_input_error :: proc(message: string) {
+	if len(input_error) > 0 { delete(input_error) }
+	input_error = strings.clone(message)
+}
+
+input_last_error :: proc() -> string {
+	return input_error
+}
 
 is_wayland :: proc() -> bool {
 	s := os.get_env_alloc("XDG_SESSION_TYPE", context.allocator)
@@ -497,9 +509,11 @@ send_key :: proc(display: ^xlib.Display, name: string, press: bool) -> bool {
 }
 
 run_hotkey :: proc(combo: string) -> bool {
+	if len(input_error) > 0 { delete(input_error); input_error = "" }
 	parts := strings.split(combo, "+")
 	defer delete(parts)
 	if len(parts) == 0 {
+		set_input_error("empty hotkey")
 		return false
 	}
 	mods: [dynamic]string
@@ -519,24 +533,23 @@ run_hotkey :: proc(combo: string) -> bool {
 		}
 	}
 	if len(key) == 0 {
+		set_input_error("hotkey has no key")
 		return false
 	}
 	c := detect_capabilities()
+	ok := false
 	if c.hotkey == "uinput" {
-		return uinput.hotkey(combo)
-	}
-	if c.hotkey == "wtype" {
-		return run_hotkey_wtype(mods[:], key)
-	}
-	if c.hotkey == "ydotool" {
-		return run_hotkey_ydotool(mods[:], key)
-	}
-	if c.hotkey == "xdotool" {
-		return spawn([]string{"xdotool", "key", "--clearmodifiers", combo})
-	}
-	if c.hotkey == "xtest" {
+		ok = uinput.hotkey(combo)
+	} else if c.hotkey == "wtype" {
+		ok = run_hotkey_wtype(mods[:], key)
+	} else if c.hotkey == "ydotool" {
+		ok = run_hotkey_ydotool(mods[:], key)
+	} else if c.hotkey == "xdotool" {
+		ok = spawn([]string{"xdotool", "key", "--clearmodifiers", combo})
+	} else if c.hotkey == "xtest" {
 		display := xlib.OpenDisplay(nil)
 		if display == nil {
+			set_input_error("cannot open the X display")
 			return false
 		}
 		defer xlib.CloseDisplay(display)
@@ -548,17 +561,19 @@ run_hotkey :: proc(combo: string) -> bool {
 		for m in xmods {
 			_ = send_key(display, m, true)
 		}
-		ok := send_key(display, key_name(key), true)
+		ok = send_key(display, key_name(key), true)
 		_ = send_key(display, key_name(key), false)
 		for i := len(xmods) - 1; i >= 0; i -= 1 {
 			_ = send_key(display, xmods[i], false)
 		}
 		xlib.Flush(display)
-		return ok
+	} else {
+		set_input_error("no hotkey backend for this session")
+		return false
 	}
-	return false
+	if !ok { set_input_error(fmt.tprintf("%s did not accept the hotkey", c.hotkey)) }
+	return ok
 }
-
 // X11 text injection: keysyms are looked up in the current XKB map, and
 // missing characters are bound to scratch keycodes. This is the same mechanism
 // xdotool uses, but in-process and without an external dependency.
@@ -783,30 +798,34 @@ run_text_xtest :: proc(text: string) -> bool {
 
 run_text :: proc(text: string) -> bool {
 	if len(text) == 0 {
+		set_input_error("empty text")
 		return false
 	}
+	if len(input_error) > 0 { delete(input_error); input_error = "" }
 	c := detect_capabilities()
+	ok := false
 	if c.text == "xtest" {
 		// XTest is the preferred X11 backend; uinput is never used there.
-		return run_text_xtest(text)
-	}
-	if c.text == "wtype" {
-		if spawn([]string{"wtype", "--", text}) { return true }
+		ok = run_text_xtest(text)
+	} else if c.text == "wtype" {
+		ok = spawn([]string{"wtype", "--", text})
 	} else if c.text == "ydotool" {
-		if spawn([]string{"ydotool", "type", "--", text}) { return true }
+		ok = spawn([]string{"ydotool", "type", "--", text})
 	} else if c.text == "xdotool" {
-		if spawn([]string{"xdotool", "type", "--clearmodifiers", "--delay", "12", "--", text}) { return true }
+		ok = spawn([]string{"xdotool", "type", "--clearmodifiers", "--delay", "12", "--", text})
 	} else if c.text == "uinput" {
-		return uinput.type_text(text)
+		ok = uinput.type_text(text)
 	}
 	// On Wayland, an absent or unstartable CLI tool falls through to the
 	// opt-in virtual keyboard. On X11 the XTest path above already returned.
-	if is_wayland() {
-		return uinput.type_text(text)
+	if !ok && c.text != "xtest" && is_wayland() {
+		ok = uinput.type_text(text)
 	}
-	return false
+	if !ok {
+		set_input_error(c.text == "none" ? "no text backend for this session" : fmt.tprintf("%s did not accept the text", c.text))
+	}
+	return ok
 }
-
 // CLI fallbacks, in the plan's order: wpctl for pure PipeWire, then pactl,
 // then amixer. libpulse is tried first by the public action procedures.
 @(private)

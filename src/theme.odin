@@ -57,6 +57,7 @@ Modal :: enum {
 	Triggers,
 	Bundle_Preview,
 	Doctor,
+	Input_Test,
 }
 
 Settings_Tab :: enum u8 {
@@ -108,4 +109,5 @@ Field :: enum {
 	Trigger_Variable,
 	Trigger_Value,
 	Bundle_Path,
+	Input_Test,
 }

@@ -64,6 +64,7 @@ App :: struct {
 	doctor_report:  Doctor_Report,
 	doctor_return_settings: bool,
 	doctor_scroll: f32,
+	input_test_return_settings: bool,
 	focus:          Field,
 	text_buf:       [dynamic]u8,
 	text_cursor:    int,
@@ -3434,7 +3435,12 @@ app_execute_ctx :: proc(app: ^App, a: config.Action, ctx: string, key_index: int
 			app.mute_poll_at = app_now() + 0.25
 		}
 		if !ok {
-			app_toast(app, "Action failed")
+			if a.kind == "hotkey" || a.kind == "text" {
+				err := actions.input_last_error()
+				app_toast(app, len(err) > 0 ? fmt.tprintf("Input failed: %s", err) : "Input failed")
+			} else {
+				app_toast(app, "Action failed")
+			}
 		} else {
 			app_toast(app, app_action_label(a))
 		}
@@ -4306,7 +4312,7 @@ app_commit_field :: proc(app: ^App) {
 	}
 	value := strings.clone(string(app.text_buf[:]))
 	defer delete(value)
-	was_search := app.focus == .Search
+	was_search := app.focus == .Search || app.focus == .Input_Test
 	key := app_selected_key(app)
 	page := app_page(app)
 	target := key != nil ? &key.action : nil
@@ -4426,7 +4432,7 @@ app_commit_field :: proc(app: ^App) {
 		delete(app.search_buf)
 		app.search_buf = make([dynamic]u8, len(app.text_buf))
 		copy(app.search_buf[:], app.text_buf[:])
-	case .New_Page, .None:
+	case .Input_Test, .New_Page, .None:
 	}
 	app.focus = .None
 	sdl2.StopTextInput()

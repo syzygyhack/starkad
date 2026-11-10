@@ -433,6 +433,15 @@ ui_settings_system :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	}
 	y += 204 + UI_SECTION_GAP
 
+	y = ui_settings_section(app, "INPUT TEST", x, y)
+	ui_settings_card(app, x, y, w, 92)
+	draw_text(&app.cache, "Send a real text string through the active backend.", x + UI_CARD_PAD, y + 26, 11, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2 - 128)
+	draw_text(&app.cache, "Use a text editor to verify the separate hotkey test.", x + UI_CARD_PAD, y + 45, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2 - 128)
+	if ui_settings_button(app, x + w - UI_CARD_PAD - 124, y + 34, 124, "Test input", "type") {
+		app_input_test_open(app)
+	}
+	y += 92 + UI_SECTION_GAP
+
 	y = ui_settings_section(app, "SETUP CHECK", x, y)
 	ui_settings_card(app, x, y, w, 104)
 	draw_text(&app.cache, "Check the deck, udev, input backends, focus and optional tools.", x + UI_CARD_PAD, y + 26, 11, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2 - 128)

@@ -295,6 +295,8 @@ ui_draw :: proc(app: ^App) {
 		ui_bundle_preview_modal(app)
 	case .Doctor:
 		ui_doctor_modal(app)
+	case .Input_Test:
+		ui_input_test_modal(app)
 	case .None:
 	}
 	app.modal_layer = false
