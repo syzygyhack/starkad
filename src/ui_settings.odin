@@ -174,7 +174,7 @@ ui_settings_general :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		}
 	}
 	y += 102
-	return y - start
+	return y - start + 24
 }
 
 ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
@@ -243,7 +243,7 @@ ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		draw_text(&app.cache, fmt.tprintf("%d dial(s), %d touch key(s) present — input mapping is partial.", app.device.model.dials, app.device.model.touch_keys), x + UI_CARD_PAD, y + 122, 11, .Medium, AMBER, w - UI_CARD_PAD * 2)
 	}
 	y += 150
-	return y - start
+	return y - start + 24
 }
 
 ui_settings_screensaver :: proc(app: ^App, x, y0, w: f32) -> f32 {
@@ -362,7 +362,7 @@ ui_settings_screensaver :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	}
 	if ui_settings_button(app, ix + iw - 100, footer_y, 100, "Preview", "play") { app_preview_open(app) }
 	y += card_h + UI_LABEL_GAP
-	return y - start
+	return y - start + 24
 }
 
 ui_settings_automation :: proc(app: ^App, x, y0, w: f32) -> f32 {
@@ -412,7 +412,7 @@ ui_settings_automation :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		app.selected_trigger = len(app.cfg.triggers) > 0 ? 0 : -1
 	}
 	y += 70
-	return y - start
+	return y - start + 24
 }
 
 ui_settings_data :: proc(app: ^App, x, y0, w: f32) -> f32 {
@@ -445,7 +445,7 @@ ui_settings_data :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	draw_text(&app.cache, config.config_path(), x + UI_CARD_PAD, y + 26, 12, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)
 	draw_text(&app.cache, "If this file is damaged, run: starkad --reset-config", x + UI_CARD_PAD, y + 45, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
 	y += 76
-	return y - start
+	return y - start + 24
 }
 
 ui_settings_system :: proc(app: ^App, x, y0, w: f32) -> f32 {
@@ -512,7 +512,7 @@ ui_settings_system :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		app.running = false
 	}
 	y += 92
-	return y - start
+	return y - start + 24
 }
 
 ui_settings_modal :: proc(app: ^App) {
