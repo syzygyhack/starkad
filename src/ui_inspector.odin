@@ -50,6 +50,9 @@ ui_inspector :: proc(app: ^App) {
 	draw_clip(app.renderer, ix, TOP_H, iw, f32(app.height - TOP_H))
 	x := ix + 24
 	w := iw - 48
+	if app.inspector_content_h > 0 {
+		app.scroll_inspector = clamp(app.scroll_inspector, 0, max(0, app.inspector_content_h - (f32(app.height) - 96)))
+	}
 	y := f32(96) - app.scroll_inspector
 	ui_label(app, "INSPECTOR", x, y)
 	y += 16
@@ -233,7 +236,7 @@ ui_inspector :: proc(app: ^App) {
 			clear(&app.search_buf)
 			sdl2.StartTextInput()
 		}
-		y += 16
+		y += 24
 		for &st, i in key.steps {
 			sel := app.selected_key_step == i
 			draw_panel(&app.cache, x, y, w, 34, 8, sel ? accent_fill(app, 0.18) : PANEL_2, sel ? accent_fill(app, 0.10) : PANEL, sel ? app.accent : BORDER)
@@ -646,8 +649,8 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			act.target = ni == 1 ? "mic" : "speaker"
 			app_mark_dirty(app)
 		}
-		draw_text(&app.cache, "Icon follows the system mute state. Press to toggle.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
-		return 10
+		draw_text(&app.cache, "Icon follows mute state; press toggles.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
+		return 16
 	} else if kind == "ptt" {
 		idx := act.target == "mic" ? 1 : 0
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Speaker", "Microphone"}, idx)
@@ -656,7 +659,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			app_mark_dirty(app)
 		}
 		draw_text(&app.cache, "Hold to unmute. Release to mute again.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
-		return 10
+		return 16
 	} else if kind == "media" {
 		modes := []string{"prev", "play_pause", "next", "stop"}
 		idx := 0
