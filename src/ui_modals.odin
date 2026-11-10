@@ -1035,7 +1035,7 @@ ui_triggers_modal :: proc(app: ^App) {
 			}
 			app_mark_dirty(app)
 		}
-		yy += 44
+		yy += 56
 		ui_label(app, "EVENT", rx, yy)
 		yy += 8
 		events := []string{"interval", "var_change", "focus", "device", "key_hold", "key_double"}
@@ -1074,6 +1074,7 @@ ui_triggers_modal :: proc(app: ^App) {
 				yy += 44
 			}
 		} else if t.event == "interval" {
+			yy += 10
 			ui_label(app, "INTERVAL (SECONDS)", rx, yy)
 			yy += 8
 			ui_text_field(app, .Trigger_Interval, rx, yy, rw, 32, fmt.tprintf("%d", max(1, t.interval_ms / 1000)), "60")
@@ -1095,6 +1096,7 @@ ui_triggers_modal :: proc(app: ^App) {
 			draw_text(&app.cache, "Fires whenever this event changes. No condition.", rx, yy + 16, 11, .Medium, TEXT_DIM, rw)
 			yy += 36
 		}
+		yy += 12
 		ui_label(app, "ACTION", rx, yy)
 		yy += 8
 		a := len(t.actions) > 0 ? t.actions[0] : config.empty_action()
