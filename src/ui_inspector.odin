@@ -299,7 +299,7 @@ ui_inspector :: proc(app: ^App) {
 			clear(&app.search_buf)
 			sdl2.StartTextInput()
 		}
-		y += 42
+		y += 30
 		extra := ui_action_fields(app, key, x, y, w)
 		y += 74 + extra
 	}
@@ -324,6 +324,9 @@ ui_inspector :: proc(app: ^App) {
 		app_refresh(app, true)
 	}
 	app.inspector_content_h = y + 36 - 96 + app.scroll_inspector + 24
+	if app.inspector_content_h > 0 {
+		app.scroll_inspector = clamp(app.scroll_inspector, 0, max(0, app.inspector_content_h - (f32(app.height) - 96)))
+	}
 	draw_clip_reset(app.renderer)
 	// Scroll affordance: the inspector can exceed the window height.
 	visible := f32(app.height) - 96
@@ -668,7 +671,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			app_mark_dirty(app)
 		}
 		ui_text_field(app, .Target, x, yy + 36, w, 28, act.target, "preferred player, empty = auto")
-		return 20
+		return 30
 	} else if kind == "page" {
 		prof := app_profile(app)
 		if prof != nil {
@@ -698,7 +701,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 				app_mark_dirty(app)
 			}
 		}
-		return max(0, f32(len(app.cfg.profiles)) * 40 - 18)
+		return max(0, f32((len(app.cfg.profiles) + 1) / 2 - 1) * 40)
 	} else if kind == "multi" {
 		steps := act.steps
 		row_h: f32 = 36

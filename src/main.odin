@@ -136,6 +136,10 @@ ui_selftest :: proc(app: ^App) -> bool {
 		app.scroll_inspector = max(0, app.inspector_content_h - (f32(app.height) - 96))
 		ui_draw(app)
 	}
+	if app.inspector_content_h > f32(app.height) - 96 {
+		app.scroll_inspector = max(0, app.inspector_content_h - (f32(app.height) - 96))
+		ui_draw(app)
+	}
 	click(app, insp_x + 20, app.test_button_y + 18)
 	check(len(app.toast_msg) > 0, "test action produced feedback", &pass, &fail)
 
