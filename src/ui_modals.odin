@@ -1065,7 +1065,7 @@ ui_triggers_modal :: proc(app: ^App) {
 				ui_label(app, "HOLD (MILLISECONDS)", rx, yy)
 				yy += 8
 				ui_text_field(app, .Trigger_Interval, rx, yy, 120, 32, fmt.tprintf("%d", t.interval_ms), "600")
-				draw_text(&app.cache, "The normal key action also runs on press; set it to none for hold-only.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
+				draw_text(&app.cache, "Normal action also runs; set it to none for hold-only.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
 				yy += 44
 				ui_label(app, "REPEAT (MILLISECONDS, 0 = OFF)", rx, yy)
 				yy += 8

@@ -315,20 +315,21 @@ load_config :: proc() -> (Config, bool) {
 		// Keep a durable pre-migration copy because normal saves reuse .bak.
 		migrated_path, migrated_ok := resolve_write_path(path)
 		if !migrated_ok {
+			fmt.eprintln("starkad: migrated config path has an unresolved symlink chain; keeping it in memory")
 			cfg.version = 1
 			normalize_config(&cfg)
-			return cfg, false
+			return cfg, true
 		}
 		if !backup_file(path, fmt.tprintf("%s.v0.%d", migrated_path, time.time_to_unix_nano(time.now()))) {
+			fmt.eprintln("starkad: could not write the pre-migration backup; keeping the migrated config in memory")
 			cfg.version = 1
 			normalize_config(&cfg)
-			return cfg, false
+			return cfg, true
 		}
 		cfg.version = 1
 		normalize_config(&cfg)
 		if !save_config(&cfg) {
-			fmt.eprintln("starkad: could not persist the migrated config")
-			return cfg, false
+			fmt.eprintln("starkad: could not persist the migrated config; keeping it in memory")
 		}
 		return cfg, true
 	}
