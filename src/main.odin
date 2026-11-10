@@ -789,6 +789,20 @@ ui_selftest :: proc(app: ^App) -> bool {
 	check(double_ok, "key double trigger fires", &pass, &fail)
 	app_note_key_event(app, 0, false)
 
+	cfgtest := config.Config{
+		version = 1,
+		profiles = make([]config.Profile, 1),
+		triggers = make([]config.Trigger, 2),
+	}
+	cfgtest.profiles[0] = config.Profile{id = "p", name = "P", pages = make([]config.Page, 1)}
+	cfgtest.profiles[0].pages[0] = config.Page{id = "main", name = "Main", keys = make([]config.Key, 15)}
+	cfgtest.triggers[0] = config.Trigger{id = "i", name = "I", event = "interval", interval_ms = 300000, actions = make([]config.Action, 1)}
+	cfgtest.triggers[1] = config.Trigger{id = "h", name = "H", event = "key_hold", interval_ms = 600, actions = make([]config.Action, 1)}
+	cfgtest.triggers[0].actions[0] = config.action_none()
+	cfgtest.triggers[1].actions[0] = config.action_none()
+	config.normalize_config(&cfgtest)
+	check(cfgtest.triggers[0].interval_ms == 300000 && cfgtest.triggers[1].interval_ms == 600, "trigger timings normalize by event", &pass, &fail)
+
 	app.modal = old_modal
 
 	fmt.println("selftest:", pass, "passed,", fail, "failed")

@@ -52,6 +52,9 @@ unreadable" and shows the udev instruction when permissions are the problem.
 
 ## First-run checklist
 
+0. Run `./bin/starkad --doctor` or open **Settings → System → Run check** if the
+   deck is not detected. It reports udev, session, input, focus and runtime
+   problems without changing the config.
 1. Start Starkad; the deck shows the default page and Settings reports the
    model, serial and firmware.
 2. Press a key and confirm the editor selection follows the hardware.
@@ -71,6 +74,10 @@ unreadable" and shows the udev instruction when permissions are the problem.
    from Settings → System or `Ctrl+Q`.
 10. Run `./bin/starkad --help`, `--screenshot /tmp/starkad.png --no-device` and
     `--selftest` to check the packaged CLI.
+11. Back up the config from **Import & Export → Configuration Backup**, or run
+    `./bin/starkad --backup-config /tmp/starkad-config.json`. Restore with
+    `--restore-config PATH` while the editor is closed.
+12. Check the latest release with `./bin/starkad --check-update`.
 
 ## Wayland notes
 

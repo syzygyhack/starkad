@@ -55,3 +55,18 @@ after="$(sha256sum "$tmpshot/config/starkad/config.json" | cut -d' ' -f1)"
 [ "$before" = "$after" ] || { echo "screenshot changed the live config" >&2; exit 1; }
 [ -s "$tmpshot/shot.png" ]
 echo "cli test: diagnostic screenshot leaves config unchanged"
+
+# Backup/restore must be identity-safe and restore a validated copy.
+mkdir -p "$tmpdoc/backup" "$tmpdoc/cfg2/starkad" "$tmpdoc/cache2"
+printf '{"version":1,"brightness":75,"active_profile":"p","profiles":[{"id":"p","name":"P","pages":[{"id":"main","name":"Main","keys":[]}]}],"settings":{}}\n' > "$tmpdoc/cfg2/starkad/config.json"
+cp "$tmpdoc/cfg2/starkad/config.json" "$tmpdoc/before.json"
+if XDG_CONFIG_HOME="$tmpdoc/cfg2" XDG_CACHE_HOME="$tmpdoc/cache2" ./starkad --backup-config "$tmpdoc/cfg2/starkad/config.json" >/dev/null 2>&1; then
+  echo "backup onto the live config was accepted" >&2
+  exit 1
+fi
+cmp "$tmpdoc/before.json" "$tmpdoc/cfg2/starkad/config.json"
+XDG_CONFIG_HOME="$tmpdoc/cfg2" XDG_CACHE_HOME="$tmpdoc/cache2" ./starkad --backup-config "$tmpdoc/backup/config.json" >/dev/null
+cmp "$tmpdoc/backup/config.json" "$tmpdoc/cfg2/starkad/config.json"
+XDG_CONFIG_HOME="$tmpdoc/cfg2" XDG_CACHE_HOME="$tmpdoc/cache2" ./starkad --restore-config "$tmpdoc/backup/config.json" >/dev/null
+cmp "$tmpdoc/backup/config.json" "$tmpdoc/cfg2/starkad/config.json"
+echo "cli test: config backup/restore is identity-safe"
