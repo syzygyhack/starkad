@@ -11,6 +11,7 @@ import "vendor:sdl2"
 import "starkad:actions"
 import "starkad:bundle"
 import "starkad:config"
+import "starkad:device"
 import "starkad:presets"
 import "starkad:vars"
 
@@ -737,6 +738,37 @@ ui_selftest :: proc(app: ^App) -> bool {
 	app_input_test_close(app)
 	check(app.modal == .Settings && app.focus == .None, "input test returns to settings", &pass, &fail)
 
+	if len(app.device_last_event) > 0 { delete(app.device_last_event) }
+	app.device_last_event = strings.clone("Connected")
+	app.device_event_count = 1
+	app.device_was_disconnected = false
+	app_device_note_disconnected(app)
+	check(app.device_last_event == "Disconnected" && app.device_was_disconnected, "device disconnect records lifecycle", &pass, &fail)
+	app_device_note_connected(app)
+	check(app.device_last_event == "Reconnected" && !app.device_was_disconnected, "device reconnect records lifecycle", &pass, &fail)
+	app_try_device(app)
+	check(!app.device_present, "no-device blocks manual reconnect", &pass, &fail)
+
+	_, _, _, img_ok := app_get_image(app, "assets/starkad-tray.png")
+	check(img_ok && len(app.image_cache) > 0, "image cache stores decoded art", &pass, &fail)
+	app_clear_image_cache(app)
+	check(len(app.image_cache) == 0 && app.image_cache_bytes == 0, "image cache clears", &pass, &fail)
+	cache_path := strings.clone("assets/starkad-tray.png")
+	_, _, _, cache_ok := app_get_image(app, cache_path)
+	delete(cache_path)
+	cache_path2 := strings.clone("assets/starkad-tray.png")
+	_, _, _, cache_ok2 := app_get_image(app, cache_path2)
+	check(cache_ok && cache_ok2 && len(app.image_cache) == 1, "image cache owns lookup keys", &pass, &fail)
+	delete(cache_path2)
+	app_clear_image_cache(app)
+
+	mk2, mk2_ok := device.find_model(0x0080)
+	check(mk2_ok && device.model_support(mk2) == .Validated, "MK.2 is the validated model", &pass, &fail)
+	plus, plus_ok := device.find_model(0x0084)
+	check(plus_ok && device.model_support(plus) == .Experimental && plus.dials == 4 && plus.touch_keys == 0, "Plus is experimental with decoded dials", &pass, &fail)
+	neo, neo_ok := device.find_model(0x009a)
+	check(neo_ok && neo.touch_keys == 2, "Neo touch keys are represented", &pass, &fail)
+
 	app.modal = old_modal
 
 	fmt.println("selftest:", pass, "passed,", fail, "failed")
@@ -1041,6 +1073,7 @@ main :: proc() {
 	if !app_init(&app, root, screenshot, selftest || no_device || len(screenshot) > 0, selftest || len(screenshot) > 0, window_w_arg, window_h_arg) {
 		os.exit(1)
 	}
+	if len(log_path) > 0 { app.log_path = strings.clone(log_path) }
 	shutdown_done := false
 	defer { if !shutdown_done { app_shutdown(&app) } }
 	install_quit_signals()

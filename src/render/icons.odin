@@ -460,6 +460,17 @@ Icon_Cache :: struct {
 	m: map[string][]u8,
 }
 
+ICON_CACHE_MAX :: 256
+
+icon_cache_trim :: proc() {
+	if len(icon_cache.m) < ICON_CACHE_MAX { return }
+	for key, value in icon_cache.m {
+		delete(key)
+		delete(value)
+	}
+	clear(&icon_cache.m)
+}
+
 icon_cache: Icon_Cache
 
 icon_rgba :: proc(name: string, size: int, col: Color) -> []u8 {
@@ -470,6 +481,7 @@ icon_rgba :: proc(name: string, size: int, col: Color) -> []u8 {
 		delete(key)
 		return out
 	}
+	icon_cache_trim()
 	if strings.contains(name, "/") && os.exists(name) {
 		if img, iw, ih, loaded := load_image(name); loaded {
 			out := make([]u8, size * size * 4)

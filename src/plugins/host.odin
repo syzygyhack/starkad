@@ -126,20 +126,24 @@ plugin_command_with_group :: proc(cmd: []string) -> (command: []string, grouped:
 	return cmd, false
 }
 
-@(private)
-plugin_stderr_file :: proc(p: ^Plugin) -> ^os.File {
+plugin_log_path :: proc(p: ^Plugin) -> string {
 	cache := os.get_env_alloc("XDG_CACHE_HOME", context.temp_allocator)
 	if len(cache) == 0 {
 		home := os.get_env_alloc("HOME", context.temp_allocator)
 		cache = fmt.tprintf("%s/.cache", home)
 	}
 	dir := fmt.tprintf("%s/starkad/plugins", cache)
-	_ = os.make_directory_all(dir)
 	name := p.manifest.id
 	for c, i in name {
 		if c == '/' || c == '\\' || c == ':' { name = fmt.tprintf("%s_%d", name[:i], i); break }
 	}
-	path := fmt.tprintf("%s/%s.log", dir, name)
+	return fmt.tprintf("%s/%s.log", dir, name)
+}
+
+@(private)
+plugin_stderr_file :: proc(p: ^Plugin) -> ^os.File {
+	path := plugin_log_path(p)
+	_ = os.make_directory_all(fmt.tprintf("%s", path[:strings.last_index(path, "/")]))
 	if info, serr := os.stat(path, context.temp_allocator); serr == nil && info.size > 1024 * 1024 {
 		_ = os.rename(path, fmt.tprintf("%s.1", path))
 	}

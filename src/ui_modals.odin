@@ -552,7 +552,7 @@ ui_plugin_info_modal :: proc(app: ^App) {
 	p := app.plugins.plugins[app.plugin_info_idx]
 	draw_panel(&app.cache, 0, 0, f32(app.width), f32(app.height), 0, render.Color{0, 0, 0, 160}, render.Color{0, 0, 0, 160})
 	pw: f32 = 600
-	ph: f32 = min(540, f32(app.height) - 32)
+	ph: f32 = min(640, f32(app.height) - 32)
 	px := (f32(app.width) - pw) * 0.5
 	py := (f32(app.height) - ph) * 0.5
 	draw_shadow(&app.cache, px, py, pw, ph, 20, 140)
@@ -566,9 +566,15 @@ ui_plugin_info_modal :: proc(app: ^App) {
 	y := py + 100
 	ui_label(app, "DETAILS", px + 28, y)
 	y += 14
-	details := [4][2]string{
+	runtime := "Native JSON"
+	if len(p.manifest.command) > 0 && strings.contains(p.manifest.command[0], "elgato_bridge.py") {
+		runtime = "Elgato SDK bridge (partial)"
+	}
+	details := [6][2]string{
 		{"Author", len(p.manifest.author) > 0 ? p.manifest.author : "Unknown"},
+		{"Runtime", runtime},
 		{"Directory", p.dir},
+		{"Log", plugins.plugin_log_path(p)},
 		{"Status", sync.atomic_load(&p.running) != 0 ? "Running" : (len(p.last_error) > 0 ? "Failed" : "Idle")},
 		{"Error", len(p.last_error) > 0 ? p.last_error : "None"},
 	}
@@ -599,7 +605,14 @@ ui_plugin_info_modal :: proc(app: ^App) {
 	}
 	fy := py + ph - 58
 	draw_line(app.renderer, px + 24, fy - 14, px + pw - 24, fy - 14, BORDER_SOFT)
-	if ui_button(app, px + 24, fy, 110, 36, "Remove", "trash", false, true) {
+	if ui_button(app, px + 24, fy, 132, 36, "Copy report", "info") {
+		text := fmt.tprintf("Starkad plugin report\nName: %s\nID: %s\nVersion: %s\nRuntime: %s\nDirectory: %s\nLog: %s\nStatus: %s\nError: %s\nActions: %d\nPresets: %d", p.manifest.name, p.manifest.id, p.manifest.version, runtime, p.dir, plugins.plugin_log_path(p), sync.atomic_load(&p.running) != 0 ? "Running" : (len(p.last_error) > 0 ? "Failed" : "Idle"), len(p.last_error) > 0 ? p.last_error : "None", len(p.manifest.actions), len(p.manifest.presets))
+		cs := strings.clone_to_cstring(text)
+		_ = sdl2.SetClipboardText(cs)
+		delete(cs)
+		app_toast(app, "Plugin report copied")
+	}
+	if ui_button(app, px + 164, fy, 110, 36, "Remove", "trash", false, true) {
 		app.pending_remove_plugin = app.plugin_info_idx
 		app.modal = .Delete_Plugin
 	}

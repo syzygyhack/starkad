@@ -41,6 +41,9 @@ App :: struct {
 	device:         ^device.Device,
 	device_present: bool,
 	device_hint:    string,
+	device_last_event: string,
+	device_event_count: int,
+	device_was_disconnected: bool,
 	no_device:      bool,
 	plugins:        ^plugins.Plugin_Host,
 	plugin_dir:     string,
@@ -155,6 +158,9 @@ App :: struct {
 	app_poll_at:    f64,
 	auto_switched:  bool,
 	image_cache:    map[string]Image_Data,
+	image_cache_bytes: int,
+	log_path: string,
+	log_check_at: f64,
 	screensaver:    bool,
 	screen_minute:  int,
 	screen_source:  saver.Source,
@@ -560,6 +566,34 @@ Image_Data :: struct {
 	h:  int,
 }
 
+IMAGE_CACHE_MAX_BYTES :: 64 * 1024 * 1024
+
+app_clear_image_cache :: proc(app: ^App) {
+	for key, data in app.image_cache {
+		if len(data.px) > 0 { delete(data.px) }
+		delete(key)
+	}
+	clear(&app.image_cache)
+	app.image_cache_bytes = 0
+}
+
+app_rotate_log :: proc(app: ^App) {
+	if len(app.log_path) == 0 { return }
+	now := app_now()
+	if now < app.log_check_at { return }
+	app.log_check_at = now + 30.0
+	info, err := os.stat(app.log_path, context.temp_allocator)
+	if err != nil || info.size < 1024 * 1024 { return }
+	_ = os.rename(app.log_path, fmt.tprintf("%s.1", app.log_path))
+	f, oerr := os.open(app.log_path, {.Write, .Create, .Append}, os.perm_number(0o600))
+	if oerr != nil { return }
+	_ = os.change_mode(app.log_path, os.perm_number(0o600))
+	fd := posix.FD(os.fd(f))
+	_ = posix.dup2(fd, posix.STDOUT_FILENO)
+	_ = posix.dup2(fd, posix.STDERR_FILENO)
+	_ = os.close(f)
+}
+
 app_get_image :: proc(app: ^App, path: string) -> ([]u8, int, int, bool) {
 	if len(path) == 0 {
 		return nil, 0, 0, false
@@ -567,11 +601,17 @@ app_get_image :: proc(app: ^App, path: string) -> ([]u8, int, int, bool) {
 	if d, ok := app.image_cache[path]; ok {
 		return d.px, d.w, d.h, true
 	}
-	px, w, h, loaded := render.load_image(path)
+	px, w, h, loaded := render.load_image_limited(path, 256)
 	if !loaded {
 		return nil, 0, 0, false
 	}
-	app.image_cache[path] = Image_Data{px = px, w = w, h = h}
+	bytes := w * h * 4
+	if bytes > 0 && app.image_cache_bytes + bytes > IMAGE_CACHE_MAX_BYTES {
+		// Drop the whole cache rather than leaving an unbounded map behind.
+		app_clear_image_cache(app)
+	}
+	app.image_cache[strings.clone(path)] = Image_Data{px = px, w = w, h = h}
+	app.image_cache_bytes += bytes
 	return px, w, h, true
 }
 
@@ -803,6 +843,7 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 	app.profile_idx = 0
 	app.page_idx = 0
 	app.next_scan = 0
+	app.device_last_event = ""
 	app.text_buf = make([dynamic]u8, 0, 512)
 	app.search_buf = make([dynamic]u8, 0, 128)
 	app.page_history = make([dynamic]string, 0)
@@ -1077,7 +1118,11 @@ app_shutdown :: proc(app: ^App) {
 	app_clear_bundle_preview(app)
 	for i in 0 ..< 32 { if len(app.trigger_last_value[i]) > 0 { delete(app.trigger_last_value[i]) } }
 	if len(app.trigger_seen_focus) > 0 { delete(app.trigger_seen_focus) }
+	if len(app.device_last_event) > 0 { delete(app.device_last_event) }
+	if len(app.device_hint) > 0 { delete(app.device_hint) }
+	if len(app.log_path) > 0 { delete(app.log_path) }
 	idle.shutdown()
+	app_clear_image_cache(app)
 	tex_cache_destroy(&app.cache)
 	if app.renderer != nil { sdl2.DestroyRenderer(app.renderer) }
 	if app.window != nil { sdl2.DestroyWindow(app.window) }
@@ -1132,7 +1177,39 @@ app_migrate_app_matches :: proc(app: ^App) {
 	}
 }
 
+app_device_event :: proc(app: ^App, event: string) {
+	if len(app.device_last_event) > 0 { delete(app.device_last_event) }
+	app.device_last_event = strings.clone(event)
+	app.device_event_count += 1
+}
+
+app_device_reset_transient :: proc(app: ^App) {
+	app.pressed_key = -1
+	app.hover_key = -1
+	app.marquee = false
+	app.marquee_pending = false
+	app.mouse_down = false
+	app_drag_reset(app)
+}
+
+app_device_note_connected :: proc(app: ^App) {
+	app_device_event(app, app.device_was_disconnected ? "Reconnected" : "Connected")
+	app.device_was_disconnected = false
+}
+
+app_device_note_disconnected :: proc(app: ^App) {
+	app.device_was_disconnected = true
+	app_device_reset_transient(app)
+	app_device_event(app, "Disconnected")
+}
+
+app_device_note_waiting :: proc(app: ^App) {
+	if len(app.device_last_event) > 0 { return }
+	app_device_event(app, "Waiting for deck")
+}
+
 app_try_device :: proc(app: ^App) {
+	if app.no_device { return }
 	infos := device.scan_devices()
 	defer {
 		for info in infos {
@@ -1145,14 +1222,14 @@ app_try_device :: proc(app: ^App) {
 	if len(infos) == 0 {
 		app.device_present = false
 		rep := device.device_access_report()
+		if len(app.device_hint) > 0 { delete(app.device_hint); app.device_hint = "" }
 		if rep.found && !rep.accessible {
 			app.device_hint = strings.clone(fmt.tprintf("%s is present but not readable — install the udev rule (udev/70-starkad.rules)", rep.path))
-		} else {
-			app.device_hint = ""
 		}
+		app_device_note_waiting(app)
 		return
 	}
-	app.device_hint = ""
+	if len(app.device_hint) > 0 { delete(app.device_hint); app.device_hint = "" }
 	// Prefer the deck this profile last used, so multi-deck setups stay stable
 	// even when hidraw numbering changes.
 	chosen := infos[0]
@@ -1167,11 +1244,14 @@ app_try_device :: proc(app: ^App) {
 	dev, ok := device.open_device(chosen)
 	if !ok {
 		app.device_present = false
+		if len(app.device_hint) > 0 { delete(app.device_hint) }
 		app.device_hint = strings.clone(fmt.tprintf("%s is present but not readable — install the udev rule (udev/70-starkad.rules)", chosen.path))
+		if app.device_last_event != "Open failed" { app_device_event(app, "Open failed") }
 		return
 	}
 	app.device = dev
 	app.device_present = true
+	app_device_note_connected(app)
 	plugins.set_device_geometry(dev.model.cols, dev.model.rows)
 	if len(dev.info.serial) > 0 && app.cfg.settings.device_serial != dev.info.serial {
 		app.cfg.settings.device_serial = strings.clone(dev.info.serial)
@@ -4198,6 +4278,7 @@ app_update :: proc(app: ^App) {
 	if actions.focus_events_poll() { app.app_poll_at = 0 }
 	app_sync_focus(app)
 	if app.device != nil && !device.device_connected(app.device) {
+		app_device_note_disconnected(app)
 		device.close_device(app.device)
 		app.device = nil
 		app.device_present = false
@@ -4292,6 +4373,7 @@ app_update :: proc(app: ^App) {
 		}
 	}
 	app_poll_install_plugin(app)
+	app_rotate_log(app)
 	if app.config_dirty && app_now() >= app.save_at {
 		app_save(app)
 	}

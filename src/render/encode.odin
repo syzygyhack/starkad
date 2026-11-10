@@ -136,3 +136,31 @@ load_image :: proc(path: string) -> ([]u8, int, int, bool) {
 	copy(out, ([^]u8)(px)[:len(out)])
 	return out, int(w), int(h), true
 }
+
+// load_image_limited downsamples large key art before it enters the app cache.
+// The deck's largest key is 120 px and previews draw at a small multiple of
+// that; a 256 px ceiling keeps a page of photos well under the cache budget
+// while preserving detail at every supported key size.
+load_image_limited :: proc(path: string, max_dim: int) -> ([]u8, int, int, bool) {
+	px, w, h, ok := load_image(path)
+	if !ok { return nil, 0, 0, false }
+	if max_dim <= 0 || (w <= max_dim && h <= max_dim) { return px, w, h, true }
+	scale := min(f32(max_dim) / f32(w), f32(max_dim) / f32(h))
+	dw := max(1, int(f32(w) * scale))
+	dh := max(1, int(f32(h) * scale))
+	out := make([]u8, dw * dh * 4)
+	defer delete(px)
+	for y in 0 ..< dh {
+		sy := min(h - 1, y * h / dh)
+		for x in 0 ..< dw {
+			sx := min(w - 1, x * w / dw)
+			si := (sy * w + sx) * 4
+			di := (y * dw + x) * 4
+			out[di + 0] = px[si + 0]
+			out[di + 1] = px[si + 1]
+			out[di + 2] = px[si + 2]
+			out[di + 3] = px[si + 3]
+		}
+	}
+	return out, dw, dh, true
+}

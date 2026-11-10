@@ -3,6 +3,7 @@ package main
 import "core:fmt"
 import "starkad:actions"
 import "starkad:config"
+import "starkad:device"
 import "starkad:render"
 import saver "starkad:screensaver"
 import "vendor:sdl2"
@@ -180,14 +181,15 @@ ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	y := y0
 	start := y
 	y = ui_settings_section(app, "DECK", x, y)
-	ui_settings_card(app, x, y, w, 118)
+	ui_settings_card(app, x, y, w, 142)
 	if app.device_present && app.device != nil {
 		draw_text(&app.cache, app.device.model.name, x + UI_CARD_PAD, y + 28, 15, .SemiBold, TEXT, w - UI_CARD_PAD * 2)
 		draw_text(&app.cache, fmt.tprintf("%s · %d keys · fw %s", app.device.info.path, app.device.model.keys, app.device.info.firmware), x + UI_CARD_PAD, y + 50, 12, .Medium, TEXT_MUTED, w - 112)
 		draw_text(&app.cache, fmt.tprintf("Serial %s", app.device.info.serial), x + UI_CARD_PAD, y + 70, 12, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)
 		draw_panel(&app.cache, x + w - 102, y + 14, 86, 22, 11, render.Color{20, 48, 36, 255}, render.Color{16, 38, 30, 255}, render.Color{52, 211, 153, 70})
 		draw_text(&app.cache, "CONNECTED", x + w - 92, y + 29, 10, .Bold, GREEN)
-		draw_text(&app.cache, "Brightness applies to the hardware immediately.", x + UI_CARD_PAD, y + 94, 12, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+		draw_text(&app.cache, "Brightness applies to the hardware immediately.", x + UI_CARD_PAD, y + 94, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+		draw_text(&app.cache, fmt.tprintf("Last: %s · %d session event(s)", len(app.device_last_event) > 0 ? app.device_last_event : "none", app.device_event_count), x + UI_CARD_PAD, y + 116, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
 	} else {
 		draw_text(&app.cache, "No device detected", x + UI_CARD_PAD, y + 28, 14, .SemiBold, AMBER)
 		if len(app.device_hint) > 0 {
@@ -198,7 +200,7 @@ ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		if ui_settings_button(app, x + w - UI_CARD_PAD - 240, y + 68, 116, "Setup check", "settings") {
 			app_doctor_open(app)
 		}
-		if ui_settings_button(app, x + w - UI_CARD_PAD - 116, y + 68, 116, "Reconnect", "refresh") {
+		if !app.no_device && ui_settings_button(app, x + w - UI_CARD_PAD - 116, y + 68, 116, "Reconnect", "refresh") {
 			app_try_device(app)
 			if app.device_present {
 				app_sync_plugins(app)
@@ -206,8 +208,13 @@ ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
 				app_toast(app, "Stream Deck connected")
 			}
 		}
+		if app.no_device {
+			draw_text(&app.cache, "Device access disabled (--no-device).", x + UI_CARD_PAD, y + 116, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+		} else {
+			draw_text(&app.cache, fmt.tprintf("Auto-retry every 3 s · last: %s · %d event(s)", len(app.device_last_event) > 0 ? app.device_last_event : "none", app.device_event_count), x + UI_CARD_PAD, y + 116, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+		}
 	}
-	y += 118 + UI_SECTION_GAP
+	y += 142 + UI_SECTION_GAP
 	b, next := ui_settings_slider_row(app, "DEVICE BRIGHTNESS", x, y, w, app.cfg.brightness, 0, 100, "%")
 	if b != app.cfg.brightness {
 		app.cfg.brightness = b
@@ -218,6 +225,24 @@ ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	y = next
 	draw_text(&app.cache, "The hardware keeps the last brightness after the editor closes.", x, y + 8, 11, .Medium, TEXT_DIM, w)
 	y += 28
+
+	y = ui_settings_section(app, "MODEL SUPPORT", x, y)
+	ui_settings_card(app, x, y, w, 150)
+	model_name := "No deck connected"
+	support := "Connect a deck to identify its model."
+	if app.device_present && app.device != nil {
+		model_name = app.device.model.name
+		support = device.model_support_name(device.model_support(app.device.model))
+	}
+	draw_text(&app.cache, model_name, x + UI_CARD_PAD, y + 24, 12, .SemiBold, TEXT, w - UI_CARD_PAD * 2)
+	draw_text(&app.cache, support, x + UI_CARD_PAD, y + 43, 11, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)
+	draw_text(&app.cache, "Validated: Stream Deck MK.2", x + UI_CARD_PAD, y + 66, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+	draw_text(&app.cache, "Key grids: Original, Mini, XL, Neo, Studio, Pedal", x + UI_CARD_PAD, y + 84, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+	draw_text(&app.cache, "Limited: Plus/Studio dial presses only; rotation and touch are not mapped.", x + UI_CARD_PAD, y + 102, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+	if app.device_present && app.device != nil && app.device.model.dials > 0 {
+		draw_text(&app.cache, fmt.tprintf("%d dial(s), %d touch key(s) present — input mapping is partial.", app.device.model.dials, app.device.model.touch_keys), x + UI_CARD_PAD, y + 122, 11, .Medium, AMBER, w - UI_CARD_PAD * 2)
+	}
+	y += 150
 	return y - start
 }
 

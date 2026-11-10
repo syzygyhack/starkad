@@ -73,3 +73,31 @@ Key_Event :: struct {
 	down:      bool,
 	timestamp: i64,
 }
+
+Model_Support :: enum {
+	Validated,
+	Supported,
+	Experimental,
+}
+
+// The model table describes what the transport can address. Only MK.2 has been
+// physically validated for this beta; do not let the existence of a PID imply
+// that touch strips or dial rotation have been tested.
+model_support :: proc(m: Model) -> Model_Support {
+	if m.pid == 0x0080 || m.pid == 0x00a5 || m.pid == 0x00b9 {
+		return .Validated
+	}
+	if m.experimental {
+		return .Experimental
+	}
+	return .Supported
+}
+
+model_support_name :: proc(s: Model_Support) -> string {
+	switch s {
+	case .Validated: return "Validated on hardware"
+	case .Supported: return "Supported key grid"
+	case .Experimental: return "Experimental"
+	}
+	return "Unknown"
+}
