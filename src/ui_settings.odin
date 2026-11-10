@@ -560,14 +560,15 @@ ui_settings_modal :: proc(app: ^App) {
 	body_h := body_bottom - body_top
 	if app.settings_content_h <= body_h {
 		app.settings_scroll = 0
-	} else {
+	}
+	draw_clip_reset(app.renderer)
+	app.clip_active = false
+	if app.settings_content_h > body_h {
 		thumb_h := max(36, body_h * body_h / app.settings_content_h)
 		thumb_y := body_top + (body_h - thumb_h) * (app.settings_scroll / max(1, app.settings_content_h - body_h))
 		draw_panel(&app.cache, px + pw - 14, body_top, 5, body_h, 2, BORDER_SOFT, BORDER_SOFT)
 		draw_panel(&app.cache, px + pw - 14, thumb_y, 5, thumb_h, 2, accent_tint(app, 190), accent_tint(app, 150))
 	}
-	draw_clip_reset(app.renderer)
-	app.clip_active = false
 
 	fy := py + ph - 50
 	draw_line(app.renderer, px + 24, fy - 12, px + pw - 24, fy - 12, BORDER_SOFT)

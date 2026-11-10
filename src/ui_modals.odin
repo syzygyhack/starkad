@@ -542,6 +542,13 @@ ui_plugins_modal :: proc(app: ^App) {
 		y += 104
 	}
 	draw_clip_reset(app.renderer)
+	list_h := list_bottom - list_top
+	if content_h > list_h {
+		thumb_h := max(36, list_h * list_h / content_h)
+		thumb_y := list_top + (list_h - thumb_h) * (app.plugin_scroll / max(1, content_h - list_h))
+		draw_panel(&app.cache, px + pw - 10, list_top, 4, list_h, 2, BORDER, BORDER)
+		draw_panel(&app.cache, px + pw - 10, thumb_y, 4, thumb_h, 2, TEXT_DIM, TEXT_DIM)
+	}
 }
 
 ui_plugin_info_modal :: proc(app: ^App) {

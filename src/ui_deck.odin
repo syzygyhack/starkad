@@ -107,7 +107,7 @@ ui_center :: proc(app: ^App) {
 	}
 
 	hy := stage_y + stage_h - 58
-	hint := "Click to edit  ·  Drag to reorder  ·  Shift+drag to select"
+	hint := "Click to edit  ·  Drag to reorder"
 	draw_text(&app.cache, hint, stage_x + 24, hy, 12, .Medium, TEXT_DIM, stage_w - 48)
 	chip_y := stage_y + stage_h - 38
 	count := app.plugins != nil ? len(app.plugins.plugins) : 0
