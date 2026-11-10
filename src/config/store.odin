@@ -403,13 +403,15 @@ save_config :: proc(cfg: ^Config) -> bool {
 		fmt.eprintln("starkad: could not close config:", cerr)
 		return false
 	}
-	if os.exists(write_path) { _ = backup_file(write_path, fmt.tprintf("%s.bak", write_path)) }
+	if os.exists(write_path) { _ = backup_file(write_path, backup_path()) }
 	if rerr := os.rename(tmp, write_path); rerr != nil {
 		_ = os.remove(tmp)
 		fmt.eprintln("starkad: could not replace config:", rerr)
 		return false
 	}
-	if df, derr := os.open(dir, {.Read}); derr == nil {
+	sync_dir := write_path[:max(0, strings.last_index(write_path, "/"))]
+	if len(sync_dir) == 0 { sync_dir = "." }
+	if df, derr := os.open(sync_dir, {.Read}); derr == nil {
 		_ = os.sync(df)
 		_ = os.close(df)
 	}

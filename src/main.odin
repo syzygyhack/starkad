@@ -1636,6 +1636,13 @@ main :: proc() {
 						app.modal = .Plugins
 						app.plugin_info_idx = -1
 						app.pending_remove_plugin = -1
+					} else if app.modal == .Triggers {
+						app.modal = app.trigger_return_settings ? .Settings : .None
+						app.trigger_return_settings = false
+						app.focus = .None
+						app.trigger_action_mode = false
+						app.trigger_step_mode = false
+						sdl2.StopTextInput()
 					} else if app.modal != .None {
 						app.modal = .None
 						app.focus = .None
