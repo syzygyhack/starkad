@@ -139,7 +139,7 @@ run `sh scripts/install-udev.sh` yourself.
 - Triggers: **Settings → Automation → Manage** opens trigger events for
   interval, variable changes, app focus, deck connect/disconnect, key hold and
   key double-tap. Hold/double are trigger-based: the normal key action still
-  runs unless you set it to none. The editor scrolls long forms and validates
+  runs unless you set it to none. Key-hold triggers can repeat while held. The editor scrolls long forms and validates
   variable names.
 - Portable bundles: **Settings → Import & Export** exports a page or profile
   atomically and previews an import before changing config. Bundles validate
@@ -335,8 +335,8 @@ sh tests/mpris_test.sh     # native MPRIS fake player on a private D-Bus session
 
 - Linux-only transport in this build.
 - Touch strips and touch keys are not mapped yet; dial rotation is ignored.
-- Long press and double tap are available as trigger events, not per-key action
-  slots; the normal action is additive. Repeat-while-held is not implemented.
+- Long press, hold, double tap and repeat-while-held are available as trigger
+  events, not per-key action slots; the normal action is additive.
 - `--check-update` reports the latest GitHub release tag; `--restore-config`
   requires a restart.
 - No firmware update yet.

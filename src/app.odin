@@ -3740,16 +3740,21 @@ app_run_key_hold_triggers :: proc(app: ^App) {
 	if app.device != nil && !app.device_present { return }
 	now := app_now()
 	for index in 0 ..< 32 {
-		if !app.key_down[index] || app.key_hold_fired[index] { continue }
+		if !app.key_down[index] { continue }
 		for &t, i in app.cfg.triggers {
 			if i >= 32 || !t.enabled || t.event != "key_hold" || t.key_index != index { continue }
 			hold := f64(max(250, min(10000, t.interval_ms))) / 1000.0
 			if now - app.key_down_at[index] < hold { continue }
+			if app.key_hold_fired[index] {
+				if t.repeat_ms <= 0 { continue }
+				if app.trigger_next[i] > now { continue }
+			}
 			if now < app.trigger_cooldown_until[i] { continue }
 			if !app_trigger_condition(app, &t) { continue }
 			app_fire_trigger(app, &t, i)
-			app.trigger_cooldown_until[i] = now + 2.0
 			app.key_hold_fired[index] = true
+			app.trigger_cooldown_until[i] = now + 2.0
+			app.trigger_next[i] = t.repeat_ms > 0 ? now + f64(t.repeat_ms) / 1000.0 : 0
 		}
 	}
 }
@@ -4492,6 +4497,12 @@ app_commit_field :: proc(app: ^App) {
 	case .Trigger_Key:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
 			if n, ok := strconv.parse_int(value); ok { app.cfg.triggers[app.selected_trigger].key_index = clamp(n, 0, 31) }
+		}
+	case .Trigger_Repeat:
+		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
+			if v, ok := strconv.parse_int(strings.trim_space(value)); ok {
+				app.cfg.triggers[app.selected_trigger].repeat_ms = clamp(v, 0, 60000)
+			}
 		}
 	case .Trigger_Interval:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {

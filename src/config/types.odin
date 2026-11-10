@@ -19,6 +19,7 @@ Trigger :: struct {
 	event:       string   `json:"event"`,
 	interval_ms: int      `json:"interval_ms,omitempty"`,
 	key_index:   int      `json:"key_index,omitempty"`,
+	repeat_ms:   int      `json:"repeat_ms,omitempty"`,
 	variable:    string   `json:"variable,omitempty"`,
 	value:       string   `json:"value,omitempty"`,
 	actions:     []Action `json:"actions,omitempty"`,

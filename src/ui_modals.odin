@@ -1066,6 +1066,11 @@ ui_triggers_modal :: proc(app: ^App) {
 				ui_text_field(app, .Trigger_Interval, rx, yy, 120, 32, fmt.tprintf("%d", t.interval_ms), "600")
 				draw_text(&app.cache, "The normal key action also runs on press; set it to none for hold-only.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
 				yy += 44
+				ui_label(app, "REPEAT (MILLISECONDS, 0 = OFF)", rx, yy)
+				yy += 8
+				ui_text_field(app, .Trigger_Repeat, rx, yy, 120, 32, fmt.tprintf("%d", t.repeat_ms), "0")
+				draw_text(&app.cache, "Repeats while the key stays held; 0 fires once.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
+				yy += 44
 			}
 		} else if t.event == "interval" {
 			ui_label(app, "INTERVAL (SECONDS)", rx, yy)

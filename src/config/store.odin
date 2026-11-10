@@ -97,6 +97,7 @@ normalize_config :: proc(cfg: ^Config) {
 		if trigger.event == "key_hold" {
 			if trigger.interval_ms < 250 { trigger.interval_ms = 600 }
 			trigger.interval_ms = clamp(trigger.interval_ms, 250, 10000)
+			trigger.repeat_ms = clamp(trigger.repeat_ms, 0, 60000)
 		} else if trigger.event == "interval" {
 			if trigger.interval_ms <= 0 { trigger.interval_ms = 60000 }
 			trigger.interval_ms = clamp(trigger.interval_ms, 1000, 86400000)
@@ -176,6 +177,7 @@ normalize_config :: proc(cfg: ^Config) {
 			if t.event == "key_hold" {
 				if t.interval_ms < 250 { t.interval_ms = 600 }
 				t.interval_ms = clamp(t.interval_ms, 250, 10000)
+				t.repeat_ms = clamp(t.repeat_ms, 0, 60000)
 			} else if t.event == "interval" {
 				if t.interval_ms <= 0 { t.interval_ms = 60000 }
 				t.interval_ms = clamp(t.interval_ms, 1000, 86400000)
@@ -259,8 +261,23 @@ load_config :: proc() -> (Config, bool) {
 		normalize_config(&cfg)
 		return cfg, false
 	}
-	if cfg.version != 1 || len(cfg.profiles) == 0 {
-		fmt.eprintln("starkad: config has an unsupported or incomplete schema")
+	if len(cfg.profiles) == 0 {
+		fmt.eprintln("starkad: config has an incomplete schema")
+		_ = backup_invalid_config(path)
+		cfg = default_config()
+		normalize_config(&cfg)
+		return cfg, false
+	}
+	if cfg.version == 0 {
+		// Version 0 was written before the versioned schema; normalize and
+		// persist it as the current schema instead of rejecting the user's work.
+		cfg.version = 1
+		normalize_config(&cfg)
+		_ = save_config(&cfg)
+		return cfg, true
+	}
+	if cfg.version != 1 {
+		fmt.eprintln("starkad: config has an unsupported schema version")
 		_ = backup_invalid_config(path)
 		cfg = default_config()
 		normalize_config(&cfg)
