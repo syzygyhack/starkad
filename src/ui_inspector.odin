@@ -222,6 +222,7 @@ ui_inspector :: proc(app: ^App) {
 	y += 44
 
 	if len(key.steps) > 0 {
+		y += 8
 		step_header := y
 		ui_label(app, "STEPS", x, step_header)
 		if ui_button(app, x + w - 104, step_header - 12, 104, 28, "Add step", "plus") {
@@ -289,6 +290,7 @@ ui_inspector :: proc(app: ^App) {
 			y += 74 + extra
 		}
 	} else {
+		y += 10
 		if ui_button(app, x + w - 104, y - 12, 104, 28, "Add step", "plus") {
 			app_open_palette(app, .Actions)
 			app.key_step_mode = true
@@ -297,7 +299,7 @@ ui_inspector :: proc(app: ^App) {
 			clear(&app.search_buf)
 			sdl2.StartTextInput()
 		}
-		y += 30
+		y += 42
 		extra := ui_action_fields(app, key, x, y, w)
 		y += 74 + extra
 	}
@@ -642,6 +644,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			app_mark_dirty(app)
 		}
 		draw_text(&app.cache, "Icon follows the system mute state. Press to toggle.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
+		return 10
 	} else if kind == "ptt" {
 		idx := act.target == "mic" ? 1 : 0
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Speaker", "Microphone"}, idx)
@@ -650,6 +653,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			app_mark_dirty(app)
 		}
 		draw_text(&app.cache, "Hold to unmute. Release to mute again.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
+		return 10
 	} else if kind == "media" {
 		modes := []string{"prev", "play_pause", "next", "stop"}
 		idx := 0
@@ -664,6 +668,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			app_mark_dirty(app)
 		}
 		ui_text_field(app, .Target, x, yy + 36, w, 28, act.target, "preferred player, empty = auto")
+		return 20
 	} else if kind == "page" {
 		prof := app_profile(app)
 		if prof != nil {
@@ -693,6 +698,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 				app_mark_dirty(app)
 			}
 		}
+		return max(0, f32(len(app.cfg.profiles)) * 40 - 18)
 	} else if kind == "multi" {
 		steps := act.steps
 		row_h: f32 = 36

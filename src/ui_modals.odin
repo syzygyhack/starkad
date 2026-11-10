@@ -1023,7 +1023,7 @@ ui_triggers_modal :: proc(app: ^App) {
 		draw_clip(app.renderer, rx - 4, list_top, rw + 8, list_h)
 		app.clip_active = true
 		app.clip_x = rx - 4; app.clip_y = list_top; app.clip_w = rw + 8; app.clip_h = list_h
-		yy := list_top - app.trigger_edit_scroll
+		yy := list_top + 14 - app.trigger_edit_scroll
 		ui_label(app, "NAME", rx, yy)
 		yy += 8
 		ui_text_field(app, .Trigger_Name, rx, yy, rw, 32, t.name, "Trigger name")
