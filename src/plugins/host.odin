@@ -170,7 +170,12 @@ plugin_trim_logs :: proc(host: ^Plugin_Host, max_bytes: i64 = 1024 * 1024) {
 		if rderr != nil { delete(tail); continue }
 		if n <= 0 { delete(tail); continue }
 		archive := fmt.tprintf("%s.1", path)
-		if os.write_entire_file_from_bytes(archive, tail[:n]) != nil { delete(tail); continue }
+		af, aerr := os.open(archive, {.Write, .Create, .Trunc}, os.perm_number(0o600))
+		if aerr != nil { delete(tail); continue }
+		written, werr := os.write(af, tail[:n])
+		if werr != nil || written != n { _ = os.close(af); delete(tail); continue }
+		if os.sync(af) != nil { _ = os.close(af); delete(tail); continue }
+		if os.close(af) != nil { delete(tail); continue }
 		_ = os.change_mode(archive, os.perm_number(0o600))
 		delete(tail)
 		f, oerr := os.open(path, {.Write, .Append}, os.perm_number(0o600))

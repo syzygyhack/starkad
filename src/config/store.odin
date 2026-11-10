@@ -64,7 +64,9 @@ backup_file :: proc(src, target: string) -> bool {
 	if os.sync(bf) != nil { _ = os.close(bf); _ = os.remove(tmp); return false }
 	if os.close(bf) != nil { _ = os.remove(tmp); return false }
 	if os.rename(tmp, target) != nil { _ = os.remove(tmp); return false }
-	df, derr := os.open(target[:max(0, strings.last_index(target, "/"))], {.Read})
+	dir := target[:max(0, strings.last_index(target, "/"))]
+	if len(dir) == 0 { dir = "." }
+	df, derr := os.open(dir, {.Read})
 	if derr != nil { return false }
 	if os.sync(df) != nil { _ = os.close(df); return false }
 	if os.close(df) != nil { return false }
@@ -121,7 +123,9 @@ restore_config :: proc(src: string) -> bool {
 	if os.close(f) != nil { _ = os.remove(tmp); return false }
 	_ = os.change_mode(tmp, os.perm_number(0o600))
 	if os.rename(tmp, write_dst) != nil { _ = os.remove(tmp); return false }
-	df, derr := os.open(write_dst[:max(0, strings.last_index(write_dst, "/"))], {.Read})
+	dir := write_dst[:max(0, strings.last_index(write_dst, "/"))]
+	if len(dir) == 0 { dir = "." }
+	df, derr := os.open(dir, {.Read})
 	if derr != nil { return false }
 	if os.sync(df) != nil { _ = os.close(df); return false }
 	if os.close(df) != nil { return false }
