@@ -4543,6 +4543,9 @@ app_commit_field :: proc(app: ^App) {
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
 			if v, ok := strconv.parse_int(strings.trim_space(value)); ok {
 				app.cfg.triggers[app.selected_trigger].repeat_ms = v <= 0 ? 0 : clamp(v, 100, 60000)
+				app.trigger_hold_fired[app.selected_trigger] = false
+				app.trigger_cooldown_until[app.selected_trigger] = 0
+				app.trigger_next[app.selected_trigger] = 0
 			}
 		}
 	case .Trigger_Interval:
@@ -4551,10 +4554,13 @@ app_commit_field :: proc(app: ^App) {
 				t := &app.cfg.triggers[app.selected_trigger]
 				if t.event == "key_hold" {
 					t.interval_ms = clamp(v, 250, 10000)
+					app.trigger_hold_fired[app.selected_trigger] = false
+					app.trigger_cooldown_until[app.selected_trigger] = 0
+					app.trigger_next[app.selected_trigger] = 0
 				} else {
 					t.interval_ms = clamp(v, 1, 86400) * 1000
+					app.trigger_next[app.selected_trigger] = app_now() + f64(t.interval_ms) / 1000.0
 				}
-				app.trigger_next[app.selected_trigger] = app_now() + f64(t.interval_ms) / 1000.0
 			}
 		}
 	case .Trigger_Variable:

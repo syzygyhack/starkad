@@ -845,10 +845,11 @@ ui_selftest :: proc(app: ^App) -> bool {
 	app.cfg.triggers[0] = config.Trigger{id = "field-hold", name = "Hold", event = "key_hold", interval_ms = 600, actions = make([]config.Action, 1)}
 	app.selected_trigger = 0
 	app.focus = .Trigger_Interval
+	app.trigger_next[0] = 999
 	clear(&app.text_buf)
 	append(&app.text_buf, '6', '0', '0')
 	app_commit_field(app)
-	check(app.cfg.triggers[0].interval_ms == 600, "hold field stores milliseconds", &pass, &fail)
+	check(app.cfg.triggers[0].interval_ms == 600 && app.trigger_next[0] == 0, "hold field stores milliseconds", &pass, &fail)
 
 	app.modal = old_modal
 
