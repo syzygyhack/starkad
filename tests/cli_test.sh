@@ -2,9 +2,9 @@
 # CLI contract checks: no window or deck is opened.
 set -eu
 cd "$(dirname "$0")/.."
+
 ./starkad --help | grep -q -- "--no-device"
 ./starkad --version | grep -q "beta"
-./starkad --doctor | grep -q "Starkad setup check"
 if ./starkad --definitely-not-an-option >/dev/null 2>&1; then
   echo "unknown option was accepted" >&2
   exit 1
@@ -21,18 +21,37 @@ if SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./starkad --page -5 >/dev/nu
   echo "negative page was accepted" >&2
   exit 1
 fi
-echo "cli test: help, version, doctor and unknown-option handling passed"
+echo "cli test: help, version and unknown-option handling passed"
+
+# The doctor must not create, repair or back up a config while inspecting it.
+tmpdoc="$(mktemp -d "${TMPDIR:-/tmp}/starkad-doctor-test.XXXXXX")"
+tmpshot="$(mktemp -d "${TMPDIR:-/tmp}/starkad-cli-test.XXXXXX")"
+trap 'rm -rf "$tmpdoc" "$tmpshot"' EXIT HUP INT TERM
+
+mkdir -p "$tmpdoc/config" "$tmpdoc/cache"
+XDG_CONFIG_HOME="$tmpdoc/config" XDG_CACHE_HOME="$tmpdoc/cache" ./starkad --doctor >"$tmpdoc/missing.txt"
+grep -q "Starkad setup check" "$tmpdoc/missing.txt"
+grep -q "Not created yet" "$tmpdoc/missing.txt"
+[ ! -e "$tmpdoc/config/starkad/config.json" ] || { echo "doctor created a missing config" >&2; exit 1; }
+
+mkdir -p "$tmpdoc/config/starkad"
+printf '{"version":1,"broken"' > "$tmpdoc/config/starkad/config.json"
+before="$(sha256sum "$tmpdoc/config/starkad/config.json" | cut -d' ' -f1)"
+XDG_CONFIG_HOME="$tmpdoc/config" XDG_CACHE_HOME="$tmpdoc/cache" ./starkad --doctor >"$tmpdoc/invalid.txt"
+after="$(sha256sum "$tmpdoc/config/starkad/config.json" | cut -d' ' -f1)"
+[ "$before" = "$after" ] || { echo "doctor changed an invalid config" >&2; exit 1; }
+[ -z "$(find "$tmpdoc/config" -name '*.invalid.*' -print 2>/dev/null)" ] || { echo "doctor created an invalid-config backup" >&2; exit 1; }
+grep -q "FAIL.*Configuration" "$tmpdoc/invalid.txt"
+echo "cli test: doctor is read-only for missing and invalid configs"
 
 # Diagnostic screenshots must not read, migrate or overwrite the live config.
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/starkad-cli-test.XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
-mkdir -p "$tmp/config/starkad" "$tmp/cache"
-printf '{"marker":"do-not-touch"}\n' > "$tmp/config/starkad/config.json"
-before="$(sha256sum "$tmp/config/starkad/config.json" | cut -d' ' -f1)"
-XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" \
+mkdir -p "$tmpshot/config/starkad" "$tmpshot/cache"
+printf '{"marker":"do-not-touch"}\n' > "$tmpshot/config/starkad/config.json"
+before="$(sha256sum "$tmpshot/config/starkad/config.json" | cut -d' ' -f1)"
+XDG_CONFIG_HOME="$tmpshot/config" XDG_CACHE_HOME="$tmpshot/cache" \
   SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
-  ./starkad --screenshot "$tmp/shot.png" --no-tray >/dev/null
-after="$(sha256sum "$tmp/config/starkad/config.json" | cut -d' ' -f1)"
+  ./starkad --screenshot "$tmpshot/shot.png" --no-tray >/dev/null
+after="$(sha256sum "$tmpshot/config/starkad/config.json" | cut -d' ' -f1)"
 [ "$before" = "$after" ] || { echo "screenshot changed the live config" >&2; exit 1; }
-[ -s "$tmp/shot.png" ]
+[ -s "$tmpshot/shot.png" ]
 echo "cli test: diagnostic screenshot leaves config unchanged"

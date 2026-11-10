@@ -63,6 +63,7 @@ App :: struct {
 	modal:          Modal,
 	doctor_report:  Doctor_Report,
 	doctor_return_settings: bool,
+	doctor_scroll: f32,
 	focus:          Field,
 	text_buf:       [dynamic]u8,
 	text_cursor:    int,
@@ -463,6 +464,13 @@ app_scroll :: proc(app: ^App, dir: f32) {
 		ph := min(700, f32(app.height) - 32)
 		visible := ph - 154
 		app.settings_scroll = clamp(app.settings_scroll - dir * 72, 0, max(0, app.settings_content_h - visible))
+		return
+	}
+	if app.modal == .Doctor {
+		ph := min(620, f32(app.height) - 32)
+		visible := ph - 166
+		content := f32(len(app.doctor_report.checks)) * f32(DOCTOR_ROW_H)
+		app.doctor_scroll = clamp(app.doctor_scroll - dir * f32(DOCTOR_ROW_H), 0, max(0, content - visible))
 		return
 	}
 	if app.modal == .Plugins {
@@ -1829,7 +1837,6 @@ app_screen_load :: proc(app: ^App) {
 	app_screen_clear_error(app)
 	app_preview_clear(app)
 	app_cancel_file_picker(app)
-	if len(app.doctor_report.checks) > 0 { doctor_destroy(&app.doctor_report) }
 	mode := app.cfg.settings.screensaver_mode
 	if mode != "image" && mode != "slideshow" && mode != "video" { return }
 	source_path := strings.trim_space(app.cfg.settings.screensaver_source)

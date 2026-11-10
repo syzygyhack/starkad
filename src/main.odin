@@ -711,12 +711,22 @@ ui_selftest :: proc(app: ^App) -> bool {
 		plugin_dir = app.plugin_dir,
 		plugin_count = app.plugins != nil ? len(app.plugins.plugins) : 0,
 		device = app.device_present,
+		diagnostic = true,
 	}, false)
 	report_text := doctor_report_text(&report)
 	check(len(report.checks) >= 8 && report.passed + report.warned + report.failed + report.informed == len(report.checks), "doctor report has checks and counts", &pass, &fail)
 	check(strings.contains(report_text, "Starkad setup check"), "doctor report renders text", &pass, &fail)
 	delete(report_text)
 	doctor_destroy(&report)
+	app.modal = .Settings
+	app_doctor_open(app)
+	check(app.modal == .Doctor && len(app.doctor_report.checks) > 0, "doctor opens from settings", &pass, &fail)
+	app_doctor_close(app)
+	check(app.modal == .Settings && len(app.doctor_report.checks) == 0, "doctor returns to settings and frees report", &pass, &fail)
+	app.modal = .None
+	app_doctor_open(app)
+	app_doctor_close(app)
+	check(app.modal == .None, "doctor closes to none without settings", &pass, &fail)
 
 	app.modal = old_modal
 
@@ -946,11 +956,19 @@ main :: proc() {
 		return
 	}
 	if doctor {
-		cfg, ok := config.load_config()
+		config_path := config.config_path()
+		state, cfg_err, cfg := doctor_probe_config(config_path)
+		root := find_root()
+		defer delete(root)
+		plugin_dir := cfg.settings.plugin_dir
+		defer if len(cfg.settings.plugin_dir) == 0 && len(plugin_dir) > 0 { delete(plugin_dir) }
+		if len(plugin_dir) == 0 { plugin_dir = app_user_plugin_dir(root) }
 		rep := doctor_build(Doctor_Context{
-			config_ok = ok,
-			config_path = config.config_path(),
-			plugin_dir = cfg.settings.plugin_dir,
+			config_ok = state == .Ok,
+			config_missing = state == .Missing,
+			config_error = cfg_err,
+			config_path = config_path,
+			plugin_dir = plugin_dir,
 			plugin_count = -1,
 		}, true)
 		text := doctor_report_text(&rep)
@@ -1078,6 +1096,7 @@ main :: proc() {
 		app_preview_open(&app)
 	} else if modal_arg == "doctor" {
 		app_doctor_open(&app)
+		if scroll_arg > 0 { app.doctor_scroll = f32(scroll_arg) }
 	} else if modal_arg == "plugins" {
 		app.modal = .Plugins
 	} else if modal_arg == "triggers" {
@@ -1371,6 +1390,17 @@ main :: proc() {
 						continue
 					case .ESCAPE:
 						app_close_palette(&app)
+						continue
+					case:
+					}
+				}
+				if app.modal == .Doctor && app.focus == .None {
+					#partial switch event.key.keysym.sym {
+					case .UP:
+						app_scroll(&app, 1)
+						continue
+					case .DOWN:
+						app_scroll(&app, -1)
 						continue
 					case:
 					}
