@@ -4553,10 +4553,13 @@ app_commit_field :: proc(app: ^App) {
 			if v, ok := strconv.parse_int(strings.trim_space(value)); ok {
 				t := &app.cfg.triggers[app.selected_trigger]
 				if t.event == "key_hold" {
+					old := t.interval_ms
 					t.interval_ms = clamp(v, 250, 10000)
-					app.trigger_hold_fired[app.selected_trigger] = false
-					app.trigger_cooldown_until[app.selected_trigger] = 0
-					app.trigger_next[app.selected_trigger] = 0
+					if old != t.interval_ms {
+						app.trigger_hold_fired[app.selected_trigger] = false
+						app.trigger_cooldown_until[app.selected_trigger] = 0
+						app.trigger_next[app.selected_trigger] = 0
+					}
 				} else {
 					t.interval_ms = clamp(v, 1, 86400) * 1000
 					app.trigger_next[app.selected_trigger] = app_now() + f64(t.interval_ms) / 1000.0

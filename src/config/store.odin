@@ -108,6 +108,7 @@ restore_config :: proc(src: string) -> bool {
 	} else if cfg.version != 1 {
 		return false
 	}
+	if derr := os.make_directory_all(config_dir()); derr != nil && derr != .Exist { return false }
 	dst := config_path()
 	write_dst, dst_ok := resolve_write_path(dst, true)
 	if !dst_ok { return false }
@@ -333,14 +334,14 @@ load_config :: proc() -> (Config, bool) {
 		// Version 0 was written before the versioned schema; normalize and
 		// persist it as the current schema instead of rejecting the user's work.
 		// Keep a durable pre-migration copy because normal saves reuse .bak.
-		migrated_path, migrated_ok := resolve_write_path(path, true)
+		_, migrated_ok := resolve_write_path(path, true)
 		if !migrated_ok {
 			fmt.eprintln("starkad: migrated config path has an unresolved symlink chain; keeping it in memory")
 			cfg.version = 1
 			normalize_config(&cfg)
 			return cfg, true
 		}
-		if !backup_file(path, fmt.tprintf("%s.v0.%d", migrated_path, time.time_to_unix_nano(time.now()))) {
+		if !backup_file(path, fmt.tprintf("%s.v0.%d", backup_path(), time.time_to_unix_nano(time.now()))) {
 			fmt.eprintln("starkad: could not write the pre-migration backup; keeping the migrated config in memory")
 			cfg.version = 1
 			normalize_config(&cfg)

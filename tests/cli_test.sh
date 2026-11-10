@@ -101,3 +101,10 @@ if ! cmp "$tmpdoc/backup/config.json" "$tmpdoc/cfg2/starkad/config.json"; then
   exit 1
 fi
 echo "cli test: restore recreates a missing config"
+mkdir -p "$tmpdoc/fresh" "$tmpdoc/cache3"
+XDG_CONFIG_HOME="$tmpdoc/fresh" XDG_CACHE_HOME="$tmpdoc/cache3" ./starkad --restore-config "$tmpdoc/backup/config.json" >/dev/null
+if ! cmp "$tmpdoc/backup/config.json" "$tmpdoc/fresh/starkad/config.json"; then
+  echo "restore did not create a fresh config directory" >&2
+  exit 1
+fi
+echo "cli test: restore creates a fresh config directory"

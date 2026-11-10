@@ -847,9 +847,9 @@ ui_selftest :: proc(app: ^App) -> bool {
 	app.focus = .Trigger_Interval
 	app.trigger_next[0] = 999
 	clear(&app.text_buf)
-	append(&app.text_buf, '6', '0', '0')
+	append(&app.text_buf, '7', '0', '0')
 	app_commit_field(app)
-	check(app.cfg.triggers[0].interval_ms == 600 && app.trigger_next[0] == 0, "hold field stores milliseconds", &pass, &fail)
+	check(app.cfg.triggers[0].interval_ms == 700 && app.trigger_next[0] == 0, "hold field stores milliseconds", &pass, &fail)
 
 	app.modal = old_modal
 
@@ -1106,7 +1106,10 @@ main :: proc() {
 			fmt.eprintln("starkad: close the running editor before restoring its config")
 			os.exit(1)
 		}
-		if !config.restore_config(restore_config_arg) { os.exit(1) }
+		if !config.restore_config(restore_config_arg) {
+			fmt.eprintln("starkad: could not restore config from", restore_config_arg)
+			os.exit(1)
+		}
 		fmt.println("starkad: config restored; restart the editor")
 		return
 	}
