@@ -3,7 +3,6 @@ package plugins
 import "base:runtime"
 import "core:encoding/json"
 import "core:fmt"
-import "core:io"
 import "core:os"
 import "core:strings"
 import "core:sync"
@@ -184,7 +183,7 @@ plugin_trim_logs :: proc(host: ^Plugin_Host, max_bytes: i64 = 1024 * 1024) {
 		// Anything written between the tail read and this truncate is lost; the
 		// next 30 s check keeps the archive and the notice as recovery context.
 		msg := "\n[starkad] plugin log trimmed; last 64 KiB kept in .1\n"
-		if n, werr := os.write(f, transmute([]u8)msg); werr != nil || n != len(msg) { _ = os.close(f); continue }
+		if notice_n, notice_err := os.write(f, transmute([]u8)msg); notice_err != nil || notice_n != len(msg) { _ = os.close(f); continue }
 		_ = os.close(f)
 	}
 }
