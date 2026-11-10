@@ -944,6 +944,10 @@ ui_screensaver_preview_modal :: proc(app: ^App) {
 	draw_text(&app.cache, "Esc or close returns to Settings.", px + 28, py + ph - 22, 11, .Medium, TEXT_DIM)
 }
 
+trigger_subheading :: proc(app: ^App, text: string, x, y: f32) {
+	ui_label(app, text, x, y)
+}
+
 trigger_event_label :: proc(e: string) -> string {
 	switch e {
 	case "interval": return "Every interval"
@@ -1024,7 +1028,7 @@ ui_triggers_modal :: proc(app: ^App) {
 		app.clip_active = true
 		app.clip_x = rx - 4; app.clip_y = list_top; app.clip_w = rw + 8; app.clip_h = list_h
 		yy := list_top + 14 - app.trigger_edit_scroll
-		ui_label(app, "NAME", rx, yy)
+		trigger_subheading(app, "NAME", rx, yy)
 		yy += 8
 		ui_text_field(app, .Trigger_Name, rx, yy, rw, 32, t.name, "Trigger name")
 		yy += 42
@@ -1036,7 +1040,7 @@ ui_triggers_modal :: proc(app: ^App) {
 			app_mark_dirty(app)
 		}
 		yy += 56
-		ui_label(app, "EVENT", rx, yy)
+		trigger_subheading(app, "EVENT", rx, yy)
 		yy += 8
 		events := []string{"interval", "var_change", "focus", "device", "key_hold", "key_double"}
 		eidx := 0
@@ -1056,18 +1060,18 @@ ui_triggers_modal :: proc(app: ^App) {
 		}
 		yy += 44
 		if t.event == "key_hold" || t.event == "key_double" {
-			ui_label(app, "KEY INDEX", rx, yy)
+			trigger_subheading(app, "KEY INDEX", rx, yy)
 			yy += 8
 			ui_text_field(app, .Trigger_Key, rx, yy, 120, 32, fmt.tprintf("%d", t.key_index), "0")
 			draw_text(&app.cache, "0-based; dial presses follow physical keys.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
-			yy += 40
+			yy += 50
 			if t.event == "key_hold" {
-				ui_label(app, "HOLD (MILLISECONDS)", rx, yy)
+				trigger_subheading(app, "HOLD (MILLISECONDS)", rx, yy)
 				yy += 8
 				ui_text_field(app, .Trigger_Interval, rx, yy, 120, 32, fmt.tprintf("%d", t.interval_ms), "600")
 				draw_text(&app.cache, "Normal action also runs; set it to none for hold-only.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
-				yy += 44
-				ui_label(app, "REPEAT (MILLISECONDS, 0 = OFF)", rx, yy)
+				yy += 54
+				trigger_subheading(app, "REPEAT (MILLISECONDS, 0 = OFF)", rx, yy)
 				yy += 8
 				ui_text_field(app, .Trigger_Repeat, rx, yy, 120, 32, fmt.tprintf("%d", t.repeat_ms), "0")
 				draw_text(&app.cache, "Repeats while held; 0 fires once, minimum 100 ms.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
@@ -1075,16 +1079,16 @@ ui_triggers_modal :: proc(app: ^App) {
 			}
 		} else if t.event == "interval" {
 			yy += 10
-			ui_label(app, "INTERVAL (SECONDS)", rx, yy)
+			trigger_subheading(app, "INTERVAL (SECONDS)", rx, yy)
 			yy += 8
 			ui_text_field(app, .Trigger_Interval, rx, yy, rw, 32, fmt.tprintf("%d", max(1, t.interval_ms / 1000)), "60")
 			yy += 44
 		} else if t.event == "var_change" {
-			ui_label(app, "VARIABLE", rx, yy)
+			trigger_subheading(app, "VARIABLE", rx, yy)
 			yy += 8
 			ui_text_field(app, .Trigger_Variable, rx, yy, rw, 32, t.variable, "Variable name, e.g. page.name")
 			yy += 38
-			ui_label(app, "VALUE", rx, yy)
+			trigger_subheading(app, "VALUE", rx, yy)
 			yy += 8
 			ui_text_field(app, .Trigger_Value, rx, yy, rw, 32, t.value, "Value; empty = any change")
 			yy += 44
@@ -1097,7 +1101,7 @@ ui_triggers_modal :: proc(app: ^App) {
 			yy += 36
 		}
 		yy += 12
-		ui_label(app, "ACTION", rx, yy)
+		trigger_subheading(app, "ACTION", rx, yy)
 		yy += 8
 		a := len(t.actions) > 0 ? t.actions[0] : config.empty_action()
 		draw_panel(&app.cache, rx, yy, rw, 64, 9, PANEL, PANEL_2, BORDER)
