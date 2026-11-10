@@ -59,7 +59,7 @@ ui_inspector :: proc(app: ^App) {
 	key := app_selected_key(app)
 	if key == nil {
 		content := ui_inspector_page(app, x, y, w)
-		app.inspector_content_h = content + app.scroll_inspector
+		app.inspector_content_h = content + 16
 		draw_clip_reset(app.renderer)
 		return
 	}
