@@ -31,6 +31,7 @@ SET_PRESETS := [?]Preset{
 		category = .Media,
 		key = config.Key{
 			label = "Play", icon = "play", bg = "emerald", fg = "#FFFFFF", style = "icon",
+			state_source = "media", label_on = "Pause", icon_on = "pause",
 			action = config.Action{kind = "media", mode = "play_pause"},
 		},
 	},
@@ -125,7 +126,7 @@ SET_PRESETS := [?]Preset{
 		category = .Navigation,
 		key = config.Key{
 			label = "Back", icon = "back", bg = "slate", fg = "#FFFFFF", style = "icon",
-			action = config.Action{kind = "none"},
+			action = config.Action{kind = "back"},
 		},
 	},
 	{
@@ -213,7 +214,7 @@ validate :: proc(p: ^Preset) -> (ok: bool, why: string) {
 	}
 	if p.key.state_source == "command" { return false, "command state is not a preset source" }
 	switch p.key.state_source {
-	case "", "caps", "mic", "speaker":
+	case "", "caps", "mic", "speaker", "media":
 	case:
 		return false, "unsupported state source"
 	}

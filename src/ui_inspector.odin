@@ -179,9 +179,9 @@ ui_inspector :: proc(app: ^App) {
 	ui_label(app, "STATE (ON / OFF)", x, y)
 	y += 14
 	providers := []struct{id, label: string}{
-		{"", "None"}, {"mic", "Mic"}, {"speaker", "Spk"}, {"caps", "Caps"}, {"command", "Cmd"}, {"var", "Var"},
+		{"", "None"}, {"mic", "Mic"}, {"speaker", "Spk"}, {"caps", "Caps"}, {"media", "Play"}, {"command", "Cmd"}, {"var", "Var"},
 	}
-	state_bw := (w - 5 * 6) / 6
+	state_bw := (w - f32(len(providers) - 1) * 6) / f32(len(providers))
 	for p, i in providers {
 		if ui_button(app, x + f32(i) * (state_bw + 6), y, state_bw, 30, p.label, "", p.id == key.state_source) {
 			key.state_source = p.id
@@ -237,6 +237,7 @@ ui_inspector :: proc(app: ^App) {
 		hint := "On = microphone muted."
 		if key.state_source == "speaker" { hint = "On = speaker muted." }
 		if key.state_source == "caps" { hint = "On = Caps Lock is active." }
+		if key.state_source == "media" { hint = "Pause while media is playing." }
 		if key.state_source == "command" { hint = "On = command exits with 0." }
 		if key.state_source == "var" { hint = "On = variable equals the value, or is truthy." }
 		draw_text(&app.cache, hint, x, y, 11, .Medium, TEXT_DIM, w)

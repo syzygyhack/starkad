@@ -1374,7 +1374,7 @@ app_publish_builtins :: proc(app: ^App) {
 
 app_key_uses_vars :: proc(app: ^App, key: ^config.Key) -> bool {
 	if key == nil { return false }
-	if key.state_source == "var" || vars.has_refs(key.label) || vars.has_refs(key.label_on) { return true }
+	if key.state_source == "var" || key.state_source == "media" || vars.has_refs(key.label) || vars.has_refs(key.label_on) { return true }
 	for st in key.steps {
 		if vars.has_refs(st.label) { return true }
 	}
@@ -1467,6 +1467,10 @@ app_key_state :: proc(app: ^App, key: ^config.Key) -> bool {
 	if key.state_source == "mic" { return app.mute_mic }
 	if key.state_source == "speaker" { return app.mute_speaker }
 	if key.state_source == "caps" { return app.capslock_on }
+	if key.state_source == "media" {
+		value, ok := vars.get(&app.var_registry, "media.status")
+		return ok && value == "Playing"
+	}
 	if key.state_source == "command" { return app.key_states[key.index] }
 	if key.state_source == "var" {
 		value, ok := vars.get(&app.var_registry, key.state_var)
