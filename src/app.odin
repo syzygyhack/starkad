@@ -4602,7 +4602,11 @@ app_commit_field :: proc(app: ^App) {
 		if key != nil {
 			key.image = strings.clone(value)
 			app_mark_dirty(app)
-			app_toast(app, "Key image updated")
+			if len(value) > 0 && !os.exists(value) {
+				app_toast(app, "Image path not found")
+			} else {
+				app_toast(app, "Key image updated")
+			}
 		}
 	case .Profile_Name:
 		prof := app_profile(app)

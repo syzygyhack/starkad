@@ -120,6 +120,8 @@ doctor_udev_installed :: proc() -> bool {
 }
 
 doctor_find_node :: proc() -> string {
+	explicit := os.get_env_alloc("STARKAD_NODE", context.temp_allocator)
+	if len(explicit) > 0 && os.exists(explicit) { return explicit }
 	if tool_exists("node") { return "node (PATH)" }
 	home := os.get_env_alloc("HOME", context.temp_allocator)
 	candidates := []string{
@@ -131,6 +133,21 @@ doctor_find_node :: proc() -> string {
 	}
 	for candidate in candidates {
 		if os.exists(candidate) { return candidate }
+	}
+	roots := []struct{path, suffix: string}{
+		{fmt.tprintf("%s/.nvm/versions/node", home), "/bin/node"},
+		{fmt.tprintf("%s/.local/share/fnm/node-versions", home), "/installation/bin/node"},
+	}
+	for root in roots {
+		f, err := os.open(root.path, {.Read})
+		if err != nil { continue }
+		infos, derr := os.read_directory(f, -1, context.temp_allocator)
+		_ = os.close(f)
+		if derr != nil { continue }
+		for info in infos {
+			candidate := fmt.tprintf("%s/%s%s", root.path, info.name, root.suffix)
+			if os.exists(candidate) { return candidate }
+		}
 	}
 	return ""
 }

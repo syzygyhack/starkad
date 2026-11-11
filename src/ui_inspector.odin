@@ -1,4 +1,5 @@
 package main
+import "core:os"
 
 import "core:fmt"
 import "core:strings"
@@ -74,7 +75,11 @@ ui_inspector_image :: proc(app: ^App, key: ^config.Key, x, y, w: f32) -> f32 {
 	}
 	yy += 38
 	if len(key.image) > 0 {
-		draw_text(&app.cache, "Custom image active on this key.", x, yy + 8, 11, .Medium, GREEN, w)
+		if os.exists(key.image) {
+			draw_text(&app.cache, "Custom image active on this key.", x, yy + 8, 11, .Medium, GREEN, w)
+		} else {
+			draw_text(&app.cache, "Image not found — check the path.", x, yy + 8, 11, .Medium, AMBER, w)
+		}
 	} else {
 		draw_text(&app.cache, "Choose a square PNG/JPG. It overrides the icon and label.", x, yy + 8, 11, .Medium, TEXT_DIM, w)
 	}

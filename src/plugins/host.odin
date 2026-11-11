@@ -470,7 +470,10 @@ plugin_take_settings :: proc(host: ^Plugin_Host) -> []Setting_Update {
 plugin_start :: proc(host: ^Plugin_Host, plugin_id: string) -> bool {
 	if host == nil { return false }
 	for p in host.plugins {
-		if p.manifest.id == plugin_id { return start_plugin(p) }
+		if p.manifest.id == plugin_id {
+			if p.retry_at > now_seconds() { p.retry_at = 0 }
+			return plugin_revive(p)
+		}
 	}
 	return false
 }
