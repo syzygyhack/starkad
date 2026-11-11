@@ -166,6 +166,7 @@ App :: struct {
 	auto_switched:  bool,
 	image_cache:    map[string]Image_Data,
 	image_cache_bytes: int,
+	image_failures: map[string]bool,
 	log_path: string,
 	log_check_at: f64,
 	plugin_log_check_at: f64,
@@ -584,6 +585,28 @@ app_clear_image_cache :: proc(app: ^App) {
 	}
 	clear(&app.image_cache)
 	app.image_cache_bytes = 0
+	for key in app.image_failures { delete(key) }
+	clear(&app.image_failures)
+}
+
+app_forget_image :: proc(app: ^App, path: string) {
+	if len(path) == 0 { return }
+	for key, data in app.image_cache {
+		if key == path {
+			if len(data.px) > 0 { delete(data.px) }
+			app.image_cache_bytes -= data.w * data.h * 4
+			delete_key(&app.image_cache, key)
+			delete(key)
+			break
+		}
+	}
+	for key in app.image_failures {
+		if key == path {
+			delete_key(&app.image_failures, key)
+			delete(key)
+			break
+		}
+	}
 }
 
 app_rotate_log :: proc(app: ^App) {
@@ -607,6 +630,7 @@ app_get_image :: proc(app: ^App, path: string) -> ([]u8, int, int, bool) {
 	if len(path) == 0 {
 		return nil, 0, 0, false
 	}
+	if app.image_failures[path] { return nil, 0, 0, false }
 	if d, ok := app.image_cache[path]; ok {
 		d.last_used = app_now()
 		app.image_cache[path] = d
@@ -614,6 +638,7 @@ app_get_image :: proc(app: ^App, path: string) -> ([]u8, int, int, bool) {
 	}
 	px, w, h, loaded := render.load_image_limited(path, 256)
 	if !loaded {
+		if !app.image_failures[path] { app.image_failures[strings.clone(path)] = true }
 		return nil, 0, 0, false
 	}
 	bytes := w * h * 4
@@ -878,6 +903,7 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 	app.plugin_info_idx = -1
 	app.pending_remove_plugin = -1
 	app.image_cache = make(map[string]Image_Data)
+	app.image_failures = make(map[string]bool)
 	app.key_states = make(map[int]bool)
 	app.clip_keys = make([dynamic]config.Key, 0)
 	app.drag_from = -1
@@ -4600,12 +4626,18 @@ app_commit_field :: proc(app: ^App) {
 		if page != nil { page.name = strings.clone(value) }
 	case .Key_Image:
 		if key != nil {
+			old := key.image
+			app_forget_image(app, old)
+			app_forget_image(app, value)
 			key.image = strings.clone(value)
 			app_mark_dirty(app)
-			if len(value) > 0 && !os.exists(value) {
-				app_toast(app, "Image path not found")
-			} else {
-				app_toast(app, "Key image updated")
+			if len(value) > 0 {
+				_, _, _, ok := app_get_image(app, value)
+				if ok {
+					app_toast(app, "Key image updated")
+				} else {
+					app_toast(app, "Image could not be loaded; use a PNG or JPG")
+				}
 			}
 		}
 	case .Profile_Name:

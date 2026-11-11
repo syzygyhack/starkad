@@ -169,10 +169,16 @@ app_apply_file_picker_path :: proc(app: ^App, path: string) {
 			if app.file_picker.page_idx >= 0 && app.file_picker.page_idx < len(prof.pages) {
 				key := config.find_key(&prof.pages[app.file_picker.page_idx], app.file_picker.key_index)
 				if key != nil {
+					app_forget_image(app, key.image)
+					app_forget_image(app, path)
 					if len(key.image) > 0 { delete(key.image) }
 					key.image = strings.clone(path)
 					app_mark_dirty(app)
-					app_toast(app, "Key image updated")
+					if _, _, _, ok := app_get_image(app, path); ok {
+						app_toast(app, "Key image updated")
+					} else {
+						app_toast(app, "Image could not be loaded; use a PNG or JPG")
+					}
 				}
 			}
 		}

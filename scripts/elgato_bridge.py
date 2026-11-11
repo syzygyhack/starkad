@@ -22,6 +22,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import select
 import shutil
 import socket
@@ -30,6 +31,11 @@ import subprocess
 import sys
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+def node_version_key(path):
+    match = re.search(r"v?(\d+)\.(\d+)\.(\d+)", path)
+    return tuple(int(part) for part in match.groups()) if match else (0, 0, 0)
+
 
 def find_node():
     """Find Node even when a desktop launch does not inherit the shell PATH."""
@@ -46,8 +52,8 @@ def find_node():
         "/usr/local/bin/node",
         "/usr/bin/node",
     ]
-    candidates += sorted(glob.glob(os.path.join(home, ".nvm", "versions", "node", "*", "bin", "node")), reverse=True)
-    candidates += sorted(glob.glob(os.path.join(home, ".local", "share", "fnm", "node-versions", "*", "installation", "bin", "node")), reverse=True)
+    candidates += sorted(glob.glob(os.path.join(home, ".nvm", "versions", "node", "*", "bin", "node")), key=node_version_key, reverse=True)
+    candidates += sorted(glob.glob(os.path.join(home, ".local", "share", "fnm", "node-versions", "*", "installation", "bin", "node")), key=node_version_key, reverse=True)
     for candidate in candidates:
         if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
