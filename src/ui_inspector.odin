@@ -56,6 +56,32 @@ ui_inspector_scrollbar :: proc(app: ^App, ix, iw: f32) {
 	draw_panel(&app.cache, track_x, thumb_y, 5, thumb_h, 2, accent_tint(app, 190), accent_tint(app, 150))
 }
 
+ui_inspector_image :: proc(app: ^App, key: ^config.Key, x, y, w: f32) -> f32 {
+	start := y
+	yy := y
+	ui_label(app, "KEY IMAGE", x, yy)
+	yy += 8
+	ui_text_field(app, .Key_Image, x, yy, w, 32, key.image, "Path to a square PNG or JPG")
+	yy += 40
+	image_btn_w := (w - 8) * 0.5
+	if ui_button(app, x, yy, image_btn_w, 32, "Browse", "folder") {
+		app_start_file_picker(app, .Key_Image, .File, "Choose key image", key.image)
+	}
+	if ui_button(app, x + image_btn_w + 8, yy, image_btn_w, 32, "Remove", "trash") {
+		if len(key.image) > 0 { delete(key.image) }
+		key.image = ""
+		app_mark_dirty(app)
+	}
+	yy += 38
+	if len(key.image) > 0 {
+		draw_text(&app.cache, "Custom image active on this key.", x, yy + 8, 11, .Medium, GREEN, w)
+	} else {
+		draw_text(&app.cache, "Choose a square PNG/JPG. It overrides the icon and label.", x, yy + 8, 11, .Medium, TEXT_DIM, w)
+	}
+	yy += 24
+	return yy - start
+}
+
 ui_inspector :: proc(app: ^App) {
 	ix := f32(app.width) - ui_inspector_w(app.scale)
 	iw := ui_inspector_w(app.scale)
@@ -109,6 +135,7 @@ ui_inspector :: proc(app: ^App) {
 		sdl2.StartTextInput()
 	}
 	y += 88
+	y += ui_inspector_image(app, key, x, y, w)
 
 	ui_label(app, "LABEL", x, y)
 	y += 8
@@ -227,21 +254,6 @@ ui_inspector :: proc(app: ^App) {
 		}
 	}
 	y += f32((len(bgs) + bcols - 1) / bcols) * 28 + 14
-
-	ui_label(app, "IMAGE", x, y)
-	y += 8
-	ui_text_field(app, .Key_Image, x, y, w, 32, key.image, "Path or drop a file")
-	y += 40
-	image_btn_w := (w - 8) * 0.5
-	if ui_button(app, x, y, image_btn_w, 32, "Browse", "folder") {
-		app_start_file_picker(app, .Key_Image, .File, "Choose key image", key.image)
-	}
-	if ui_button(app, x + image_btn_w + 8, y, image_btn_w, 32, "Remove", "trash") {
-		if len(key.image) > 0 { delete(key.image) }
-		key.image = ""
-		app_mark_dirty(app)
-	}
-	y += 44
 
 	if len(key.steps) > 0 {
 		y += 8

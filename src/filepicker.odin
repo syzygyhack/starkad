@@ -172,6 +172,7 @@ app_apply_file_picker_path :: proc(app: ^App, path: string) {
 					if len(key.image) > 0 { delete(key.image) }
 					key.image = strings.clone(path)
 					app_mark_dirty(app)
+					app_toast(app, "Key image updated")
 				}
 			}
 		}
