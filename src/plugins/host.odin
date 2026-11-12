@@ -505,6 +505,41 @@ plugin_take_settings :: proc(host: ^Plugin_Host) -> []Setting_Update {
 	return out[:]
 }
 
+@(private)
+url_query_escape :: proc(value: string) -> string {
+	b := strings.builder_make(context.temp_allocator)
+	defer strings.builder_destroy(&b)
+	hex := "0123456789ABCDEF"
+	for i in 0 ..< len(value) {
+		c := value[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~' {
+			strings.write_byte(&b, c)
+		} else {
+			strings.write_byte(&b, '%')
+			strings.write_byte(&b, hex[c >> 4])
+			strings.write_byte(&b, hex[c & 0x0f])
+		}
+	}
+	return strings.clone(strings.to_string(b), context.temp_allocator)
+}
+
+// The bridge writes this URL after starting a plugin with an HTML property
+// inspector. The caller appends the selected key context/action.
+plugin_inspector_url :: proc(p: ^Plugin, ctx, action: string) -> string {
+	if p == nil { return "" }
+	cache, cerr := os.user_cache_dir(context.temp_allocator)
+	if cerr != nil { return "" }
+	path := fmt.tprintf("%s/starkad/elgato_inspector_%s.url", cache, p.manifest.id)
+	data, rerr := os.read_entire_file_from_path(path, context.temp_allocator)
+	if rerr != nil { return "" }
+	base := strings.trim_space(string(data))
+	if len(base) == 0 { return "" }
+	sep := strings.contains(base, "?") ? "&" : "?"
+	ctx_escaped := url_query_escape(ctx)
+	action_escaped := url_query_escape(action)
+	return fmt.tprintf("%s%scontext=%s&action=%s", base, sep, ctx_escaped, action_escaped)
+}
+
 plugin_start :: proc(host: ^Plugin_Host, plugin_id: string) -> bool {
 	if host == nil { return false }
 	for p in host.plugins {

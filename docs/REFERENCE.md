@@ -319,10 +319,11 @@ The bridge persists per-plugin settings under
 `~/.config/starkad/elgato_global_<uuid>.json`, answering
 `getSettings`/`setSettings` and `getGlobalSettings`/`setGlobalSettings`. It
 prefers `CodePathLin`, merges an optional `manifest.linux.json` overlay, and
-advertises the connected deck's real grid size. Dial/touch events and HTML
-property inspectors are not supported. Platform-specific native binaries and
-SDK modules absent from the host may prevent a plugin from running unchanged.
-Settings can be edited as JSON in Starkad's inspector.
+advertises the connected deck's real grid size. HTML property inspectors are
+served by the bridge on localhost and opened in the system browser from the key
+inspector. Dial/touch events are not supported. Platform-specific native
+binaries and SDK modules absent from the host may prevent a plugin from running
+unchanged. Settings can also be edited as JSON in Starkad's inspector.
 
 ## Part III — Contributor implementation notes
 

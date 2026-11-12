@@ -109,9 +109,10 @@ errors. Native stderr goes to `~/.cache/starkad/plugins/<id>.log`; adapter logs
 to `~/.cache/starkad/elgato_bridge.log`. Plugin stdout is reserved for JSON.
 
 Elgato plugins are supported on a best-effort, tested-with-Node-samples basis.
-The adapter honors `CodePathLin` and `manifest.linux.json`, and advertises the
-connected deck's real grid size. Platform-specific native binaries, HTML
-property inspectors, dial/touch events and absent SDK modules are not covered.
+The adapter honors `CodePathLin` and `manifest.linux.json`, advertises the
+connected deck's real grid size, and opens HTML property inspectors in the
+system browser with a local WebSocket bridge. Platform-specific native binaries,
+dial/touch events and absent SDK modules are not covered.
 Native plugin contract and settings: [`docs/REFERENCE.md`](docs/REFERENCE.md).
 
 ## Hardware
@@ -205,7 +206,8 @@ only a minimal sanitized config when the report needs it.
   supported.
 - Hold/double/repeat are trigger events, not per-key action slots; the normal
   action remains additive.
-- Elgato property inspectors are JSON fields, not rendered HTML.
+- Elgato HTML property inspectors open in the system browser, not inside the
+  Starkad window.
 - No firmware update support.
 - StreamController's Python plugin API is not supported.
 - Keyboard traversal covers the deck, pages/profiles and action dock; other

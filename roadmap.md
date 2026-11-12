@@ -33,7 +33,8 @@ actions.
 - [x] Mirabox 293S experimental driver ported from StreamController.
 - [ ] Ulanzi D200 driver; its keep-alive, image-window and zip-framing protocol
       is not a small transport variant.
-- [ ] HTML property inspectors; the current inspector is a JSON settings field.
+- [x] Browser-hosted HTML property inspectors with a local WebSocket bridge.
+- [ ] Embedded property inspector UI inside the native window.
 
 ## Code-quality debt
 
@@ -58,8 +59,8 @@ Ordered by leverage, not effort:
    helper and clear XWayland fallback.
 4. **Native file flows.** In-app restore, image drop, crop/fit and final-key
    preview. Export already uses a save dialog.
-5. **Plugin property inspectors.** Render manifest settings or host Elgato
-   inspectors; accept dropped `.streamDeckPlugin` packages.
+5. **Embedded plugin property inspectors.** Host Elgato inspectors inside the
+   native window; accept dropped `.streamDeckPlugin` packages.
 6. **Keyboard-complete editor.** Tab order, focus rings and keyboard control for
    sliders/segments, with focus restoration after modals.
 7. **Multi-level undo/history.** Named operations for key, page/profile, import

@@ -4,6 +4,7 @@ import "core:os"
 import "core:fmt"
 import "core:strings"
 import "vendor:sdl2"
+import "starkad:actions"
 import "starkad:config"
 import "starkad:plugins"
 import "starkad:render"
@@ -335,7 +336,7 @@ ui_inspector :: proc(app: ^App) {
 			new_step_style := ui_style_picker(app, x, y, w, step_style, len(st.icon) > 0 ? st.icon : key.icon)
 			if new_step_style != step_style { st.style = app_style_name(new_step_style); app_mark_dirty(app) }
 			y += 64
-			extra := ui_action_fields(app, key, x, y, w, &st.action)
+			extra := ui_action_fields(app, key, x, y, w, &st.action, fmt.tprintf("%s#ks%d", app_context(app, key), app.selected_key_step))
 			y += 74 + extra
 		}
 	} else {
@@ -349,7 +350,7 @@ ui_inspector :: proc(app: ^App) {
 			sdl2.StartTextInput()
 		}
 		y += 30
-		extra := ui_action_fields(app, key, x, y, w)
+		extra := ui_action_fields(app, key, x, y, w, nil, app_context(app, key))
 		y += 74 + extra
 	}
 	app.test_button_y = y
@@ -634,7 +635,7 @@ app_set_trigger_action :: proc(app: ^App, a: config.Action) {
 	app_mark_dirty(app)
 }
 
-ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^config.Action = nil) -> f32 {
+ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^config.Action = nil, action_ctx: string = "") -> f32 {
 	label_y := y + 12
 	ui_label(app, "ACTION SETTINGS", x, label_y)
 	yy := label_y + 10
@@ -788,7 +789,15 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		if app.selected_step >= 0 && app.selected_step < len(steps) {
 			sub_y := add_y + 40
 			draw_text(&app.cache, "STEP SETTINGS", x, sub_y + 8, 10, .SemiBold, TEXT_DIM)
-			sub := ui_action_fields(app, key, x, sub_y + 14, w, &act.steps[app.selected_step])
+			base_ctx := action_ctx
+			if len(base_ctx) == 0 && key != nil {
+				base_ctx = app_context(app, key)
+			}
+			sub_ctx := ""
+			if len(base_ctx) > 0 {
+				sub_ctx = fmt.tprintf("%s#s%d", base_ctx, app.selected_step)
+			}
+			sub := ui_action_fields(app, key, x, sub_y + 14, w, &act.steps[app.selected_step], sub_ctx)
 			extra += 96 + sub
 		}
 		return extra
@@ -808,6 +817,17 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		draw_text(&app.cache, desc, x + 42, yy + 39, 11, .Medium, TEXT_MUTED, w - 60)
 		ui_label(app, "PLUGIN SETTINGS (JSON)", x, yy + 76)
 		ui_text_field(app, .Plugin_Settings, x, yy + 84, w, 34, act.settings_json, "{\"key\": \"value\"} — passed to the plugin")
+		inspector_context := action_ctx
+		if len(inspector_context) == 0 && key != nil {
+			inspector_context = app_context(app, key)
+		}
+		if len(inspector_context) > 0 {
+			if url := plugins.plugin_inspector_url(p, inspector_context, act.plugin_action); len(url) > 0 {
+				opened := ui_button(app, x, yy + 124, w, 30, "Open plugin inspector", "puzzle")
+				if opened { _ = actions.open_external(url) }
+				return 166
+			}
+		}
 		return 128
 	} else {
 		draw_text(&app.cache, "No action assigned. Use Change to pick one.", x, yy + 20, 11, .Medium, TEXT_DIM, w)

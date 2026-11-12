@@ -625,7 +625,7 @@ ui_plugin_info_modal :: proc(app: ^App) {
 	runtime := "Native JSON"
 	if len(p.manifest.command) > 0 {
 		for part in p.manifest.command {
-			if strings.contains(part, "elgato_bridge.py") { runtime = "Elgato SDK bridge (partial)"; break }
+			if strings.contains(part, "elgato_bridge.py") { runtime = "Elgato SDK bridge"; break }
 		}
 	}
 	details := [6][2]string{

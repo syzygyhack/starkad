@@ -2307,6 +2307,23 @@ app_render_all_device :: proc(app: ^App) {
 	}
 }
 
+@(private)
+app_activate_plugin_action :: proc(app: ^App, action: ^config.Action, ctx: string) {
+	if action.kind == "plugin" {
+		if plugins.plugin_activate(app.plugins, action.plugin_id, action.plugin_action, ctx, action.settings, action.settings_json) {
+			append(&app.active_ctx, strings.clone(ctx))
+			append(&app.active_pid, strings.clone(action.plugin_id))
+			append(&app.active_aid, strings.clone(action.plugin_action))
+		}
+		return
+	}
+	if action.kind == "multi" {
+		for &step, si in action.steps {
+			app_activate_plugin_action(app, &step, fmt.tprintf("%s#s%d", ctx, si))
+		}
+	}
+}
+
 app_sync_plugins :: proc(app: ^App) {
 	if app.diagnostic { return }
 	if app.plugins == nil {
@@ -2326,37 +2343,24 @@ app_sync_plugins :: proc(app: ^App) {
 		return
 	}
 	for &key in page.keys {
-		if key.action.kind == "plugin" {
-			ctx := app_context(app, &key)
-			if plugins.plugin_activate(app.plugins, key.action.plugin_id, key.action.plugin_action, ctx, key.action.settings, key.action.settings_json) {
-				append(&app.active_ctx, strings.clone(ctx))
-				append(&app.active_pid, strings.clone(key.action.plugin_id))
-				append(&app.active_aid, strings.clone(key.action.plugin_action))
-			}
-		}
 		base := app_context(app, &key)
+		app_activate_plugin_action(app, &key.action, base)
 		for &st, si in key.steps {
-			if st.action.kind != "plugin" { continue }
-			ctx := fmt.tprintf("%s#ks%d", base, si)
-			if plugins.plugin_activate(app.plugins, st.action.plugin_id, st.action.plugin_action, ctx, st.action.settings, st.action.settings_json) {
-				append(&app.active_ctx, strings.clone(ctx))
-				append(&app.active_pid, strings.clone(st.action.plugin_id))
-				append(&app.active_aid, strings.clone(st.action.plugin_action))
-			}
+			app_activate_plugin_action(app, &st.action, fmt.tprintf("%s#ks%d", base, si))
 		}
-		if key.action.kind == "multi" {
-			multi_base := app_context(app, &key)
-			for step, i in key.action.steps {
-				if step.kind != "plugin" {
-					continue
-				}
-				ctx := fmt.tprintf("%s#s%d", multi_base, i)
-				if plugins.plugin_activate(app.plugins, step.plugin_id, step.plugin_action, ctx, step.settings, step.settings_json) {
-					append(&app.active_ctx, strings.clone(ctx))
-					append(&app.active_pid, strings.clone(step.plugin_id))
-					append(&app.active_aid, strings.clone(step.plugin_action))
-				}
-			}
+	}
+}
+
+@(private)
+app_apply_plugin_update :: proc(app: ^App, action: ^config.Action, ctx: string, u: plugins.Setting_Update) {
+	if action.kind == "plugin" && action.plugin_id == u.plugin_id && ctx == u.ctx && action.settings_json != u.json {
+		action.settings_json = strings.clone(u.json)
+		app_mark_dirty(app)
+		return
+	}
+	if action.kind == "multi" {
+		for &step, si in action.steps {
+			app_apply_plugin_update(app, &step, fmt.tprintf("%s#s%d", ctx, si), u)
 		}
 	}
 }
@@ -2377,25 +2381,9 @@ app_apply_plugin_settings :: proc(app: ^App) {
 			for &key in page.keys {
 				base := fmt.tprintf("%s/%s/%d", prof.id, page.id, key.index)
 				for u in updates {
-					if u.ctx == base && key.action.kind == "plugin" && key.action.plugin_id == u.plugin_id && key.action.settings_json != u.json {
-						key.action.settings_json = strings.clone(u.json)
-						app_mark_dirty(app)
-					}
-					if key.action.kind == "multi" {
-						for &step, si in key.action.steps {
-							step_ctx := fmt.tprintf("%s#s%d", base, si)
-							if u.ctx == step_ctx && step.kind == "plugin" && step.plugin_id == u.plugin_id && step.settings_json != u.json {
-								step.settings_json = strings.clone(u.json)
-								app_mark_dirty(app)
-							}
-						}
-					}
+					app_apply_plugin_update(app, &key.action, base, u)
 					for &st, si in key.steps {
-						step_ctx := fmt.tprintf("%s#ks%d", base, si)
-						if u.ctx == step_ctx && st.action.kind == "plugin" && st.action.plugin_id == u.plugin_id && st.action.settings_json != u.json {
-							st.action.settings_json = strings.clone(u.json)
-							app_mark_dirty(app)
-						}
+						app_apply_plugin_update(app, &st.action, fmt.tprintf("%s#ks%d", base, si), u)
 					}
 				}
 			}

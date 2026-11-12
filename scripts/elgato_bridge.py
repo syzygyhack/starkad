@@ -20,9 +20,13 @@ import base64
 import ctypes
 import glob
 import hashlib
+import http.server
 import json
+import mimetypes
 import os
+import posixpath
 import re
+import secrets
 import select
 import shutil
 import socket
@@ -30,6 +34,8 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
+import urllib.parse
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_HANDSHAKE = 16 * 1024
@@ -110,6 +116,10 @@ def ws_handshake(conn):
             key = line.split(":", 1)[1].strip()
     if not key:
         raise ConnectionError("no websocket key")
+    ws_accept(conn, key)
+
+
+def ws_accept(conn, key):
     accept = base64.b64encode(hashlib.sha1((key + GUID).encode("ascii")).digest()).decode("ascii")
     response = (
         "HTTP/1.1 101 Switching Protocols\r\n"
@@ -233,6 +243,88 @@ def deep_merge(base, overlay):
     return result
 
 
+class PI_Client:
+    """One browser property-inspector WebSocket."""
+
+    def __init__(self, conn, context, action):
+        self.conn = conn
+        self.context = context
+        self.action = action
+        self.send_lock = threading.Lock()
+        self.alive = True
+        self.registered = False
+        self.inspector_id = ""
+
+    def send_raw(self, data):
+        if not self.alive:
+            return False
+        with self.send_lock:
+            if not self.alive:
+                return False
+            try:
+                sent = 0
+                while sent < len(data):
+                    # MSG_DONTWAIT avoids changing the shared socket's receive
+                    # mode; a browser that stopped reading is retired instead of
+                    # blocking the bridge loop.
+                    n = self.conn.send(data[sent:], socket.MSG_DONTWAIT)
+                    if n <= 0:
+                        raise OSError("short websocket write")
+                    sent += n
+                return True
+            except OSError:
+                self.alive = False
+                try:
+                    # Wake the inspector's blocking recv so its thread exits and
+                    # removes the client instead of leaking a stalled socket.
+                    self.conn.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                return False
+
+    def send(self, message):
+        return self.send_raw(ws_frame(message))
+
+    def close(self):
+        self.alive = False
+        try:
+            self.conn.close()
+        except OSError:
+            pass
+
+
+class InspectorHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        if DEBUG:
+            log("inspector:", fmt % args)
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        query = urllib.parse.parse_qs(parsed.query)
+        if self.headers.get("Upgrade", "").lower() == "websocket":
+            key = self.headers.get("Sec-WebSocket-Key", "")
+            if not key:
+                self.send_error(400, "missing websocket key")
+                return
+            try:
+                ws_accept(self.connection, key)
+                self.server.bridge.serve_pi(self.connection, query)
+            except Exception as exc:
+                log("inspector websocket failed:", exc)
+            self.close_connection = True
+            return
+        self.server.bridge.serve_inspector_asset(self, parsed.path, query)
+
+
+class InspectorServer(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, address, bridge):
+        self.bridge = bridge
+        super().__init__(address, InspectorHandler)
+
+
 class Bridge:
     def __init__(self, plugin_dir):
         self.plugin_dir = os.path.abspath(plugin_dir)
@@ -259,6 +351,14 @@ class Bridge:
         self.globals = self._load_globals()
         self.closed = False
         self.stdin_buf = b""
+        self.send_lock = threading.Lock()
+        self.pi_clients = []
+        self.pi_lock = threading.Lock()
+        self.inspector_server = None
+        self.inspector_thread = None
+        self.inspector_url = ""
+        self.inspector_token = secrets.token_urlsafe(18)
+        self.inspector_sessions = {}
 
     # -- manifest ---------------------------------------------------------
     def _load_manifest(self):
@@ -360,22 +460,23 @@ class Bridge:
 
     # -- protocol translation --------------------------------------------
     def _send_raw(self, data):
-        if not self.conn or self.closed:
-            return False
-        old_timeout = self.conn.gettimeout()
-        try:
-            self.conn.settimeout(SEND_TIMEOUT)
-            self.conn.sendall(data)
-            return True
-        except Exception as e:
-            log("send failed:", e)
-            self.closed = True
-            return False
-        finally:
+        with self.send_lock:
+            if not self.conn or self.closed:
+                return False
+            old_timeout = self.conn.gettimeout()
             try:
-                self.conn.settimeout(old_timeout)
-            except OSError:
-                pass
+                self.conn.settimeout(SEND_TIMEOUT)
+                self.conn.sendall(data)
+                return True
+            except Exception as e:
+                log("send failed:", e)
+                self.closed = True
+                return False
+            finally:
+                try:
+                    self.conn.settimeout(old_timeout)
+                except OSError:
+                    pass
 
     def to_plugin(self, msg):
         if self.registered and self.conn and not self.closed:
@@ -438,6 +539,334 @@ class Bridge:
                     return cand
             return None
         return None
+
+    # -- property inspector -------------------------------------------------
+    def _inspector_relpath(self, action):
+        for entry in self.manifest.get("Actions") or []:
+            if entry.get("UUID") == action:
+                path = entry.get("PropertyInspectorPath")
+                if isinstance(path, str) and path:
+                    return path
+        path = self.manifest.get("PropertyInspectorPath")
+        return path if isinstance(path, str) else ""
+
+    def _inspector_action_info(self, context, action):
+        return {
+            "action": action,
+            "context": context,
+            "device": "starkad",
+            "payload": {
+                "settings": self.settings.get(context, {}),
+                "coordinates": self._coords(context),
+                "state": self.states.get(context, 0),
+                "isInMultiAction": False,
+                "controller": "Keypad",
+            },
+        }
+
+    def _inspector_plugin_info(self):
+        return {
+            "application": {"language": "en", "platform": "linux", "version": "6.5.0"},
+            "plugin": {"version": self.manifest.get("Version", "0.0.0.0"), "uuid": self.plugin_uuid},
+            "devicePixelRatio": 1,
+            "colors": {},
+            "devices": [{"id": "starkad", "name": "Starkad",
+                         "size": {"columns": self.device_cols, "rows": self.device_rows},
+                         "type": self.device_type}],
+        }
+
+    def _inspector_script(self, context, action, inspector_id):
+        info_json = json.dumps(self._inspector_plugin_info(), separators=(",", ":")).replace("<", "\\u003c")
+        action_json = json.dumps(self._inspector_action_info(context, action), separators=(",", ":")).replace("<", "\\u003c")
+        # The Elgato PI contract passes info and actionInfo as JSON strings, not objects.
+        info = json.dumps(info_json).replace("<", "\\u003c")
+        action_info = json.dumps(action_json).replace("<", "\\u003c")
+        return f"""
+<script>
+(function () {{
+  const info = {info};
+  const actionInfo = {action_info};
+  function start() {{
+    if (typeof connectElgatoStreamDeckSocket === "function") {{
+      connectElgatoStreamDeckSocket(parseInt(location.port, 10), "{inspector_id}", "registerPropertyInspector", info, actionInfo);
+    }}
+  }}
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+}})();
+</script>
+"""
+
+    def _new_inspector_session(self, context, action):
+        inspector_id = secrets.token_urlsafe(24)
+        with self.pi_lock:
+            self.inspector_sessions[inspector_id] = (context, action)
+        return inspector_id
+
+    def _inspector_url_path(self):
+        return os.path.join(CACHE_DIR, f"elgato_inspector_{self.plugin_uuid}.url")
+
+    def start_inspector(self):
+        try:
+            os.unlink(self._inspector_url_path())
+        except OSError:
+            pass
+        if not any(isinstance(a.get("PropertyInspectorPath"), str) and a.get("PropertyInspectorPath")
+                   for a in self.manifest.get("Actions") or []) and not self._inspector_relpath(""):
+            return
+        try:
+            server = InspectorServer(("127.0.0.1", 0), self)
+            thread = threading.Thread(target=server.serve_forever, name="starkad-inspector", daemon=True)
+            thread.start()
+            port = server.server_address[1]
+            self.inspector_server = server
+            self.inspector_thread = thread
+            self.inspector_url = f"http://127.0.0.1:{port}/inspector?token={self.inspector_token}"
+            os.makedirs(CACHE_DIR, exist_ok=True)
+            path = self._inspector_url_path()
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(self.inspector_url + "\n")
+            os.chmod(path, 0o600)
+            log("property inspector:", self.inspector_url)
+        except Exception as exc:
+            log("property inspector unavailable:", exc)
+            self.inspector_url = ""
+
+    def stop_inspector(self):
+        if self.inspector_server is not None:
+            try:
+                self.inspector_server.shutdown()
+                self.inspector_server.server_close()
+            except Exception:
+                pass
+            self.inspector_server = None
+        try:
+            os.unlink(self._inspector_url_path())
+        except OSError:
+            pass
+
+    def _resolve_inspector_file(self, relpath):
+        root = os.path.realpath(self.plugin_dir)
+        candidate = os.path.realpath(os.path.join(root, relpath))
+        if candidate != root and not candidate.startswith(root + os.sep):
+            return None
+        if not os.path.isfile(candidate):
+            return None
+        return candidate
+
+    def serve_inspector_asset(self, handler, raw_path, query):
+        context = query.get("context", [""])[0]
+        action = query.get("action", [""])[0]
+        token_ok = query.get("token", [""])[0] == self.inspector_token
+        inject = False
+        if raw_path in ("/inspector", "/inspector/"):
+            if not token_ok:
+                handler.send_error(403, "invalid inspector token")
+                return
+            relpath = self._inspector_relpath(action)
+            inject = True
+        elif raw_path.startswith("/inspector/"):
+            rest = urllib.parse.unquote(raw_path[len("/inspector/"):])
+            prefix = self.inspector_token + "/"
+            if rest.startswith(prefix):
+                relpath = rest[len(prefix):]
+            elif token_ok:
+                relpath = rest
+            else:
+                handler.send_error(403, "invalid inspector token")
+                return
+        else:
+            handler.send_error(404, "not found")
+            return
+        relpath = posixpath.normpath(relpath).lstrip("/")
+        candidate = self._resolve_inspector_file(relpath)
+        if candidate is None:
+            handler.send_error(404, "inspector not found")
+            return
+        try:
+            with open(candidate, "rb") as f:
+                data = f.read()
+        except OSError:
+            handler.send_error(404, "inspector not found")
+            return
+        ctype = mimetypes.guess_type(candidate)[0] or "application/octet-stream"
+        if inject and ctype.startswith("text/html"):
+            base_dir = posixpath.dirname(relpath)
+            base = f"/inspector/{self.inspector_token}/{base_dir}/" if base_dir else f"/inspector/{self.inspector_token}/"
+            base_tag = f'<base href="{base}">'.encode("utf-8")
+            inspector_id = self._new_inspector_session(context, action)
+            script = self._inspector_script(context, action, inspector_id).encode("utf-8")
+            lower = data.lower()
+            head_start = lower.find(b"<head")
+            if head_start >= 0:
+                head_end = data.find(b">", head_start)
+                if head_end >= 0:
+                    data = data[:head_end + 1] + base_tag + data[head_end + 1:]
+                else:
+                    data = base_tag + data
+            else:
+                data = base_tag + data
+            if b"</body>" in data:
+                data = data.replace(b"</body>", script + b"</body>", 1)
+            else:
+                data += script
+            ctype = "text/html; charset=utf-8"
+        handler.send_response(200)
+        handler.send_header("Content-Type", ctype)
+        handler.send_header("Content-Length", str(len(data)))
+        handler.send_header("Cache-Control", "no-store")
+        handler.end_headers()
+        try:
+            handler.wfile.write(data)
+        except OSError:
+            pass
+
+    def _broadcast_pi(self, message, context=None):
+        with self.pi_lock:
+            clients = list(self.pi_clients)
+        for client in clients:
+            if not client.registered:
+                continue
+            if context is not None and client.context != context:
+                continue
+            client.send(message)
+
+    def serve_pi(self, conn, query):
+        # The browser connects to the bare bridge port, as an Elgato inspector
+        # does. It is anonymous until registerPropertyInspector presents the
+        # unguessable inspector ID embedded in the served HTML.
+        client = PI_Client(conn, "", "")
+        rx = bytearray()
+        try:
+            while client.alive and not self.closed:
+                data = conn.recv(65536)
+                if not data:
+                    break
+                rx.extend(data)
+                if len(rx) > MAX_RX_BUFFER:
+                    break
+                try:
+                    frames = take_frames(rx)
+                except ValueError:
+                    break
+                for opcode, payload, fin in frames:
+                    if opcode == 0x8:
+                        return
+                    if opcode == 0x9:
+                        client.send_raw(ws_control(0xA, payload))
+                        continue
+                    if opcode not in (0x1, 0x2):
+                        continue
+                    try:
+                        msg = json.loads(payload.decode("utf-8"))
+                    except Exception:
+                        continue
+                    if isinstance(msg, dict):
+                        self.handle_pi_message(client, msg)
+        except OSError:
+            pass
+        finally:
+            client.alive = False
+            with self.pi_lock:
+                if client in self.pi_clients:
+                    self.pi_clients.remove(client)
+                if client.inspector_id:
+                    self.inspector_sessions.pop(client.inspector_id, None)
+            if client.registered:
+                self.to_plugin({"event": "propertyInspectorDidDisappear", "action": client.action,
+                                "context": client.context, "device": "starkad"})
+            client.close()
+
+    def _send_pi_settings(self, client):
+        client.send({
+            "event": "didReceiveSettings", "action": client.action, "context": client.context,
+            "device": "starkad", "payload": {
+                "settings": self.settings.get(client.context, {}),
+                "coordinates": self._coords(client.context),
+                "state": self.states.get(client.context, 0),
+                "isInMultiAction": False,
+                "controller": "Keypad",
+            },
+        })
+
+    def handle_pi_message(self, client, msg):
+        event = msg.get("event")
+        if event == "registerPropertyInspector":
+            inspector_id = msg.get("uuid") or ""
+            if not isinstance(inspector_id, str) or not inspector_id:
+                return
+            with self.pi_lock:
+                session = self.inspector_sessions.pop(inspector_id, None)
+            if session is None:
+                log("unknown property inspector id")
+                return
+            client.inspector_id = inspector_id
+            client.context, client.action = session
+            client.registered = True
+            with self.pi_lock:
+                if client not in self.pi_clients:
+                    self.pi_clients.append(client)
+            self.to_plugin({"event": "propertyInspectorDidAppear", "action": client.action,
+                            "context": client.context, "device": "starkad",
+                            "payload": {"settings": self.settings.get(client.context, {})}})
+            self._send_pi_settings(client)
+            return
+        if not client.registered:
+            return
+        context = client.context
+        payload = msg.get("payload")
+        if payload is None:
+            payload = {}
+        if not isinstance(payload, dict):
+            return
+        if event == "didReceiveSettings":
+            return
+        if event == "setSettings":
+            settings = settings_object(payload.get("settings", payload))
+            if context:
+                self.settings[context] = settings
+                self._save_settings()
+                self._emit_host({"type": "set_settings", "context": context,
+                                 "settings_json": json.dumps(settings, separators=(",", ":"))})
+                settings_message = {"event": "didReceiveSettings", "action": client.action, "context": context,
+                                    "device": "starkad", "payload": {"settings": settings,
+                                    "coordinates": self._coords(context), "state": self.states.get(context, 0),
+                                    "isInMultiAction": False, "controller": "Keypad"}}
+                self.to_plugin(settings_message)
+                client.send(settings_message)
+            return
+        if event == "getSettings":
+            client.send({"event": "didReceiveSettings", "action": client.action, "context": context,
+                         "device": "starkad", "payload": {"settings": self.settings.get(context, {}),
+                         "coordinates": self._coords(context), "state": self.states.get(context, 0),
+                         "isInMultiAction": False, "controller": "Keypad"}})
+            return
+        if event == "setGlobalSettings":
+            self.globals = settings_object(payload.get("settings", payload))
+            self._save_globals()
+            global_message = {"event": "didReceiveGlobalSettings", "payload": {"settings": self.globals}}
+            self.to_plugin(global_message)
+            self._broadcast_pi(global_message)
+            return
+        if event == "getGlobalSettings":
+            client.send({"event": "didReceiveGlobalSettings", "payload": {"settings": self.globals}})
+            return
+        if event == "sendToPlugin":
+            self.to_plugin({"event": "sendToPlugin", "action": client.action, "context": context,
+                            "payload": payload})
+            return
+        if event == "openUrl":
+            url = payload.get("url")
+            if isinstance(url, str) and url:
+                subprocess.Popen(["xdg-open", url], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        if event == "logMessage":
+            self._emit_host({"type": "log", "message": f"[{self.plugin_uuid}] {payload.get('message', '')}"})
+
+    def _emit_host(self, message):
+        print(json.dumps(message, separators=(",", ":")), flush=True)
 
     def from_plugin(self, msg):
         if not isinstance(msg, dict):
@@ -511,11 +940,16 @@ class Bridge:
                 self._save_settings()
                 # Keep the host's key settings in sync so a later will_appear
                 # cannot overwrite the plugin's persisted values with stale JSON.
-                print(json.dumps({
+                self._emit_host({
                     "type": "set_settings",
                     "context": ctx,
                     "settings_json": json.dumps(settings, separators=(",", ":")),
-                }), flush=True)
+                })
+                self._broadcast_pi({"event": "didReceiveSettings", "action": self.contexts.get(ctx, ""),
+                                    "context": ctx, "device": "starkad",
+                                    "payload": {"settings": settings, "coordinates": self._coords(ctx),
+                                                "state": self.states.get(ctx, 0), "isInMultiAction": False,
+                                                "controller": "Keypad"}}, context=ctx)
             return
         if event == "getSettings":
             self.reply_settings(ctx)
@@ -526,11 +960,18 @@ class Bridge:
             self._save_globals()
             return
         if event == "getGlobalSettings":
-            self.to_plugin({"event": "didReceiveGlobalSettings", "payload": {"settings": self.globals}})
+            message = {"event": "didReceiveGlobalSettings", "payload": {"settings": self.globals}}
+            self.to_plugin(message)
+            self._broadcast_pi(message)
+            return
+        if event == "sendToPropertyInspector":
+            self._broadcast_pi({"event": "sendToPropertyInspector",
+                                "action": self.contexts.get(ctx, ""),
+                                "context": ctx, "payload": payload}, context=ctx)
             return
         if event == "logMessage":
             text = payload.get("message", "")
-            print(json.dumps({"type": "log", "message": f"[{self.plugin_uuid}] {text}"}), flush=True)
+            self._emit_host({"type": "log", "message": f"[{self.plugin_uuid}] {text}"})
             return
         if event == "openUrl":
             url = payload.get("url")
@@ -686,6 +1127,7 @@ class Bridge:
         self.port = srv.getsockname()[1]
         conn = None
         try:
+            self.start_inspector()
             if not self.start_plugin():
                 return 1
             srv.settimeout(20)
@@ -723,6 +1165,7 @@ class Bridge:
             log("bridge failed:", exc)
             return 1
         finally:
+            self.stop_inspector()
             try:
                 srv.close()
             except OSError:
