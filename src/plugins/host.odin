@@ -30,10 +30,16 @@ Host_Message :: struct {
 device_cols: int
 @(private)
 device_rows: int
+@(private)
+device_sdk_type: int
 
 set_device_geometry :: proc(cols, rows: int) {
 	device_cols = cols
 	device_rows = rows
+}
+
+set_device_sdk_type :: proc(t: int) {
+	device_sdk_type = t
 }
 
 Plugin_Message :: struct {
@@ -224,9 +230,21 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 	}
 	command, grouped := plugin_command_with_group(p.manifest.command)
 	stderr_file := plugin_stderr_file(p)
+	// The bridge starts the plugin before the host sends hello; pass geometry
+	// through the environment so registration info is correct for XL/Plus/etc.
+	base_env, _ := os.environ(context.temp_allocator)
+	env: [dynamic]string
+	defer delete(env)
+	for entry in base_env { append(&env, entry) }
+	if device_cols > 0 && device_rows > 0 {
+		append(&env, fmt.tprintf("STARKAD_DEVICE_COLS=%d", device_cols))
+		append(&env, fmt.tprintf("STARKAD_DEVICE_ROWS=%d", device_rows))
+		append(&env, fmt.tprintf("STARKAD_DEVICE_TYPE=%d", device_sdk_type))
+	}
 	desc := os.Process_Desc {
 		command = command,
 		working_dir = p.dir,
+		env = env[:],
 		stdin = stdin_r,
 		stdout = stdout_w,
 		stderr = stderr_file,

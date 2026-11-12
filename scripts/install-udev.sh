@@ -1,5 +1,5 @@
 #!/bin/sh
-# Grant the active desktop user access to Elgato Stream Deck hidraw nodes.
+# Grant the active desktop user access to supported deck hidraw nodes.
 set -e
 rule_dir="${UDEV_RULE_DIR:-/etc/udev/rules.d}"
 src="$(dirname "$0")/../udev/70-starkad.rules"

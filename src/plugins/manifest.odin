@@ -121,8 +121,11 @@ Elgato_Manifest :: struct {
 	Description: string          `json:"Description"`,
 	UUID:        string          `json:"UUID"`,
 	CodePath:    string          `json:"CodePath"`,
+	CodePathLin: string          `json:"CodePathLin"`,
 	CodePathMac: string          `json:"CodePathMac"`,
 	CodePathWin: string          `json:"CodePathWin"`,
+	PropertyInspectorPath: string `json:"PropertyInspectorPath"`,
+	DeviceNamespace:       string `json:"DeviceNamespace"`,
 	Actions:     []Elgato_Action `json:"Actions"`,
 }
 
@@ -148,6 +151,72 @@ resolve_icon :: proc(dir, icon: string) -> string {
 		}
 	}
 	return "puzzle"
+}
+
+@(private)
+free_elgato_actions :: proc(actions: []Elgato_Action) {
+	for action in actions {
+		delete(action.UUID)
+		delete(action.Name)
+		delete(action.Icon)
+		delete(action.Tooltip)
+	}
+	delete(actions)
+}
+
+@(private)
+free_elgato_strings :: proc(em: ^Elgato_Manifest) {
+	delete(em.Name); delete(em.Version); delete(em.Author); delete(em.Description)
+	delete(em.UUID); delete(em.CodePath); delete(em.CodePathLin)
+	delete(em.CodePathMac); delete(em.CodePathWin); delete(em.PropertyInspectorPath)
+	delete(em.DeviceNamespace)
+}
+
+@(private)
+replace_string :: proc(dst: ^string, value: string) {
+	if len(dst^) > 0 { delete(dst^) }
+	dst^ = strings.clone(value)
+}
+
+@(private)
+load_elgato_manifest :: proc(dir: string, data: []u8) -> (Elgato_Manifest, bool) {
+	em: Elgato_Manifest
+	if json.unmarshal(data, &em) != nil {
+		return {}, false
+	}
+	overlay_path := fmt.tprintf("%s/manifest.linux.json", dir)
+	if overlay_data, err := os.read_entire_file_from_path(overlay_path, context.allocator); err == nil {
+		defer delete(overlay_data)
+		overlay_value, perr := json.parse_bytes(overlay_data)
+		if perr == .None {
+			defer json.destroy_value(overlay_value)
+			if obj, is_obj := overlay_value.(json.Object); is_obj {
+				ov: Elgato_Manifest
+				if json.unmarshal(overlay_data, &ov) == nil {
+					// Presence, not truthiness: an empty string or array is a
+					// deliberate override and must not leave the base value in place.
+					if _, ok := obj["Name"]; ok { replace_string(&em.Name, ov.Name) }
+					if _, ok := obj["Version"]; ok { replace_string(&em.Version, ov.Version) }
+					if _, ok := obj["Author"]; ok { replace_string(&em.Author, ov.Author) }
+					if _, ok := obj["Description"]; ok { replace_string(&em.Description, ov.Description) }
+					if _, ok := obj["UUID"]; ok { replace_string(&em.UUID, ov.UUID) }
+					if _, ok := obj["CodePath"]; ok { replace_string(&em.CodePath, ov.CodePath) }
+					if _, ok := obj["CodePathLin"]; ok { replace_string(&em.CodePathLin, ov.CodePathLin) }
+					if _, ok := obj["CodePathMac"]; ok { replace_string(&em.CodePathMac, ov.CodePathMac) }
+					if _, ok := obj["CodePathWin"]; ok { replace_string(&em.CodePathWin, ov.CodePathWin) }
+					if _, ok := obj["PropertyInspectorPath"]; ok { replace_string(&em.PropertyInspectorPath, ov.PropertyInspectorPath) }
+					if _, ok := obj["DeviceNamespace"]; ok { replace_string(&em.DeviceNamespace, ov.DeviceNamespace) }
+					if _, ok := obj["Actions"]; ok {
+						free_elgato_actions(em.Actions)
+						em.Actions = ov.Actions
+						ov.Actions = nil
+					}
+					free_elgato_strings(&ov)
+				}
+			}
+		}
+	}
+	return em, len(em.Actions) > 0
 }
 
 @(private)
@@ -227,9 +296,8 @@ load_plugins :: proc(dir: string) -> ^Plugin_Host {
 		jerr := json.unmarshal(data, &manifest)
 		dir_abs := fmt.tprintf("%s/%s", dir, fi.name)
 		if jerr != nil || len(manifest.id) == 0 || len(manifest.command) == 0 {
-			em: Elgato_Manifest
-			eerr := json.unmarshal(data, &em)
-			if eerr == nil {
+			em, eok := load_elgato_manifest(dir_abs, data)
+			if eok {
 				if converted, ok := elgato_to_native(dir_abs, em); ok {
 					manifest = converted
 					jerr = nil

@@ -19,11 +19,21 @@ actions.
 - [ ] Keyboard traversal inside Settings, Triggers, Plugins and the inspector.
 - [ ] Trigger editor: reserve bottom padding and use the full left column.
 - [ ] Validate the Elgato bridge against Marketplace plugins beyond bundled
-      samples.
+      samples; `CodePathLin` and platform overlays are now honored.
+- [ ] Validate the experimental Mirabox 293S driver on physical hardware.
 - [ ] Physical MK.2 soak: hotplug, sleep/wake, screensaver wake, brightness
       restore, video teardown.
 - [ ] One-command diagnostics bundle for beta reports.
 - [ ] Rebuild and package after the remaining UI/hardware items close.
+
+## Reference adoption
+
+- [x] Elgato `CodePathLin` and `manifest.linux.json` overlays.
+- [x] Send the real deck grid to plugin registration (XL/Plus/Studio).
+- [x] Mirabox 293S experimental driver ported from StreamController.
+- [ ] Ulanzi D200 driver; its keep-alive, image-window and zip-framing protocol
+      is not a small transport variant.
+- [ ] HTML property inspectors; the current inspector is a JSON settings field.
 
 ## Code-quality debt
 

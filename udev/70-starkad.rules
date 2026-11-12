@@ -1,2 +1,3 @@
-# Grant the logged-in desktop user access to Elgato Stream Deck hidraw devices.
+# Grant the logged-in desktop user access to supported deck hidraw devices.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0fd9", TAG+="uaccess", MODE="0660"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5548", ATTRS{idProduct}=="6670", TAG+="uaccess", MODE="0660"

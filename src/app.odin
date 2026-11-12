@@ -1331,6 +1331,7 @@ app_try_device :: proc(app: ^App) {
 	app.device_present = true
 	app_device_note_connected(app)
 	plugins.set_device_geometry(dev.model.cols, dev.model.rows)
+	plugins.set_device_sdk_type(device.sdk_type(dev.model.pid))
 	if len(dev.info.serial) > 0 && app.cfg.settings.device_serial != dev.info.serial {
 		app.cfg.settings.device_serial = strings.clone(dev.info.serial)
 		app.config_dirty = true
@@ -2905,11 +2906,34 @@ ensure_code_built_for :: proc(mf: string) {
 	if data == nil { return }
 	defer delete(data)
 	em: plugins.Elgato_Manifest
-	if json.unmarshal(data, &em) != nil || len(em.CodePath) == 0 {
+	if json.unmarshal(data, &em) != nil {
 		return
 	}
+	code_lin := em.CodePathLin
+	code := em.CodePath
 	dir := strings.trim_suffix(mf, "/manifest.json")
-	if os.exists(fmt.tprintf("%s/%s", dir, em.CodePath)) {
+	// The Linux overlay may replace either entry point. Mirror the bridge's
+	// presence-based merge so the build and runtime choose the same path.
+	overlay_path := fmt.tprintf("%s/manifest.linux.json", dir)
+	if overlay_data, oerr := os.read_entire_file_from_path(overlay_path, context.allocator); oerr == nil {
+		defer delete(overlay_data)
+		ov: plugins.Elgato_Manifest
+		if json.unmarshal(overlay_data, &ov) == nil {
+			if overlay_value, perr := json.parse_bytes(overlay_data); perr == .None {
+				defer json.destroy_value(overlay_value)
+				if obj, is_obj := overlay_value.(json.Object); is_obj {
+					if _, ok := obj["CodePathLin"]; ok { code_lin = ov.CodePathLin }
+					if _, ok := obj["CodePath"]; ok { code = ov.CodePath }
+				}
+			}
+		}
+	}
+	effective := code_lin
+	if len(effective) == 0 { effective = code }
+	if len(effective) == 0 {
+		return
+	}
+	if os.exists(fmt.tprintf("%s/%s", dir, effective)) {
 		return
 	}
 	// Node/TS plugins are built from the package that contains the .sdPlugin

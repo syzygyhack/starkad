@@ -73,7 +73,7 @@ scan_devices :: proc() -> []Device_Info {
 		vid, vok := strconv.parse_u64_of_base(parts[1], 16)
 		pid, pok := strconv.parse_u64_of_base(parts[2], 16)
 		delete(parts)
-		if !vok || !pok || vid != 0x0fd9 {
+		if !vok || !pok || (vid != 0x0fd9 && vid != 0x5548) {
 			delete(data)
 			continue
 		}
@@ -128,7 +128,7 @@ device_access_report :: proc() -> Access_Report {
 		vid, vok := strconv.parse_u64_of_base(parts[1], 16)
 		delete(parts)
 		delete(data)
-		if !vok || vid != 0x0fd9 {
+		if !vok || (vid != 0x0fd9 && vid != 0x5548) {
 			continue
 		}
 		path := fmt.tprintf("/dev/hidraw%d", i)
@@ -195,6 +195,21 @@ read_firmware :: proc(dev: ^Device) -> string {
 }
 
 handle_input :: proc(dev: ^Device, data: []u8) {
+	if mirabox_key(dev.model.pid) {
+		// 293S sends one ACK-style report on release; emulate press and release.
+		if len(data) < 10 || data[0] != 0x41 || data[1] != 0x43 || data[2] != 0x4b || data[5] != 0x4f || data[6] != 0x4b {
+			return
+		}
+		idx, ok := mirabox_key_index(data[9])
+		if !ok { return }
+		sync.mutex_lock(&dev.events_mutex)
+		defer sync.mutex_unlock(&dev.events_mutex)
+		now := time.time_to_unix_nano(time.now())
+		append(&dev.events, Key_Event{index = idx, down = true, timestamp = now})
+		append(&dev.events, Key_Event{index = idx, down = false, timestamp = now})
+		if idx < len(dev.last_states) { dev.last_states[idx] = false }
+		return
+	}
 	offset := 1 if dev.model.protocol == .V1 else 4
 	if len(data) < offset + dev.model.keys {
 		return
@@ -290,16 +305,22 @@ open_device :: proc(info: Device_Info) -> (^Device, bool) {
 	dev.last_states = make([]bool, info.model.keys + info.model.dials)
 	dev.events = make([dynamic]Key_Event)
 	dev.alive = 1
-	dev.info.firmware = read_firmware(dev)
-	if dev.info.serial == "" {
-		if dev.model.protocol == .V1 {
-			buf := feature_get(dev, 0x03, 17)
-			defer delete(buf)
-			dev.info.serial = extract_string(buf, 5)
-		} else {
-			buf := feature_get(dev, 0x06, 32)
-			defer delete(buf)
-			dev.info.serial = extract_string(buf, 2)
+	if mirabox_key(dev.model.pid) {
+		// Mirabox has no Elgato feature-report serial/firmware block; the
+		// hidraw uevent serial (if any) is the best available identity.
+		if dev.info.serial == "" { dev.info.serial = strings.clone(info.serial) }
+	} else {
+		dev.info.firmware = read_firmware(dev)
+		if dev.info.serial == "" {
+			if dev.model.protocol == .V1 {
+				buf := feature_get(dev, 0x03, 17)
+				defer delete(buf)
+				dev.info.serial = extract_string(buf, 5)
+			} else {
+				buf := feature_get(dev, 0x06, 32)
+				defer delete(buf)
+				dev.info.serial = extract_string(buf, 2)
+			}
 		}
 	}
 	reset_key_stream(dev)
@@ -335,6 +356,14 @@ reset_key_stream :: proc(dev: ^Device) {
 	if !dev.model.has_images {
 		return
 	}
+	if mirabox_key(dev.model.pid) {
+		sync.mutex_lock(&dev.write_mutex)
+		defer sync.mutex_unlock(&dev.write_mutex)
+		mirabox_write(dev, []u8{0x43, 0x52, 0x54, 0x00, 0x00, 0x44, 0x49, 0x53})
+		mirabox_write(dev, []u8{0x43, 0x52, 0x54, 0x00, 0x00, 0x43, 0x4f, 0x4e, 0x4e, 0x45, 0x43, 0x54})
+		mirabox_write(dev, []u8{0x43, 0x52, 0x54, 0x00, 0x00, 0x43, 0x4c, 0x45, 0x00, 0x00, 0x00, 0xff})
+		return
+	}
 	buf := make([]u8, dev.model.report_len)
 	defer delete(buf)
 	buf[0] = 0x02
@@ -349,6 +378,42 @@ write_report :: proc(dev: ^Device, report: []u8) -> bool {
 	return int(n) == len(report)
 }
 
+// Mirabox/Stream Dock v1 reports are a leading report-ID byte followed by 512
+// payload bytes. Some reference implementations accidentally grow the buffer by
+// one byte while assigning the payload; the wire format is 513 bytes.
+mirabox_packet :: proc(payload: []u8) -> []u8 {
+	report := make([]u8, 513)
+	copy(report[1:], payload)
+	return report
+}
+
+@(private)
+mirabox_write :: proc(dev: ^Device, payload: []u8) -> bool {
+	report := mirabox_packet(payload)
+	defer delete(report)
+	return write_report(dev, report)
+}
+
+@(private)
+send_mirabox_image :: proc(dev: ^Device, key: int, image: []u8) -> bool {
+	header: [13]u8
+	header[0] = 0x43; header[1] = 0x52; header[2] = 0x54
+	header[3] = 0x00; header[4] = 0x00
+	header[5] = 0x42; header[6] = 0x41; header[7] = 0x54
+	header[8] = 0x00; header[9] = 0x00
+	header[10] = u8((len(image) >> 8) & 0xff)
+	header[11] = u8(len(image) & 0xff)
+	header[12] = mirabox_key_id(key)
+	if !mirabox_write(dev, header[:]) { return false }
+	sent := 0
+	for sent < len(image) {
+		n := min(512, len(image) - sent)
+		if !mirabox_write(dev, image[sent:sent+n]) { return false }
+		sent += n
+	}
+	return mirabox_write(dev, []u8{0x43, 0x52, 0x54, 0x00, 0x00, 0x53, 0x54, 0x50})
+}
+
 @(private)
 send_image :: proc(dev: ^Device, key: int, image: []u8) -> bool {
 	if !dev.model.has_images || len(image) == 0 {
@@ -356,6 +421,10 @@ send_image :: proc(dev: ^Device, key: int, image: []u8) -> bool {
 	}
 	sync.mutex_lock(&dev.write_mutex)
 	defer sync.mutex_unlock(&dev.write_mutex)
+
+	if mirabox_key(dev.model.pid) {
+		return send_mirabox_image(dev, key, image)
+	}
 
 	report := make([]u8, dev.model.report_len)
 	defer delete(report)
@@ -484,7 +553,7 @@ set_key_image :: proc(dev: ^Device, key: int, rgba: []u8, w, h: int) -> bool {
 	}
 	rotated: []u8
 	src := rgba
-	if dev.model.pid == 0x0063 || dev.model.pid == 0x0090 || dev.model.pid == 0x00b3 {
+	if dev.model.pid == 0x0063 || dev.model.pid == 0x0090 || dev.model.pid == 0x00b3 || mirabox_key(dev.model.pid) {
 		rotated = render.rotate_rgba90(rgba, w, h)
 		src = rotated
 	}
@@ -511,7 +580,7 @@ set_key_image :: proc(dev: ^Device, key: int, rgba: []u8, w, h: int) -> bool {
 // a previous process/benchmark so key tiles do not show stale art behind their
 // rounded corners.
 fill_lcd :: proc(dev: ^Device, color: render.Color) -> bool {
-	if dev == nil || !dev.model.has_images || dev.model.protocol == .V1 { return false }
+	if dev == nil || !dev.model.has_images || dev.model.protocol == .V1 || mirabox_key(dev.model.pid) { return false }
 	payload: [32]u8
 	payload[0] = 0x03
 	payload[1] = 0x05
@@ -526,6 +595,11 @@ set_brightness :: proc(dev: ^Device, percent: int) -> bool {
 		return true
 	}
 	p := clamp(percent, 0, 100)
+	if mirabox_key(dev.model.pid) {
+		sync.mutex_lock(&dev.write_mutex)
+		defer sync.mutex_unlock(&dev.write_mutex)
+		return mirabox_write(dev, []u8{0x43, 0x52, 0x54, 0x00, 0x00, 0x4c, 0x49, 0x47, 0x00, 0x00, u8(p), 0x00})
+	}
 	if dev.model.protocol == .V1 {
 		payload: [17]u8
 		payload[0] = 0x05

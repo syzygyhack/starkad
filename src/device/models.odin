@@ -48,6 +48,44 @@ MODELS := []Model {
 	{0x00a5, "Stream Deck MK.2 Scissor", 15, 5, 3, 72, 72, .JPEG, .V2, 1024, 8, true, true, false, true, true, 0, 0, false},
 	{0x00b9, "Stream Deck MK.2 V2", 15, 5, 3, 72, 72, .JPEG, .V2, 1024, 8, true, true, false, true, true, 0, 0, false},
 	{0x00b3, "Stream Deck Mini Discord", 6, 3, 2, 80, 80, .BMP, .V1, 1024, 16, false, true, false, true, true, 0, 0, false},
+	// Non-Elgato deck using the Stream Dock protocol. Driver ported from the
+	// StreamController reference; marked experimental until tested on hardware.
+	{0x6670, "Mirabox Stream Dock 293S", 18, 6, 3, 85, 85, .JPEG, .V2, 512, 0, false, false, false, true, true, 0, 0, true},
+}
+
+sdk_type :: proc(pid: u16) -> int {
+	switch pid {
+	case 0x0063, 0x0090, 0x00b3:
+		return 1
+	case 0x006c, 0x008f:
+		return 2
+	case 0x0086:
+		return 5
+	case 0x0084:
+		return 7
+	case 0x009a:
+		return 9
+	case 0x00c6:
+		return 13
+	}
+	return 0
+}
+
+mirabox_key :: proc(pid: u16) -> bool {
+	return pid == 0x6670
+}
+
+mirabox_key_id :: proc(key: int) -> u8 {
+	ids := [18]u8{0x0d, 0x0a, 0x07, 0x04, 0x01, 0x10, 0x0e, 0x0b, 0x08, 0x05, 0x02, 0x11, 0x0f, 0x0c, 0x09, 0x06, 0x03, 0x12}
+	return ids[clamp(key, 0, 17)]
+}
+
+mirabox_key_index :: proc(id: u8) -> (int, bool) {
+	ids := [18]u8{0x0d, 0x0a, 0x07, 0x04, 0x01, 0x10, 0x0e, 0x0b, 0x08, 0x05, 0x02, 0x11, 0x0f, 0x0c, 0x09, 0x06, 0x03, 0x12}
+	for value, i in ids {
+		if value == id { return i, true }
+	}
+	return 0, false
 }
 
 find_model :: proc(pid: u16) -> (Model, bool) {
@@ -87,6 +125,7 @@ model_support :: proc(m: Model) -> Model_Support {
 	if m.pid == 0x0080 || m.pid == 0x00a5 || m.pid == 0x00b9 {
 		return .Validated
 	}
+	if m.pid == 0x6670 { return .Experimental }
 	if m.experimental {
 		return .Experimental
 	}

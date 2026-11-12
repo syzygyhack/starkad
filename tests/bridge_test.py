@@ -56,8 +56,49 @@ def check_frame_limit():
     fail("oversized websocket frame was accepted")
 
 
+def check_manifest_compat():
+    spec = importlib.util.spec_from_file_location("elgato_bridge", BRIDGE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    root = tempfile.mkdtemp(prefix="starkad-bridge-manifest-")
+    try:
+        with open(os.path.join(root, "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump({"UUID": "com.example.test", "CodePath": "bin/legacy.js",
+                       "Actions": [{"Name": "Legacy"}]}, f)
+        with open(os.path.join(root, "manifest.linux.json"), "w", encoding="utf-8") as f:
+            json.dump({"CodePathLin": "bin/linux.js",
+                       "Actions": [{"Name": "Linux"}]}, f)
+        old_cols = os.environ.get("STARKAD_DEVICE_COLS")
+        old_rows = os.environ.get("STARKAD_DEVICE_ROWS")
+        old_type = os.environ.get("STARKAD_DEVICE_TYPE")
+        os.environ["STARKAD_DEVICE_COLS"] = "8"
+        os.environ["STARKAD_DEVICE_ROWS"] = "4"
+        os.environ["STARKAD_DEVICE_TYPE"] = "2"
+        try:
+            bridge = mod.Bridge(root)
+        finally:
+            if old_cols is None: os.environ.pop("STARKAD_DEVICE_COLS", None)
+            else: os.environ["STARKAD_DEVICE_COLS"] = old_cols
+            if old_rows is None: os.environ.pop("STARKAD_DEVICE_ROWS", None)
+            else: os.environ["STARKAD_DEVICE_ROWS"] = old_rows
+            if old_type is None: os.environ.pop("STARKAD_DEVICE_TYPE", None)
+            else: os.environ["STARKAD_DEVICE_TYPE"] = old_type
+        if not bridge._code_path().endswith("bin/linux.js"):
+            fail("CodePathLin did not win over CodePath")
+        if bridge.manifest.get("Actions", [{}])[0].get("Name") != "Linux":
+            fail("manifest.linux.json was not merged")
+        if mod.deep_merge({"keep": 1, "drop": 2}, {"drop": None}) != {"keep": 1}:
+            fail("null overlay did not delete the base member")
+        if (bridge.device_cols, bridge.device_rows, bridge.device_type) != (8, 4, 2):
+            fail(f"device geometry/type ignored: {bridge.device_cols}x{bridge.device_rows} type {bridge.device_type}")
+    finally:
+        import shutil
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def main():
     check_frame_limit()
+    check_manifest_compat()
     if not os.path.exists(os.path.join(PLUGIN, "manifest.json")):
         print("bridge_test: hello-world plugin not installed, skipping")
         return 0

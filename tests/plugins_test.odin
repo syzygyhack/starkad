@@ -8,7 +8,27 @@ import "starkad:plugins"
 
 main :: proc() {
 	failures := 0
+
 	host := plugins.load_plugins("plugins")
+	// Load the temporary overlay fixture after the real plugin root: the
+	// loader caches the bridge script path from the first root it sees.
+	// Platform overlay: an empty Description is an explicit override, while
+	// actions still come from the base manifest.
+	overlay_root := fmt.tprintf("/tmp/starkad-overlay-test-%d", time.time_to_unix_nano(time.now()))
+	if os.make_directory_all(overlay_root) != nil { os.exit(1) }
+	defer os.remove_all(overlay_root)
+	plugin_dir := fmt.tprintf("%s/com.example.overlay", overlay_root)
+	if os.make_directory_all(plugin_dir) != nil { os.exit(1) }
+	base := `{"UUID":"com.example.overlay","Name":"Base","Description":"base","Version":"1.0","Actions":[{"UUID":"run","Name":"Run","Icon":"icon.png"}]}`
+	overlay := `{"Name":"Linux","Description":""}`
+	if os.write_entire_file_from_string(fmt.tprintf("%s/manifest.json", plugin_dir), base) != nil { os.exit(1) }
+	if os.write_entire_file_from_string(fmt.tprintf("%s/manifest.linux.json", plugin_dir), overlay) != nil { os.exit(1) }
+	overlay_host := plugins.load_plugins(overlay_root)
+	if len(overlay_host.plugins) != 1 || overlay_host.plugins[0].manifest.name != "Linux" || len(overlay_host.plugins[0].manifest.description) != 0 || len(overlay_host.plugins[0].manifest.actions) != 1 {
+		fmt.println("overlay manifest merge failed")
+		failures += 1
+	}
+	plugins.plugin_stop_all(overlay_host)
 	fmt.println("plugins loaded:", len(host.plugins))
 	for p in host.plugins {
 		fmt.println(" -", p.manifest.id, p.manifest.name, "actions:", len(p.manifest.actions), "dir:", p.dir, "cmd:", p.manifest.command)

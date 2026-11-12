@@ -218,6 +218,21 @@ def atomic_json(path, value):
         log("settings write failed:", exc)
 
 
+def deep_merge(base, overlay):
+    """Recursive dict merge; overlay wins, lists are replaced."""
+    if not isinstance(base, dict) or not isinstance(overlay, dict):
+        return overlay
+    result = dict(base)
+    for key, value in overlay.items():
+        if value is None:
+            result.pop(key, None)
+        elif isinstance(result.get(key), dict) and isinstance(value, dict):
+            result[key] = deep_merge(result[key], value)
+        else:
+            result[key] = value
+    return result
+
+
 class Bridge:
     def __init__(self, plugin_dir):
         self.plugin_dir = os.path.abspath(plugin_dir)
@@ -234,8 +249,12 @@ class Bridge:
         self.states = {}
         self.frag_opcode = None
         self.frag_payload = b""
-        self.device_cols = 5
-        self.device_rows = 3
+        try:
+            self.device_cols = max(1, int(os.environ.get("STARKAD_DEVICE_COLS", "5")))
+            self.device_rows = max(1, int(os.environ.get("STARKAD_DEVICE_ROWS", "3")))
+            self.device_type = max(0, int(os.environ.get("STARKAD_DEVICE_TYPE", "0")))
+        except ValueError:
+            self.device_cols, self.device_rows, self.device_type = 5, 3, 0
         self.settings = self._load_settings()
         self.globals = self._load_globals()
         self.closed = False
@@ -244,10 +263,21 @@ class Bridge:
     # -- manifest ---------------------------------------------------------
     def _load_manifest(self):
         with open(os.path.join(self.plugin_dir, "manifest.json"), "r", encoding="utf-8") as f:
-            return json.load(f)
+            manifest = json.load(f)
+        # Elgato/OpenDeck plugins may ship a platform overlay; prefer the Linux
+        # values without changing the shared manifest.
+        linux_path = os.path.join(self.plugin_dir, "manifest.linux.json")
+        try:
+            with open(linux_path, "r", encoding="utf-8") as f:
+                overlay = json.load(f)
+            if isinstance(overlay, dict):
+                manifest = deep_merge(manifest, overlay)
+        except Exception:
+            pass
+        return manifest
 
     def _code_path(self):
-        code = self.manifest.get("CodePath") or ""
+        code = self.manifest.get("CodePathLin") or self.manifest.get("CodePath") or ""
         return os.path.join(self.plugin_dir, code)
 
     def _globals_path(self):
@@ -299,7 +329,8 @@ class Bridge:
             "devicePixelRatio": 1,
             "colors": {},
             "devices": [{"id": "starkad", "name": "Starkad",
-                         "size": {"columns": 5, "rows": 3}, "type": 0}],
+                         "size": {"columns": self.device_cols, "rows": self.device_rows},
+                         "type": self.device_type}],
         }
         cmd += ["-port", str(self.port), "-pluginUUID", self.plugin_uuid,
                 "-registerEvent", self.register_event, "-info", json.dumps(info)]
@@ -389,7 +420,7 @@ class Bridge:
 
     def _state_image(self, ctx, state):
         action = self.contexts.get(ctx, "")
-        for a in self.manifest.get("Actions", []):
+        for a in self.manifest.get("Actions") or []:
             if a.get("UUID") != action:
                 continue
             states = a.get("States") or []
@@ -520,12 +551,12 @@ class Bridge:
 
     def host_message(self, msg):
         kind = msg.get("type")
+        if msg.get("cols"): self.device_cols = max(1, int(msg["cols"]))
+        if msg.get("rows"): self.device_rows = max(1, int(msg["rows"]))
         if kind == "hello":
             return
         ctx = msg.get("context", "")
         action = msg.get("action", "")
-        if msg.get("cols"): self.device_cols = max(1, int(msg["cols"]))
-        if msg.get("rows"): self.device_rows = max(1, int(msg["rows"]))
         settings = settings_object(msg.get("settings"))
         raw = msg.get("settings_json")
         if kind in ("will_appear", "set_settings") and isinstance(raw, str) and raw.strip():

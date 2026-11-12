@@ -204,7 +204,8 @@ restart. Treat settings and reports as credentials when sharing.
 
 ### Troubleshooting
 
-- **Deck not detected:** check `lsusb` for `0fd9`, install the udev rule, replug.
+- **Deck not detected:** check `lsusb` for `0fd9` or Mirabox `5548:6670`, install
+  the udev rule, replug.
   Settings distinguishes absent from present-but-unreadable.
 - **Wayland hotkeys/typing:** install `ydotool` on GNOME/KDE and ensure its
   daemon/socket; `wtype` is for wlroots. XTest reaches only X11/XWayland.
@@ -317,10 +318,11 @@ The bridge persists per-plugin settings under
 `~/.config/starkad/elgato_settings_<uuid>.json` and globals under
 `~/.config/starkad/elgato_global_<uuid>.json`, answering
 `getSettings`/`setSettings` and `getGlobalSettings`/`setGlobalSettings`. It
-advertises a fixed 5×3 registration device. Non-MK.2 geometry, dial/touch
-events and HTML property inspectors are not supported. Platform-specific native
-binaries and SDK modules absent from the host may prevent a plugin from running
-unchanged. Settings can be edited as JSON in Starkad's inspector.
+prefers `CodePathLin`, merges an optional `manifest.linux.json` overlay, and
+advertises the connected deck's real grid size. Dial/touch events and HTML
+property inspectors are not supported. Platform-specific native binaries and
+SDK modules absent from the host may prevent a plugin from running unchanged.
+Settings can be edited as JSON in Starkad's inspector.
 
 ## Part III — Contributor implementation notes
 

@@ -109,8 +109,9 @@ errors. Native stderr goes to `~/.cache/starkad/plugins/<id>.log`; adapter logs
 to `~/.cache/starkad/elgato_bridge.log`. Plugin stdout is reserved for JSON.
 
 Elgato plugins are supported on a best-effort, tested-with-Node-samples basis.
-Platform-specific native binaries, HTML property inspectors, non-MK.2
-registration geometry, dial/touch events and absent SDK modules are not covered.
+The adapter honors `CodePathLin` and `manifest.linux.json`, and advertises the
+connected deck's real grid size. Platform-specific native binaries, HTML
+property inspectors, dial/touch events and absent SDK modules are not covered.
 Native plugin contract and settings: [`docs/REFERENCE.md`](docs/REFERENCE.md).
 
 ## Hardware
@@ -126,6 +127,7 @@ Native plugin contract and settings: [`docs/REFERENCE.md`](docs/REFERENCE.md).
 | Pedal | `0x0086` | 3 | Input only |
 | Neo | `0x009a` | 8 | Keys only; touch unsupported |
 | Studio | `0x00aa` | 32 | Keys and dial presses |
+| Mirabox Stream Dock 293S | `0x6670` | 18 | Experimental; ported from StreamController |
 
 The transport is isolated in `src/device/linux.odin`. A Windows/macOS port would
 also need process supervision, POSIX pipes/signals, input injection and desktop
@@ -199,6 +201,8 @@ only a minimal sanitized config when the report needs it.
 - Linux transport only.
 - Touch strips, Neo touch keys and dial rotation are not mapped. Dial presses are
   decoded on Plus and Studio. Plus/Neo/Studio support is experimental.
+- Mirabox 293S is experimental and unvalidated on hardware; Ulanzi decks are not
+  supported.
 - Hold/double/repeat are trigger events, not per-key action slots; the normal
   action remains additive.
 - Elgato property inspectors are JSON fields, not rendered HTML.
