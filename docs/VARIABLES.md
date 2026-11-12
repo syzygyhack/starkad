@@ -1,8 +1,9 @@
-# Variables (first slice)
+# Variables
 
 Variables are display and state values. They are deliberately not interpolated
-into shell commands in this slice, because `command` runs through `/bin/sh -c`
-and shell text must not be rewritten from user or media values.
+into shell text, because `command` runs through `/bin/sh -c` and shell text must
+not be rewritten from user or media values. Commands receive the same values as
+`STARKAD_VAR_*` environment variables instead.
 
 ## Syntax
 
@@ -92,7 +93,7 @@ Plugin-provided titles are not interpolated.
 
 ## Deliberately deferred
 
-- Variables in shell commands (use environment variables later).
+- Interpolation into shell text (environment variables are supported).
 - Variables in plugin settings JSON.
 - Colour interpolation.
 - Expressions, functions and conditionals.

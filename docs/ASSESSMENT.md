@@ -1,24 +1,24 @@
 # Starkad — assessment against Elgato's official Stream Deck software
 
-Date: 2026-11-06
-Scope: product review, gap analysis, and the engineering changes made in this pass.
+Snapshot: 2026-11-12
+Scope: product benchmark, gap analysis, and the engineering changes that brought
+the beta to its current state.
 Benchmark: Elgato Stream Deck 6.x (Windows/macOS) — the reference implementation for
 the MK.2 and the rest of the current hardware line.
 
 ## 1. Executive summary
 
-Starkad is already a credible editor and runtime: it renders to the real MK.2, reads
-key presses, drives profiles/pages, runs shell/open/hotkey/volume/media actions, hosts
-plugins over a documented protocol, and persists configuration safely. Against Elgato's
-software it is behind on workflow features (multi-actions, drag-and-drop, per-app
-profiles, icon/image library, screensaver/firmware), and it was behind on two things
-that matter for a daily driver: crisp rendering at any scale and Linux integration
-depth. This pass fixed the rendering and Linux layers, added multi-actions, text and
-profile switching, and rebuilt Settings around real capability detection.
+Starkad is a credible editor and runtime: it renders to the real MK.2, reads key
+presses, drives profiles/pages, runs shell/open/hotkey/volume/media actions, supports
+multi-actions, presets, per-app profiles, custom images, triggers, variables,
+screensavers, and hosts plugins over a documented protocol while persisting
+configuration safely. The remaining gaps are concentrated in hardware gesture
+mapping, Elgato property inspectors, firmware updates, and Wayland validation rather
+than the editor foundation.
 
-On Linux, Starkad is already ahead of Elgato simply by existing natively. With the
-changes below it is a practical replacement for the MK.2 today, and the remaining gaps
-are feature work rather than foundation work.
+On Linux, Starkad is already ahead of Elgato simply by existing natively. For the
+validated MK.2 target it is a practical replacement today; the limitations table and
+root `roadmap.md` are the authoritative current list.
 
 ## 2. Feature matrix
 
@@ -41,13 +41,13 @@ Legend: ✅ parity or better, ◐ partial, ✗ missing.
 | Switch profile action | ✅ | ✅ |
 | System actions (sleep/lock/screensaver) | ✅ | ✅ lock/sleep/logout/screensaver built-ins |
 | Plugin platform | ✅ marketplace | ✅ native JSON + Elgato SDK bridge |
-| Plugin marketplace / install UI | ✅ | ◐ install from git/zip/local, list + reload |
+| Plugin marketplace / install UI | ✅ | ◐ curated Browse links; install from git/zip/local, list + reload |
 | Icon library / custom key images | ✅ large library | ◐ 32 vector icons; per-key image path + drag-drop |
-| Property inspector | ✅ | ✅ label/icon/style/background/image/action fields |
+| Property inspector | ✅ | ◐ native key inspector; Elgato HTML property inspectors are not rendered |
 | Drag-and-drop action assignment | ✅ | ✅ palette-to-key and key-to-key swap |
 | Key press/release semantics for plugins | ✅ | ✅ key_down/key_up |
 | Brightness control | ✅ | ✅ hardware feature report |
-| Screensaver on idle | ✅ | ✅ configurable, clock face, wake on press |
+| Screensaver on idle | ✅ | ✅ clock/image/GIF/slideshow/video, preview, wake restore |
 | Firmware update | ✅ | ✗ (read-only reporting) |
 | Launch at login | ✅ | ✅ desktop autostart entry |
 | Multi-device management | ✅ | ◐ serial preference; no device picker UI |
@@ -70,8 +70,8 @@ Where Starkad is stronger:
 - No account, no telemetry, no cloud dependency.
 
 Where Elgato is stronger:
-- Action library breadth and search, drag-and-drop, icon library, per-app profiles,
-  multi-action editor maturity, marketplace.
+- Action library breadth and search, a richer icon library, Marketplace install and
+  rendered property inspectors.
 
 This pass improved hierarchy and readability (larger type scale, higher secondary
 contrast, clearer selection ring, deck bezel/plate, equal-weight inspector actions),
@@ -226,8 +226,10 @@ Remaining structural work:
 - Screenshots rendered at 1362×851 and at 125% scale; text confirmed crisp by review.
 - Hardware: MK.2 opens, firmware/serial read, brightness and all 15 key images written.
 
-## 7. Recommended roadmap
+## 7. Roadmap
 
-P0: property inspector for Elgato plugins, dial rotation and touch strip.
-P1: firmware update, marketplace-style plugin browser, profile export/import.
-P2: Windows/macOS transports via hidapi, cloud-free sync.
+This section is historical. The current release checklist and v2 plan live in
+[`../roadmap.md`](../roadmap.md). The highest-value remaining work is per-key
+gestures in the inspector, dial/touch support, out-of-box Wayland setup, portable
+file flows, plugin property inspectors, keyboard-complete editing, and undo
+history.

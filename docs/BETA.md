@@ -10,14 +10,16 @@ Build a relocatable tarball:
 
 ```sh
 ./scripts/package.sh
-tar -xzf dist/starkad-0.2.0-beta1-linux-x86_64.tar.gz
-./starkad-0.2.0-beta1-linux-x86_64/bin/starkad
+arch="$(uname -m)"
+tar -xzf "dist/starkad-0.2.0-beta1-linux-$arch.tar.gz"
+./starkad-0.2.0-beta1-linux-$arch/bin/starkad
 ```
 
 To add a desktop entry for the extracted tree, run:
 
 ```sh
-./starkad-0.2.0-beta1-linux-x86_64/share/starkad/scripts/install-desktop.sh
+arch="$(uname -m)"
+./starkad-0.2.0-beta1-linux-$arch/share/starkad/scripts/install-desktop.sh
 ```
 
 The extracted tree is self-contained: assets, reference plugins, the Elgato
@@ -60,7 +62,8 @@ unreadable" and shows the udev instruction when permissions are the problem.
 2. Press a key and confirm the editor selection follows the hardware.
 3. Bind a shell command, a hotkey and a multi action; run each with Test.
 4. Change brightness; unplug/replug the deck and confirm it reconnects.
-5. Open Plugins, run the bundled Clock or system monitor, then restart Starkad.
+5. Open Plugins, browse the curated plugin sources, start the bundled Clock or
+   system monitor, then restart Starkad.
 6. Open the action dock; assign by click and by keyboard (`Tab`, arrows,
    `Enter`).
 7. Set an app match, focus that application, and confirm profile switching.
@@ -73,7 +76,7 @@ unreadable" and shows the udev instruction when permissions are the problem.
    desktop entry (after `install-desktop.sh`), the tray, or the binary. Quit
    from Settings → System or `Ctrl+Q`.
 10. Run `./bin/starkad --help`, `--screenshot /tmp/starkad.png --no-device` and
-    `--selftest` to check the packaged CLI.
+    `--selftest` (133 checks) to verify the packaged CLI.
 11. Back up the config from **Import & Export → Configuration Backup**, or run
     `./bin/starkad --backup-config /tmp/starkad-config.json`. Restore with
     `--restore-config PATH` while the editor is closed.

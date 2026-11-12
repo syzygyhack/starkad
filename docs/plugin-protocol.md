@@ -6,8 +6,9 @@ examples use Python 3.
 
 ## Manifest
 
-Place a plugin in a directory under the configured plugin directory (default:
-`<starkad-root>/plugins`). The directory must contain `manifest.json`:
+Place a plugin in a directory under the configured plugin directory. The default
+is `${XDG_DATA_HOME:-~/.local/share}/starkad/plugins`; bundled reference plugins
+are seeded there on first run. The directory must contain `manifest.json`:
 
 ```json
 {
@@ -97,9 +98,10 @@ with `Actions`, `CodePath` and `UUID`), synthesizes a native manifest that runs
   `logMessage` and `openUrl` back to Starkad;
 - answers `getSettings` and `setSettings` with `didReceiveSettings`, so SDK
   plugins that render from persisted settings (the common SDK v2 pattern) work;
-- persists global settings per plugin under
-  `~/.cache/starkad/elgato_global_<uuid>.json` and answers
-  `getGlobalSettings`/`setGlobalSettings`;
+- persists per-plugin settings under
+  `~/.config/starkad/elgato_settings_<uuid>.json` and global settings under
+  `~/.config/starkad/elgato_global_<uuid>.json`, answering
+  `getSettings`/`setSettings` and `getGlobalSettings`/`setGlobalSettings`;
 - runs a single-threaded select() loop over stdin and the plugin socket, so a
   stalled plugin or a closed socket cannot deadlock the adapter.
 
