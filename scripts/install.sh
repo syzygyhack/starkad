@@ -31,6 +31,7 @@ find "$share/plugins" -name '*.pyc' -delete
 install -d "$share/extensions"
 cp -r "$root/extensions/." "$share/extensions/"
 install -m 644 "$root/README.md" "$share/README.md"
+install -m 644 "$root/LICENSE" "$share/LICENSE"
 install -m 644 "$root/roadmap.md" "$share/roadmap.md"
 install -d "$share/docs"
 cp "$root/docs/"*.md "$share/docs/"

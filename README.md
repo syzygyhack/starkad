@@ -207,6 +207,14 @@ only a minimal sanitized config when the report needs it.
 - Keyboard traversal covers the deck, pages/profiles and action dock; other
   controls are primarily mouse-driven.
 
+## License
+
+Starkad is released under the MIT License. See [`LICENSE`](LICENSE).
+
+Bundled third-party assets retain their own licenses: the Inter font is under
+the SIL Open Font License 1.1 (see `assets/fonts/README.md`), and the bundled
+Elgato sample plugin retains its MIT copyright notice in its source.
+
 ## Documentation
 
 - [`docs/BETA.md`](docs/BETA.md) — packaged release, validation checklist, bug reports.
