@@ -606,11 +606,14 @@ class Bridge:
     def _inspector_url_path(self):
         return os.path.join(CACHE_DIR, f"elgato_inspector_{self.plugin_uuid}.url")
 
-    def start_inspector(self):
+    def clear_inspector_url(self):
         try:
             os.unlink(self._inspector_url_path())
         except OSError:
             pass
+
+    def start_inspector(self):
+        self.clear_inspector_url()
         if not any(isinstance(a.get("PropertyInspectorPath"), str) and a.get("PropertyInspectorPath")
                    for a in self.manifest.get("Actions") or []) and not self._inspector_relpath(""):
             return
@@ -1127,6 +1130,9 @@ class Bridge:
         self.port = srv.getsockname()[1]
         conn = None
         try:
+            # Remove a URL left by an unclean previous bridge before the host
+            # can treat it as live while this process is still starting.
+            self.clear_inspector_url()
             if not self.start_plugin():
                 return 1
             srv.settimeout(20)
