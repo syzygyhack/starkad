@@ -28,7 +28,9 @@ Runtime packages and backend choices are listed in the README and
 [`REFERENCE.md`](REFERENCE.md#desktop-integration). For GNOME/KDE Wayland input,
 install `ydotool` and ensure its daemon/socket is running; `wtype` is for
 wlroots. Elgato plugins need Node.js/npm. Tray support needs `python3-gi`, GTK 3
-introspection and an AppIndicator runtime. Video needs `ffmpeg`.
+introspection and an AppIndicator runtime. The optional plugin-inspector window
+uses `python3-gi` plus `gir1.2-webkit2-4.1`; without it Starkad falls back to the
+system browser. Video needs `ffmpeg`.
 
 ## Deck permissions
 
@@ -94,7 +96,8 @@ is closed; there is no runtime Settings field for it.
 - Dial rotation and touch strips are not mapped; dial presses are decoded on
   Plus and Studio. Neo touch keys are not mapped.
 - Firmware updates are read-only; the installed version is reported.
-- Elgato property inspectors are JSON fields, not rendered HTML.
+- Elgato HTML property inspectors open in an optional WebKit window or the
+  system browser, not inside the Starkad window.
 - Video requires `ffmpeg`; audio is ignored and playback is fixed at 8 fps.
   Hardware long-run and wake teardown still need a dedicated pass.
 - Windows and macOS transports are design targets only.

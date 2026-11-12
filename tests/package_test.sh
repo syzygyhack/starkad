@@ -17,6 +17,7 @@ tar -xzf "$archive" -C "$tmp"
 [ -f "$pkg/share/starkad/roadmap.md" ]
 [ -f "$pkg/share/starkad/docs/REFERENCE.md" ]
 [ -x "$pkg/share/starkad/scripts/elgato_bridge.py" ]
+[ -x "$pkg/share/starkad/scripts/starkad_inspector.py" ]
 [ -f "$pkg/share/starkad/plugins/clock/manifest.json" ]
 [ -f "$pkg/udev/70-starkad.rules" ]
 [ -d "$pkg/share/starkad/extensions/starkad-focus@starkad" ]

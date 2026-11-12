@@ -40,6 +40,7 @@ sudo apt install libsdl2-2.0-0 libx11-6 libxtst6 libxss1 libpulse0 \
   libdbus-1-3 libasound2 python3
 sudo apt install nodejs npm   # Elgato plugins only
 sudo apt install ydotool      # GNOME/KDE Wayland input
+sudo apt install python3-gi gir1.2-webkit2-4.1  # optional in-app inspector window
 ```
 
 Optional tools are detected at runtime: `wtype` (wlroots), `xdotool`, `wpctl`,
@@ -110,9 +111,10 @@ to `~/.cache/starkad/elgato_bridge.log`. Plugin stdout is reserved for JSON.
 
 Elgato plugins are supported on a best-effort, tested-with-Node-samples basis.
 The adapter honors `CodePathLin` and `manifest.linux.json`, advertises the
-connected deck's real grid size, and opens HTML property inspectors in the
-system browser with a local WebSocket bridge. Platform-specific native binaries,
-dial/touch events and absent SDK modules are not covered.
+connected deck's real grid size, and opens HTML property inspectors in a small
+WebKit window when `python3-gi`/WebKitGTK is available, falling back to the
+system browser. Platform-specific native binaries, dial/touch events and absent
+SDK modules are not covered.
 Native plugin contract and settings: [`docs/REFERENCE.md`](docs/REFERENCE.md).
 
 ## Hardware
@@ -206,8 +208,8 @@ only a minimal sanitized config when the report needs it.
   supported.
 - Hold/double/repeat are trigger events, not per-key action slots; the normal
   action remains additive.
-- Elgato HTML property inspectors open in the system browser, not inside the
-  Starkad window.
+- Elgato HTML property inspectors open in an optional WebKit window (or the
+  system browser), not inside the Starkad window.
 - No firmware update support.
 - StreamController's Python plugin API is not supported.
 - Keyboard traversal covers the deck, pages/profiles and action dock; other

@@ -4,7 +4,6 @@ import "core:os"
 import "core:fmt"
 import "core:strings"
 import "vendor:sdl2"
-import "starkad:actions"
 import "starkad:config"
 import "starkad:plugins"
 import "starkad:render"
@@ -824,7 +823,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		if len(inspector_context) > 0 {
 			if url := plugins.plugin_inspector_url(p, inspector_context, act.plugin_action); len(url) > 0 {
 				opened := ui_button(app, x, yy + 124, w, 30, "Open plugin inspector", "puzzle")
-				if opened { _ = actions.open_external(url) }
+				if opened { app_open_inspector(app, url) }
 				return 166
 			}
 		}

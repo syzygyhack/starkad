@@ -33,8 +33,9 @@ actions.
 - [x] Mirabox 293S experimental driver ported from StreamController.
 - [ ] Ulanzi D200 driver; its keep-alive, image-window and zip-framing protocol
       is not a small transport variant.
-- [x] Browser-hosted HTML property inspectors with a local WebSocket bridge.
-- [ ] Embedded property inspector UI inside the native window.
+- [x] HTML property inspectors with a local WebSocket bridge; optional WebKit
+      window with browser fallback.
+- [ ] Embed the inspector inside the native Starkad window.
 
 ## Code-quality debt
 

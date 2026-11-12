@@ -320,8 +320,9 @@ The bridge persists per-plugin settings under
 `getSettings`/`setSettings` and `getGlobalSettings`/`setGlobalSettings`. It
 prefers `CodePathLin`, merges an optional `manifest.linux.json` overlay, and
 advertises the connected deck's real grid size. HTML property inspectors are
-served by the bridge on localhost and opened in the system browser from the key
-inspector. Dial/touch events are not supported. Platform-specific native
+served by the bridge on localhost and opened from the key inspector in a small
+WebKit window when `python3-gi`/WebKitGTK is available; otherwise Starkad falls
+back to the system browser. Dial/touch events are not supported. Platform-specific native
 binaries and SDK modules absent from the host may prevent a plugin from running
 unchanged. Settings can also be edited as JSON in Starkad's inspector.
 

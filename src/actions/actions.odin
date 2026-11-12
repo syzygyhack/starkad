@@ -46,6 +46,12 @@ spawn :: proc(command: []string) -> bool {
 	return spawn_env(command, nil)
 }
 
+// spawn_argv is the public form for callers outside this package; it runs the
+// command without a shell and reaps it on a worker thread.
+spawn_argv :: proc(command: []string) -> bool {
+	return spawn(command)
+}
+
 @(private)
 spawn_env :: proc(command, env_list: []string) -> bool {
 	desc := os.Process_Desc{command = command, env = env_list}

@@ -1459,6 +1459,18 @@ app_selected_key :: proc(app: ^App) -> ^config.Key {
 	return config.find_key(page, app.selected_key)
 }
 
+app_open_inspector :: proc(app: ^App, url: string) {
+	if app != nil && len(app.root) > 0 {
+		help := fmt.tprintf("%s/scripts/starkad_inspector.py", app.root)
+		if os.exists(help) {
+			if actions.spawn_argv([]string{"python3", help, "--parent", fmt.tprintf("%d", os.get_pid()), url}) {
+				return
+			}
+		}
+	}
+	_ = actions.open_external(url)
+}
+
 app_context :: proc(app: ^App, key: ^config.Key) -> string {
 	prof := app_profile(app)
 	page := app_page(app)
