@@ -1127,7 +1127,6 @@ class Bridge:
         self.port = srv.getsockname()[1]
         conn = None
         try:
-            self.start_inspector()
             if not self.start_plugin():
                 return 1
             srv.settimeout(20)
@@ -1136,6 +1135,9 @@ class Bridge:
             ws_handshake(conn)
             conn.settimeout(None)
             self.conn = conn
+            # Do not publish an inspector URL until the plugin has actually
+            # connected; a missing CodePath would otherwise flash a dead button.
+            self.start_inspector()
             log("plugin connected on port", self.port)
             stdin_fd = sys.stdin.fileno()
             while not self.closed:
