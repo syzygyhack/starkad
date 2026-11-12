@@ -449,9 +449,21 @@ plugin_clear_display :: proc(host: ^Plugin_Host, ctx: string) {
 	if host == nil { return }
 	for p in host.plugins {
 		sync.mutex_lock(&p.mutex)
-		if d, ok := p.display[ctx]; ok {
+		stored_key := ""
+		d: Plugin_Display
+		found := false
+		for k, value in p.display {
+			if k == ctx {
+				stored_key = k
+				d = value
+				found = true
+				break
+			}
+		}
+		if found {
 			append(&p.garbage, Display_Garbage{title = d.title, subtitle = d.subtitle, icon = d.icon, image = d.image})
-			delete_key(&p.display, ctx)
+			delete_key(&p.display, stored_key)
+			if len(stored_key) > 0 { delete(stored_key) }
 		}
 		sync.mutex_unlock(&p.mutex)
 	}
@@ -545,7 +557,16 @@ plugin_deactivate :: proc(host: ^Plugin_Host, plugin_id, ctx: string) {
 		return
 	}
 	sync.mutex_lock(&p.mutex)
-	delete_key(&p.contexts, ctx)
+	stored_key := ""
+	stored_action := ""
+	for k, v in p.contexts {
+		if k == ctx { stored_key = k; stored_action = v; break }
+	}
+	if len(stored_key) > 0 {
+		delete_key(&p.contexts, stored_key)
+		delete(stored_key)
+		delete(stored_action)
+	}
 	sync.mutex_unlock(&p.mutex)
 	_ = send_message(p, Host_Message{kind = "will_disappear", ctx = ctx})
 }

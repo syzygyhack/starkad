@@ -25,12 +25,19 @@ if [ -z "$LDCONFIG" ]; then
   echo "error: ldconfig not found (install libc-bin)." >&2
   exit 1
 fi
+arch_tag=""
+case "$(uname -m)" in
+  x86_64) arch_tag="x86-64" ;;
+  i?86) arch_tag="i386" ;;
+  aarch64) arch_tag="AArch64" ;;
+  arm*) arch_tag="ARM" ;;
+esac
 link_runtime() {
   local soname="$1" linkname="$2"
   local path
-  path="$("$LDCONFIG" -p 2>/dev/null | awk -v n="$soname" '$1 == n { print $NF; exit }')"
+  path="$("$LDCONFIG" -p 2>/dev/null | awk -v n="$soname" -v a="$arch_tag" '$1 == n && (a == "" || index($0, a)) { print $NF; exit }')"
   if [ -z "$path" ]; then
-    echo "error: $soname not found. Install the runtime package (e.g. libsdl2-2.0-0, libx11-6, libxtst6)." >&2
+    echo "error: $soname not found for $(uname -m). Install the runtime package (e.g. libsdl2-2.0-0, libx11-6, libxtst6)." >&2
     exit 1
   fi
   ln -sf "$path" "lib/$linkname"

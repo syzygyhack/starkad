@@ -13,6 +13,7 @@ import select
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -60,10 +61,13 @@ def main():
     if not os.path.exists(os.path.join(PLUGIN, "manifest.json")):
         print("bridge_test: hello-world plugin not installed, skipping")
         return 0
+    env = os.environ.copy()
+    env["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="starkad-bridge-config-")
+    env["XDG_CACHE_HOME"] = tempfile.mkdtemp(prefix="starkad-bridge-cache-")
     proc = subprocess.Popen(
         [sys.executable, BRIDGE, PLUGIN],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        text=True, bufsize=1,
+        text=True, bufsize=1, env=env,
     )
     try:
         time.sleep(0.8)

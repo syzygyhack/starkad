@@ -323,6 +323,7 @@ class Bridge:
         except Exception:
             try:
                 self.proc.kill()
+                self.proc.wait(timeout=2)
             except Exception:
                 pass
 
@@ -408,6 +409,9 @@ class Bridge:
         return None
 
     def from_plugin(self, msg):
+        if not isinstance(msg, dict):
+            log("ignoring non-object plugin message")
+            return
         event = msg.get("event")
         ctx = msg.get("context") or ""
         payload = msg.get("payload")
@@ -418,6 +422,9 @@ class Bridge:
                 payload = json.loads(payload)
             except Exception:
                 payload = {}
+        if not isinstance(payload, dict):
+            log("ignoring non-object plugin payload")
+            return
         if event == self.register_event or event == "registerPlugin":
             self.registered = True
             log("plugin registered")
@@ -468,8 +475,16 @@ class Bridge:
             return
         if event == "setSettings":
             settings = settings_object(payload.get("settings", payload))
-            self.settings[ctx] = settings
-            self._save_settings()
+            if ctx:
+                self.settings[ctx] = settings
+                self._save_settings()
+                # Keep the host's key settings in sync so a later will_appear
+                # cannot overwrite the plugin's persisted values with stale JSON.
+                print(json.dumps({
+                    "type": "set_settings",
+                    "context": ctx,
+                    "settings_json": json.dumps(settings, separators=(",", ":")),
+                }), flush=True)
             return
         if event == "getSettings":
             self.reply_settings(ctx)
@@ -599,9 +614,15 @@ class Bridge:
             except Exception as e:
                 log("bad plugin json:", e)
                 continue
+            if not isinstance(msg, dict):
+                log("ignoring non-object plugin message")
+                continue
             if DEBUG:
                 log("from plugin:", msg.get("event"))
-            self.from_plugin(msg)
+            try:
+                self.from_plugin(msg)
+            except Exception as exc:
+                log("plugin dispatch failed:", exc)
 
     def handle_stdin(self, chunk):
         if len(self.stdin_buf) + len(chunk) > MAX_STDIN_LINE:
@@ -618,7 +639,12 @@ class Bridge:
                 msg = json.loads(line.decode("utf-8"))
             except Exception:
                 continue
-            self.host_message(msg)
+            if not isinstance(msg, dict):
+                continue
+            try:
+                self.host_message(msg)
+            except Exception as exc:
+                log("host dispatch failed:", exc)
             self.flush_outbox()
 
     def run(self):
@@ -627,56 +653,57 @@ class Bridge:
         srv.bind(("127.0.0.1", 0))
         srv.listen(1)
         self.port = srv.getsockname()[1]
-        if not self.start_plugin():
-            return 1
-        srv.settimeout(20)
+        conn = None
         try:
+            if not self.start_plugin():
+                return 1
+            srv.settimeout(20)
             conn, _ = srv.accept()
-        except Exception as e:
-            log("plugin did not connect:", e)
-            self.stop_plugin()
+            conn.settimeout(10)
+            ws_handshake(conn)
+            conn.settimeout(None)
+            self.conn = conn
+            log("plugin connected on port", self.port)
+            stdin_fd = sys.stdin.fileno()
+            while not self.closed:
+                try:
+                    readable, _, _ = select.select([conn, stdin_fd], [], [], 1.0)
+                except (OSError, ValueError):
+                    break
+                if stdin_fd in readable:
+                    try:
+                        chunk = os.read(stdin_fd, 65536)
+                    except OSError:
+                        break
+                    if not chunk:
+                        break
+                    self.handle_stdin(chunk)
+                if conn in readable:
+                    try:
+                        data = conn.recv(65536)
+                    except OSError as e:
+                        log("recv failed:", e)
+                        break
+                    if not data:
+                        break
+                    self.handle_ws_data(data)
+            return 0
+        except Exception as exc:
+            log("bridge failed:", exc)
             return 1
         finally:
             try:
                 srv.close()
-            except Exception:
+            except OSError:
                 pass
-        conn.settimeout(10)
-        try:
-            ws_handshake(conn)
-        except Exception as e:
-            log("handshake failed:", e)
-            self.stop_plugin()
-            return 1
-        conn.settimeout(None)
-        self.conn = conn
-        log("plugin connected on port", self.port)
-        stdin_fd = sys.stdin.fileno()
-        while not self.closed:
-            try:
-                readable, _, _ = select.select([conn, stdin_fd], [], [], 1.0)
-            except (OSError, ValueError):
-                break
-            if stdin_fd in readable:
+            if conn is not None:
                 try:
-                    chunk = os.read(stdin_fd, 65536)
+                    conn.close()
                 except OSError:
-                    break
-                if not chunk:
-                    break
-                self.handle_stdin(chunk)
-            if conn in readable:
-                try:
-                    data = conn.recv(65536)
-                except OSError as e:
-                    log("recv failed:", e)
-                    break
-                if not data:
-                    break
-                self.handle_ws_data(data)
-        self.stop_plugin()
-        log("bridge stopped")
-        return 0
+                    pass
+            self.conn = None
+            self.stop_plugin()
+            log("bridge stopped")
 
 
 if __name__ == "__main__":

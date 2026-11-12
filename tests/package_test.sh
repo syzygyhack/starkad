@@ -3,11 +3,11 @@
 # the source tree or a physical deck.
 set -eu
 cd "$(dirname "$0")/.."
-SKIP_BUILD=1 sh scripts/package.sh >/dev/null
+package_output="$(SKIP_BUILD=1 sh scripts/package.sh)"
+archive="$(printf '%s\n' "$package_output" | sed -n 's/^package: //p' | tail -1)"
+[ -n "$archive" ] && [ -f "$archive" ]
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/starkad-package-test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
-arch="$(uname -m)"
-archive="$(ls -1 dist/starkad-*-linux-"$arch".tar.gz | sort | tail -1)"
 pkg="$tmp/$(basename "$archive" .tar.gz)"
 tar -xzf "$archive" -C "$tmp"
 [ -x "$pkg/bin/starkad" ]
