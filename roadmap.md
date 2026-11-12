@@ -1,200 +1,68 @@
 # Starkad roadmap
 
-Status: `0.2.0-beta1` is feature-complete for the current beta. This document
-tracks the release fixes for beta2 and the larger v2 direction. Historical
-Phase 2 detail remains in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Current target: a beta2 tag on Debian 13/GNOME/X11/MK.2. This file tracks open
+work and longer-range direction, not completed history. Historical phase plans
+are preserved in git.
 
-## Product position
+## Product boundaries
 
-Starkad is a native Linux editor and USB Stream Deck controller. It is not a
-web admin panel, a cloud service, or a Companion-compatible runtime. The
-benchmark is Elgato Stream Deck 6.x on Debian/GNOME/X11, with honest support for
-Wayland and non-MK.2 hardware where the protocol allows it.
+Starkad is a local Linux editor and USB Stream Deck controller, not a web admin
+panel, cloud service or Companion runtime. Keep the native Odin/SDL2 core, avoid
+shell interpolation for the safe Open action, never silently rewrite config, and
+never expose unauthenticated remote control. Every persisted field needs an
+owned load/normalize/clone/free story; automated tests never run destructive
+actions.
 
-Principles:
+## Beta2 open work
 
-- Native core: Odin + SDL2; Python stdlib Elgato bridge; optional external
-  tooling only where it is replaceable.
-- Safe by default: no shell interpolation for `open`, no silent config
-  rewrites, no unauthenticated remote control.
-- Every persisted field has a load/normalize/clone/free story.
-- Every UI slice ships with a hardware-free selftest path and a screenshot at
-  1100x680/135% and 1600x1000/135%.
-- Never execute destructive/system actions in automated tests.
-
-## Release beta2 — fix list
-
-These are the remaining review findings before the next beta tag.
-
-### Correctness and safety
-
-- [x] Key-image edits refresh immediately and validate image paths.
-- [x] Replacing an image at the same path reloads it instead of reusing stale
-      pixels.
-- [x] Elgato plugins use the newest installed Node, including Volta, nvm and
-      fnm; `STARKAD_NODE` wins.
-- [x] Plugin status distinguishes READY from RUNNING/FAILED and offers
-      `Info → Start`.
-- [x] Trigger key numbers agree with the inspector (1-based display, 0-based
-      storage).
-- [x] Packaged Back preset performs a real back action.
-- [x] Export refuses an existing destination, resolves `..` and symlinked
-      parents without opening a FIFO, publishes with atomic no-replace
-      `link(2)`, protects the live config and every `.bak` backup name, syncs
-      the directory, and writes bundles 0600.
-- [x] Failed pre-save backups abort config replacement instead of silently
-      continuing.
-- [x] Typing, Browse and drag-and-drop all use the same image-assignment path,
-      invalidating decoded and failed-image caches.
-- [x] A screensaver wake consumes the whole wake gesture, so its key-up cannot
-      arm a double-tap.
-- [x] Error toasts show a close icon and red status for failure messages.
-- [x] The trigger editor's clipped helper line was removed; the footer carries
-      the scroll affordance.
-- [x] With a custom image active, the ICON section marks the icon as hidden and
-      removes the misleading Choose icon button.
-- [x] Profile bundles preserve `app_match`; README states that image paths are
-      machine-local and plugin settings JSON may contain credentials.
-- [x] Export opens a native save picker when the path field is empty; a typed
-      path remains available for scripted export.
-- [ ] Restore still needs an in-app backup picker and a restart-aware apply
-      flow.
-- [ ] Keyboard traversal must work inside Settings, Triggers, Plugins and the
-      inspector.
-
-### UI/UX polish
-
-- [x] Sidebar add controls: New profile and New page now share the same
-      above-the-list placement and button size.
-- [x] Plugin count moved from the deck stage to the Plugins toolbar button.
-- [x] “At a glance” cells show a chevron affordance.
-- [x] Interface scale shows one current percentage; the duplicate endpoint
-      labels were removed.
-- [x] Doctor rows collapse when they have no hint; status dots are larger.
-- [ ] Trigger editor should reserve bottom padding and use the full left column
-      for trigger selection.
-- [ ] Fix the duplicate Close/X affordance pattern only if it becomes a
-      discoverability problem; consistency is otherwise acceptable.
-
-### Extension and hardware validation
-
-- [ ] Validate the Elgato bridge against Marketplace plugins beyond the
-      bundled samples.
+- [ ] In-app backup restore picker and restart-aware apply flow.
+- [ ] Keyboard traversal inside Settings, Triggers, Plugins and the inspector.
+- [ ] Trigger editor: reserve bottom padding and use the full left column.
+- [ ] Validate the Elgato bridge against Marketplace plugins beyond bundled
+      samples.
 - [ ] Physical MK.2 soak: hotplug, sleep/wake, screensaver wake, brightness
-      restore.
-- [ ] Add a one-command diagnostics bundle for beta reports.
-- [ ] Rebuild and package for beta2 after the remaining UI and hardware items
-      are closed.
+      restore, video teardown.
+- [ ] One-command diagnostics bundle for beta reports.
+- [ ] Rebuild and package after the remaining UI/hardware items close.
 
-## Code-quality hardening
+## Code-quality debt
 
-Open-source readiness work from the code-quality reviews. These are not new
-features; they are the contracts a contributor needs to trust.
-
-- [x] Plugin startup closes both pipe pairs when the interpreter is missing and
-      frees a grouped command on process-start failure.
-- [x] Plugin status is read through a mutex-protected snapshot; retry/backoff
-      and error updates use the same lock.
-- [x] Export publishes atomically with `link(2)`, is FIFO-safe, normalizes
-      symlinked parents and protects all automatic backup names.
-- [x] Save picker and image picker results resolve captured object identities,
-      not mutable array positions.
-- [x] Toast severity is explicit (`app_toast_error`), not inferred from message
-      prefixes.
-- [x] Subprocess capture is nonblocking, deadline-bound, output-capped, reaps
-      its child, and frees its buffer.
-- [x] Elgato bridge caps handshake, frame, RX, fragment, stdin and outbox sizes;
-      sends have a timeout; settings writes are atomic and 0600.
-- [x] `last_key_count` is clamped; hidraw discovery is not capped at 31;
-      image removal uses the shared setter; bundle export syncs its directory;
-      package filenames derive the build architecture.
-- [ ] Replace the mixed literal/owned live-config string model with one owned
-      representation and replacement/destruction helpers.
-- [ ] Split the App module's persistence, process supervision, input and bundle
+- [ ] Replace mixed literal/owned live-config strings with one owned model and
+      replacement/destruction helpers.
+- [ ] Split App persistence, process supervision, input and bundle
       responsibilities into cohesive services with explicit mutation APIs.
 - [ ] Add failure-path regressions for descriptor leaks, stalled children,
       malformed bridge frames, picker deletion/reordering and export races.
-- [ ] Audit remaining ignored cleanup/write errors and document the intentional
-      best-effort ones.
+- [ ] Audit ignored cleanup/write errors and document intentional best-effort
+      cases.
 
-## v2 — bigger ideas
+## v2 direction
 
-Ordered by leverage, not by ease. Items 1–3 remove the largest daily friction;
-items 4–7 unlock the ecosystem.
+Ordered by leverage, not effort:
 
-### 1. Per-key gestures in the inspector
+1. **Per-key gestures.** Put Hold/Double/Repeat action slots in the inspector
+   with timing preview, removing the numeric trigger-key detour.
+2. **Dial and touch support.** Encoder rotation, touch tap/swipe and per-dial
+   screens for Plus/Studio, using the normal executor and variables.
+3. **Out-of-box Wayland.** Guided portal/uinput setup, permission test, udev
+   helper and clear XWayland fallback.
+4. **Native file flows.** In-app restore, image drop, crop/fit and final-key
+   preview. Export already uses a save dialog.
+5. **Plugin property inspectors.** Render manifest settings or host Elgato
+   inspectors; accept dropped `.streamDeckPlugin` packages.
+6. **Keyboard-complete editor.** Tab order, focus rings and keyboard control for
+   sliders/segments, with focus restoration after modals.
+7. **Multi-level undo/history.** Named operations for key, page/profile, import
+   and preset changes, with redo.
+8. **Keep Open separate from Run command.** Open stays the safe launcher; Run
+   command remains the shell escape hatch. A unified palette wrapper is optional.
+9. **Multi-deck and remote surfaces.** Per-surface offset/rotation/startup page,
+   localhost/Tailscale-only press API with an explicit token, optional emulator.
+10. **Reliability budgets.** Long-session CPU/memory targets, plugin crash
+    isolation, config journaling, startup budget and repeatable hardware soak.
 
-Move hold, double-tap and repeat out of the Triggers modal and onto the key
-itself: a “Press · Hold · Double” section with action slots and a visible
-gesture timing preview. Removes the numeric key-index detour and the most
-awkward flow in the app.
+## Next slice
 
-### 2. Dial rotation and touch strip for Plus and Studio
-
-Owners of Plus/Studio currently lose half their hardware. Implement encoder
-rotation, touch tap/swipe and per-dial screens with the same action executor
-and variable state model. Keep unsupported models explicitly marked until
-hardware-verified.
-
-### 3. Wayland that works out of the box
-
-Guided uinput/portal setup from Setup Check, with a one-click udev rule,
-permission test, and clear XWayland fallback. Keyboard, text injection and focus
-should not require the user to read a wiki page.
-
-### 4. Native file flows and image editing
-
-In-app restore from backup, drag-and-drop images onto the inspector, crop/fit
-controls, and an image preview thumbnail. Export already uses a native save
-dialog when the path field is empty. Image application should show the final key
-face before it is sent to the deck.
-
-### 5. Plugin property inspectors and Marketplace install
-
-Render plugin settings as a real form from the manifest, or host the Elgato
-property inspector in a controlled webview. Accept a dropped
-`.streamDeckPlugin` on the Plugins modal. This is the single biggest unlock for
-Marketplace plugins; raw JSON settings remain an advanced fallback.
-
-### 6. Keyboard-complete editor
-
-Tab order through every field and control, arrow keys on sliders and segmented
-controls, focus rings everywhere, and a visible focus restoration path when a
-modal closes. The deck already has this; the surrounding editor should match.
-
-### 7. Multi-level undo and edit history
-
-Replace the single preset undo slot with a real stack for key edits, profile/
-page changes, imports and plugin-preset application. Show a compact history
-list with named operations and a redo path.
-
-### 8. Action model consolidation
-
-Keep `Open` and `Run command` as separate user-facing actions:
-
-- `Open` is the safe launcher: URLs, apps and folders, `~` expansion, no shell.
-- `Run command` is arbitrary `/bin/sh`, with quoting and environment access.
-
-Consider a single “Run” action only as a palette presentation wrapper, not as a
-backend merge. Packaged presets should use `Open` for anything that is not
-inherently a shell operation.
-
-### 9. Multi-deck and remote surfaces
-
-Multiple decks with per-surface offset, rotation and startup page; a localhost/
-Tailscale-only remote press API with explicit token; optional browser emulator.
-No unauthenticated network control and no server-side config.
-
-### 10. Reliability and performance budgets
-
-Long-session memory/CPU budgets, plugin crash isolation, config journaling,
-startup time targets, and a repeatable hardware soak. Make diagnostics
-copyable and comparable across beta reports.
-
-## Immediate next slice
-
-1. Finish every unchecked beta2 item.
-2. Re-run `tests/run_all.sh`, `tests/package_test.sh`, bridge test and `vet`.
-3. Retake the six Settings tabs, both inspector states, HOLD/variable triggers,
-   Plugins and Plugin library at 1600x1000/135%.
-4. Ask Fable/Codex for a final go/no-go on the beta2 snapshot.
+Close the beta2 checklist, run `tests/run_all.sh`, `tests/package_test.sh`, the
+bridge test and `odin check -vet`, then take the final Settings/inspector/
+trigger/plugin screenshots and get a Codex go/no-go.

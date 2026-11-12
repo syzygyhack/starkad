@@ -14,7 +14,7 @@ tar -xzf "$archive" -C "$tmp"
 [ -f "$pkg/share/starkad/assets/fonts/Inter-Regular.ttf" ]
 [ -f "$pkg/share/starkad/README.md" ]
 [ -f "$pkg/share/starkad/roadmap.md" ]
-[ -f "$pkg/share/starkad/docs/plugin-protocol.md" ]
+[ -f "$pkg/share/starkad/docs/REFERENCE.md" ]
 [ -x "$pkg/share/starkad/scripts/elgato_bridge.py" ]
 [ -f "$pkg/share/starkad/plugins/clock/manifest.json" ]
 [ -f "$pkg/udev/70-starkad.rules" ]
