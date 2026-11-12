@@ -11,6 +11,11 @@ import subprocess
 import sys
 import urllib.parse
 
+# NVIDIA/X11 WebKitGTK can fail to create a DMA-BUF renderer and leave the
+# window blank or absent. The software path is slower but reliable for a small
+# settings inspector; users can override this explicitly.
+os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+
 
 def fallback(url):
     try:
