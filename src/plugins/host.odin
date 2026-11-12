@@ -110,6 +110,13 @@ plugin_finish_stop :: proc(p: ^Plugin) {
 
 
 @(private)
+plugin_clear_inspector_url :: proc(p: ^Plugin) {
+	cache, cerr := os.user_cache_dir(context.temp_allocator)
+	if cerr != nil { return }
+	_ = os.remove(fmt.tprintf("%s/starkad/elgato_inspector_%s.url", cache, p.manifest.id))
+}
+
+@(private)
 plugin_executable_exists :: proc(name: string) -> bool {
 	if len(name) == 0 { return false }
 	if strings.contains(name, "/") { return os.exists(name) }
@@ -207,6 +214,7 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 	if p.stdin != nil { _ = os.close(p.stdin); p.stdin = nil }
 	if p.stdout != nil { _ = os.close(p.stdout); p.stdout = nil }
 	plugin_finish_stop(p)
+	plugin_clear_inspector_url(p)
 	stdin_r, stdin_w, perr := os.pipe()
 	if perr != nil {
 		return false
