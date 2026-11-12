@@ -25,6 +25,7 @@ cp -a plugins "$pkg/share/starkad/plugins"
 find "$pkg/share/starkad/plugins" -type d -name __pycache__ -prune -exec rm -rf {} +
 find "$pkg/share/starkad/plugins" -name '*.pyc' -delete
 cp -a docs "$pkg/share/starkad/docs"
+install -m 644 roadmap.md "$pkg/share/starkad/roadmap.md"
 cp -a extensions "$pkg/share/starkad/extensions"
 install -m 644 README.md "$pkg/share/starkad/README.md"
 install -d "$pkg/share/starkad/scripts"

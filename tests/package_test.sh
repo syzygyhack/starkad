@@ -12,6 +12,9 @@ pkg="$tmp/$(basename "$archive" .tar.gz)"
 tar -xzf "$archive" -C "$tmp"
 [ -x "$pkg/bin/starkad" ]
 [ -f "$pkg/share/starkad/assets/fonts/Inter-Regular.ttf" ]
+[ -f "$pkg/share/starkad/README.md" ]
+[ -f "$pkg/share/starkad/roadmap.md" ]
+[ -f "$pkg/share/starkad/docs/plugin-protocol.md" ]
 [ -x "$pkg/share/starkad/scripts/elgato_bridge.py" ]
 [ -f "$pkg/share/starkad/plugins/clock/manifest.json" ]
 [ -f "$pkg/udev/70-starkad.rules" ]

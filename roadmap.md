@@ -83,29 +83,8 @@ These are the remaining review findings before the next beta tag.
 - [ ] Physical MK.2 soak: hotplug, sleep/wake, screensaver wake, brightness
       restore.
 - [ ] Add a one-command diagnostics bundle for beta reports.
-- [x] Rebuild and package after the beta2 fix list is complete.
-
-## Codex roadmap-review delta
-
-A second review against the beta2 snapshot found these release concerns. They
-are folded into the checklist above where fixed.
-
-- **Export safety was the largest release risk.** The original exporter replaced
-  an existing path and could be pointed at the live config or `.bak`; the new
-  path check and 0600 bundles close that.
-- **Backup failure had to abort replacement**, not merely log. A save without a
-  recovery copy is not the promised behaviour.
-- **Image assignment had three entry points; only two invalidated caches.**
-  Drag-and-drop now shares the same validated helper.
-- **Wake gesture handling** must consume both down and up; otherwise the key-up
-  can arm a double-tap.
-- **Profile bundle app-match** was omitted; it is now carried through.
-- **Portable does not mean self-contained.** Absolute image paths and plugin
-  settings remain machine-local references and can contain secrets; this must
-  be explicit in the export UI/docs.
-- **Screenshot coverage:** the final beta2 evidence should include every Settings
-  tab, both inspector states, HOLD/variable triggers, Plugins and the Plugin
-  library at 1600x1000/135%, plus the 1100x680 minimum.
+- [ ] Rebuild and package for beta2 after the remaining UI and hardware items
+      are closed.
 
 ## Code-quality hardening
 
@@ -165,9 +144,10 @@ should not require the user to read a wiki page.
 
 ### 4. Native file flows and image editing
 
-Save dialogs for export, in-app restore from backup, drag-and-drop images onto
-the inspector, crop/fit controls, and an image preview thumbnail. Image
-application should show the final key face before it is sent to the deck.
+In-app restore from backup, drag-and-drop images onto the inspector, crop/fit
+controls, and an image preview thumbnail. Export already uses a native save
+dialog when the path field is empty. Image application should show the final key
+face before it is sent to the deck.
 
 ### 5. Plugin property inspectors and Marketplace install
 

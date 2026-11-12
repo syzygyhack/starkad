@@ -2,6 +2,7 @@
 # Build and run Starkad's regression probes.
 set -e
 cd "$(dirname "$0")/.."
+ODIN_BIN="${ODIN_BIN:-odin}"
 FLAGS="-collection:starkad=src -extra-linker-flags:-L$PWD/lib"
 TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/starkad-test.XXXXXX")"
 trap 'rm -rf "$TEST_ROOT"' EXIT HUP INT TERM
@@ -12,7 +13,7 @@ mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME"
 ./build.sh
 for t in config_test device_parse_test app_focus_test plugins_test multi_config_test audio_test uinput_test screensaver_test video_test vars_test presets_test plugin_presets_test bundle_test trigger_test; do
   echo "== $t"
-  odin run "tests/$t.odin" -file $FLAGS -out:"tests/$t"
+  "$ODIN_BIN" run "tests/$t.odin" -file $FLAGS -out:"tests/$t"
 done
 echo "== bridge_test"
 python3 tests/bridge_test.py

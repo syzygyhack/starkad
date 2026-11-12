@@ -43,7 +43,8 @@ overlay, graceful fallbacks, and settings a normal user can understand.
    - Frames are scaled/cropped/padded to the deck canvas by ffmpeg at 8 fps.
    - Same Cover/Contain/Stretch fit modes as images.
    - Missing ffmpeg shows a Settings warning and falls back to Clock.
-   - Video is opt-in; image/GIF modes never spawn ffmpeg.
+   - Video is opt-in. Ordinary images and GIFs decode in-process; only a
+     disposal-method-3 GIF may use ffmpeg as a fallback.
 
 The video process is started only when the screensaver activates (or Preview
 opens), reads one deck-sized RGBA frame at a time through a non-blocking pipe,
@@ -99,7 +100,7 @@ desktop-idle source yet, so it falls back to Starkad-only activity there.
 
 ## Configuration
 
-Add to `Settings` with `omitempty`:
+Configuration fields (all optional, persisted in `settings`):
 
 ```json
 {
@@ -107,28 +108,35 @@ Add to `Settings` with `omitempty`:
   "screensaver_mode": "clock",
   "screensaver_source": "",
   "screensaver_fit": "cover",
+  "screensaver_align": "content",
   "screensaver_interval": 30,
   "screensaver_brightness": 30,
   "screensaver_clock": true
 }
 ```
 
-Defaults: `clock`, `cover`, 30 seconds, clock overlay on for new installs.
+`screensaver_mode` is `clock`, `image`, `slideshow`, or `video`;
+`screensaver_align` is `content` (gapless) or `bezel`.
+
+Defaults: `clock`, `cover`, `content`, 30 seconds, clock overlay on for new
+installs.
 
 ## Settings UI
 
 The Settings modal has a Screensaver card:
 
 - Idle timeout slider (`Off` … 60 min).
-- Mode segmented: `Clock / Image / Slideshow`.
+- Mode segmented: `Clock / Image / Slideshow / Video`.
 - Image/GIF path, or slideshow folder path.
 - Fit segmented: `Cover / Contain / Stretch`.
 - Slideshow interval slider.
 - Separate screensaver brightness slider (1–100%).
 - Clock overlay toggle for image modes.
+- Alignment segmented: Gapless / Bezel-aware.
 - Status line showing the source error or a short description.
 
-No new modal. The card scrolls with Settings.
+The card scrolls with the Screensaver tab; Preview opens a modal. Other Settings
+modals do not block idle activation.
 
 ## Performance and limits
 
@@ -139,11 +147,12 @@ No new modal. The card scrolls with Settings.
 - GIFs using disposal method 3 are decoded through ffmpeg when available
   because stb 2.30's multi-frame history pointer is unsafe for that mode;
   without ffmpeg they use their first frame.
-- The Settings card has a **Preview** button for Image and Slideshow. It opens
-  a composed-deck preview and animates GIFs using the same frame timing as the
-  hardware screensaver.
-- Source files over 64 MiB, dimensions over 8192, or decoded animation data
-  over 256 MiB are rejected.
+- The Settings card has a **Preview** button for Image, Slideshow and Video. It
+  opens a composed-deck preview and animates GIFs/video using the same frame
+  timing as the hardware screensaver.
+- Source files over 64 MiB and dimensions over 8192 are rejected (falling back
+  to Clock). Animations over 300 frames or 256 MiB of decoded frame data fall
+  back to a static first frame rather than growing host memory without bound.
 - Slideshow mode decodes only the first frame of a GIF, avoiding a full
   animation cache per slide.
 - No composition or device writes while the screensaver is inactive.
@@ -169,16 +178,15 @@ future wallpaper-style mode.
 No files are saved on the deck. GIF frames live in host memory and each frame is
 encoded and streamed over HID; the device only holds its display image memory.
 Background/gallery slots exist but no animation playback command is documented.
-The normal 64 MiB source cap was too low for ordinary GIFs; decoded frame data
-now allows 256 MiB before falling back to the first frame.
 
 ## Implementation notes
 
 - The renderer composes a whole-deck RGBA canvas and slices it into contiguous
   key tiles before handing each tile to `device.set_key_image`.
 - Animated GIFs are decoded with stb_image's multi-frame API; frame delays are
-  clamped to 50–2000 ms and at most 300 frames are cached; disposal-3 and
-  over-300-frame GIFs fall back to their first frame.
+  clamped to 50–2000 ms and at most 300 frames are cached. Disposal-method-3
+  GIFs use ffmpeg when available and otherwise fall back to their first frame;
+  over-300-frame GIFs also use their first frame.
 - The deck brightness is set to `screensaver_brightness` on activation and
   restored to the saved normal brightness on wake, disconnect, or quit.
 - Source paths accept `~/`.

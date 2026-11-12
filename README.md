@@ -25,14 +25,18 @@ same protocol paths but are less exercised.
 - Variables in labels and on-labels, with `STARKAD_VAR_*` exposed to commands.
 - Clock, image, GIF, slideshow, and optional video screensavers composed across
   the whole deck.
-- Native JSON-stdio plugins plus an Elgato SDK adapter that runs existing Node
-  plugins over the Elgato WebSocket protocol.
+- Native JSON-stdio plugins plus a best-effort Elgato SDK adapter for Node
+  plugins. Platform-specific native binaries, rendered Elgato property
+  inspectors, and non-MK.2 registration geometry are not covered.
 - A setup check and doctor mode that report config, deck, udev, input, focus,
   Node, and optional-tool problems without modifying anything.
 
 ## Requirements
 
-- An Odin compiler and a C toolchain (the build uses the system linker).
+- Odin dev-2026-11a or a compatible development build, plus a C toolchain and
+  `ar`. Set `ODIN_BIN` if the compiler is not on `PATH`. If the vendored stb
+  archives are absent, Odin's `vendor/stb` directory must be writable so
+  `build.sh` can build them.
 - SDL2, libX11, libXtst, libXss, libpulse, libdbus, and ALSA runtime libraries.
 - Python 3 for the bundled plugins and the Elgato adapter.
 - Node.js for Elgato SDK plugins. npm is needed only when the plugin has a build
@@ -42,7 +46,7 @@ Optional tools are detected at runtime and shown in Settings:
 
 | Need | Preferred backend | Fallbacks |
 | --- | --- | --- |
-| Hotkeys / typing | `wtype` on Wayland | `ydotool`, `xdotool`, XTest |
+| Hotkeys / typing | `ydotool` on GNOME/KDE Wayland | `wtype` on wlroots, `xdotool`, XTest |
 | Volume / mute | libpulse (PulseAudio/PipeWire-pulse) | `wpctl`, `pactl`, `amixer` |
 | Media | native MPRIS over D-Bus | `gdbus`, `playerctl` |
 | Open | `xdg-open` | `gio` |
@@ -56,7 +60,7 @@ On Debian/Ubuntu:
 sudo apt install libsdl2-2.0-0 libx11-6 libxtst6 libxss1 libpulse0 \
   libdbus-1-3 libasound2 python3
 sudo apt install nodejs npm   # only for Elgato SDK plugins
-sudo apt install wtype        # Wayland hotkeys/typing
+sudo apt install ydotool      # GNOME/KDE Wayland; wtype works on wlroots
 ```
 
 ## Build and run
@@ -119,10 +123,14 @@ tar -xzf dist/starkad-0.2.0-beta1-linux-$(uname -m).tar.gz
 - App profiles use an **App Match (WM_CLASS)** value; enable app switching in
   Settings → Automation to activate them as focus changes.
 - The tray helper provides Show and Quit through StatusNotifierItem/AppIndicator
-  where available. It needs `python3-gi`; use `--no-tray` to disable it.
-- Plugin settings are JSON fields in the inspector. They are sent to the plugin
-  as its settings object; plugins that read settings on appear pick them up
-  immediately. Treat these fields as credentials when sharing configs.
+  where available. It needs `python3-gi`, GTK 3 introspection and an
+  AppIndicator runtime (`gir1.2-gtk-3.0` plus
+  `gir1.2-ayatanaappindicator3-0.1` or `gir1.2-appindicator3-0.1` on Debian);
+  use `--no-tray` to disable it.
+- Plugin settings are JSON fields in the inspector. Edits are sent as
+  `set_settings`; native plugins should handle that message for live updates,
+  otherwise the new settings apply on the next `will_appear`. Treat these fields
+  as credentials when sharing configs.
 - **Settings → System → Run check** (or `starkad --doctor`) reports setup
   problems; **Input Test** sends a real text string or hotkey through the active
   backend.
@@ -152,17 +160,25 @@ when needed, and each plugin is installed into the user plugin directory.
 Elgato manifests are adapted automatically; native Starkad manifests use the
 JSON-stdio protocol documented in `docs/plugin-protocol.md`.
 
+Installing a git or archive plugin may run npm lifecycle/build scripts before
+you ever press Start. Plugins execute with your user permissions. Install only
+trusted sources, and review a plugin's manifest and build scripts if it comes
+from outside the official samples. `git` is needed for git URLs; `curl` or
+`wget` is needed for remote archives; Python performs archive extraction.
+
 **Plugins → Browse** opens curated links to the Elgato Marketplace, Elgato's
 plugin samples, the Stream Deck SDK, and a community GitHub search. Downloading
 and installing remain explicit user actions; Starkad does not silently install
-from a link. Plugin cards show `READY` until first use; **Info → Start** loads
-one immediately and reports startup errors.
+from a link. Plugin cards show `READY` until the runtime is requested; **Info →
+Start** loads one immediately and reports startup errors.
 
 Native and Elgato plugins are supervised. Crashed plugins are restarted with
 backoff and their live contexts replayed. Adapter logs are written to
-`~/.cache/starkad/elgato_bridge.log`; plugin stdout/stderr goes to
-`~/.cache/starkad/plugins/<id>.log`. Plugin settings are JSON and may contain
-credentials, so treat exported bundles and copied reports accordingly.
+`~/.cache/starkad/elgato_bridge.log`; native plugin stderr goes to
+`~/.cache/starkad/plugins/<id>.log`. Plugin stdout is reserved for the JSON
+protocol and is consumed by the host; plugin `log` messages appear in the
+host's terminal/log output. Plugin settings are JSON and may contain credentials,
+so treat exported bundles and copied reports accordingly.
 
 ## Hardware support
 
@@ -176,13 +192,14 @@ credentials, so treat exported bundles and copied reports accordingly.
 | Stream Deck XL / XL V2 | `0x006c` / `0x008f` | 32 | Protocol implemented |
 | Stream Deck Plus | `0x0084` | 8 | Keys and dial presses decoded |
 | Stream Deck Pedal | `0x0086` | 3 | Input only |
-| Stream Deck Neo | `0x009a` | 8 | Keys and dial presses decoded |
+| Stream Deck Neo | `0x009a` | 8 | Keys only; touch controls not mapped |
 | Stream Deck Studio | `0x00aa` | 32 | Keys and dial presses decoded |
 
-The transport is isolated in `src/device/linux.odin`; the UI, renderer, config,
-and plugin protocol are platform-neutral. A Windows or macOS transport could
-implement the same `scan_devices`, `open_device`, `set_key_image`,
-`set_brightness`, and `drain_events` operations with hidapi.
+The device transport is isolated in `src/device/linux.odin`; the UI, renderer,
+config, and plugin protocol are platform-neutral. The device interface is the
+first portability boundary, but a Windows or macOS port would also need
+process supervision, POSIX signals/pipes, input injection, and desktop focus
+integrations replaced or abstracted.
 
 ## Configuration and recovery
 
@@ -232,7 +249,10 @@ python3 tests/bridge_test.py
 sh tests/mpris_test.sh
 ```
 
-Diagnostics never open the live deck or use the daily config:
+`--screenshot` and `--selftest` use an isolated fixture and never read or write
+the daily config. `--no-device` disables hardware access but otherwise runs a
+normal editor with the real configuration. `--log-file` only mirrors process
+output:
 
 ```sh
 ./starkad --screenshot out.png --modal settings --no-device --no-tray
@@ -250,7 +270,10 @@ Diagnostics never open the live deck or use the daily config:
   rule and replug. Settings reports “present but not readable” for permission
   failures.
 - **Hotkeys or typing do nothing on Wayland:** native Wayland clients ignore
-  XTest. Install `wtype` or `ydotool`; Settings shows the active backend.
+  XTest. On GNOME or KDE install `ydotool` and make sure its daemon/socket is
+  running; `wtype` only works on compositors that expose the virtual-keyboard
+  protocol. Settings shows the active backend, including the uinput fallback.
+  XWayland-only tools such as `xdotool` do not reach native Wayland clients.
 - **Elgato plugin shows READY but no display:** open **Info → Start**, check the
   error and `~/.cache/starkad/elgato_bridge.log`, and verify Node and the
   plugin's `CodePath`.
@@ -258,16 +281,17 @@ Diagnostics never open the live deck or use the daily config:
   needs `python3-gi`. Use `--no-tray` when the desktop has no tray host.
 - **No media control:** no MPRIS player is running. Media keys target the player
   that is actually playing and remember the last player.
-- **Audio:** `wpctl` is preferred; `pactl` and `amixer` are used when present.
+- **Audio:** native libpulse is preferred; `wpctl`, `pactl`, and `amixer` are
+  fallbacks.
 - **Video screensaver unavailable:** install `ffmpeg`; the rest of the app is
   unaffected.
 
 ## Limitations
 
 - Linux transport only in this build.
-- Touch strips and touch keys are not mapped; dial rotation is ignored. Dial
-  presses are decoded as virtual keys, and Plus/Neo/Studio support is labeled
-  experimental until hardware validation is complete.
+- Touch strips, Neo touch keys, and dial rotation are not mapped. Dial presses
+  are decoded on Plus and Studio; Neo has no dials. Plus/Neo/Studio support is
+  labeled experimental until hardware validation is complete.
 - Long press, hold, double tap, and repeat-while-held are trigger events, not
   per-key action slots. The normal key action remains additive unless set to
   none.
@@ -283,8 +307,9 @@ Diagnostics never open the live deck or use the daily config:
 
 ## Wayland notes
 
-- Native Wayland clients do not accept XTest. Starkad uses `wtype`, `ydotool`, or
-  an opt-in `/dev/uinput` path; it does not silently pretend XTest works.
+- Native Wayland clients do not accept XTest. Starkad uses `ydotool` on
+  GNOME/KDE, `wtype` on wlroots desktops, or an opt-in `/dev/uinput` path; it does
+  not silently pretend XTest works.
 - With `STARKAD_UINPUT=1`, the uinput fallback maps characters through the
   current XKB layout. Out-of-layout Unicode is refused rather than guessed; the
   portal/libei path for full Unicode is still on the roadmap.
@@ -295,6 +320,23 @@ Diagnostics never open the live deck or use the daily config:
   `starkad-focus-bridge` helper.
 - Desktop-idle detection uses XScreenSaver on X11 and falls back to app-local
   idle on native Wayland until a compositor idle monitor is available.
+
+## Contributing
+
+Build and test before opening a change:
+
+```sh
+./build.sh
+sh tests/run_all.sh
+```
+
+Keep tests hardware-free unless a test is explicitly opt-in, and never make a
+destructive or system-changing action part of an automated test. Report bugs
+with the output of `./starkad --doctor`, the session type, deck model/firmware,
+reproduction steps, and the relevant logs. `~/.cache/starkad/starkad.log` exists
+when launched with `--log-file` or from the supplied desktop entry. Remove API
+keys, tokens, hostnames, and plugin settings before sharing a config; include
+only a minimal sanitized config when the report requires it.
 
 ## Documentation
 
@@ -307,6 +349,6 @@ Diagnostics never open the live deck or use the daily config:
 - `docs/ASSESSMENT.md` — benchmark against Elgato 6.x and current verification.
 - `roadmap.md` — beta release checklist, code-quality debt and v2 direction.
 
-`docs/ROADMAP.md`, `docs/PHASE2.md`, `docs/COMPANION.md`, and
+`plan.md`, `docs/ROADMAP.md`, `docs/PHASE2.md`, `docs/COMPANION.md`, and
 `docs/OSS_PAIN_POINTS.md` are historical design and research notes; the root
 `roadmap.md` is the current plan.

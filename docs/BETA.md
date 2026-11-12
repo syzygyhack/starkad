@@ -12,14 +12,14 @@ Build a relocatable tarball:
 ./scripts/package.sh
 arch="$(uname -m)"
 tar -xzf "dist/starkad-0.2.0-beta1-linux-$arch.tar.gz"
-./starkad-0.2.0-beta1-linux-$arch/bin/starkad
+cd "starkad-0.2.0-beta1-linux-$arch"
+./bin/starkad
 ```
 
-To add a desktop entry for the extracted tree, run:
+To add a desktop entry for the extracted tree, run this from its root:
 
 ```sh
-arch="$(uname -m)"
-./starkad-0.2.0-beta1-linux-$arch/share/starkad/scripts/install-desktop.sh
+./share/starkad/scripts/install-desktop.sh
 ```
 
 The extracted tree is self-contained: assets, reference plugins, the Elgato
@@ -33,9 +33,12 @@ Runtime packages on Debian/Ubuntu:
 sudo apt install libsdl2-2.0-0 libx11-6 libxtst6 libxss1 libpulse0 libdbus-1-3 libasound2 python3
 ```
 
-For key input and typing on Wayland, install `wtype` or `ydotool`; X11 uses
-XTest in-process. For Elgato SDK plugins, install Node.js and npm. Tray support
-needs `python3-gi` and, on GNOME, the AppIndicator extension. The **Browse**
+For key input and typing on GNOME/KDE Wayland, install `ydotool` and make sure
+its daemon/socket is running; `wtype` works on wlroots desktops. X11 uses XTest
+in-process. XWayland-only tools do not reach native Wayland clients. For Elgato SDK plugins, install Node.js and npm. Tray support
+needs `python3-gi`, GTK 3 introspection and an AppIndicator runtime
+(`gir1.2-gtk-3.0` plus `gir1.2-ayatanaappindicator3-0.1` or
+`gir1.2-appindicator3-0.1` on Debian), and on GNOME the AppIndicator extension. The **Browse**
 buttons use `zenity` on GNOME or `kdialog` on KDE; both are optional, and path
 fields remain fully editable without either. **Video screensaver** needs
 `ffmpeg`; without it the mode is unavailable and the rest of the app is
@@ -44,7 +47,7 @@ unaffected.
 ## Deck permissions
 
 ```sh
-sudo cp udev/70-starkad.rules /etc/udev/rules.d/
+sudo cp ./udev/70-starkad.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
@@ -84,11 +87,13 @@ unreadable" and shows the udev instruction when permissions are the problem.
 
 ## Wayland notes
 
-- Native Wayland clients do not accept XTest. Starkad uses `wtype`, `ydotool`,
-  or an opt-in `/dev/uinput` fallback; it does not silently pretend XTest works.
+- Native Wayland clients do not accept XTest. Starkad uses `ydotool` on
+  GNOME/KDE, `wtype` on wlroots, or an opt-in `/dev/uinput` fallback; it does
+  not silently pretend XTest works.
 - Per-app profile switching on GNOME Wayland requires the bundled Shell
-  extension (`sudo` is not needed): `scripts/install-gnome-extension.sh`, then
-  log out and back in if GNOME does not list it.
+  extension (`sudo` is not needed):
+  `./share/starkad/scripts/install-gnome-extension.sh`, then log out and back in
+  if GNOME does not list it.
 - Desktop-idle detection uses XScreenSaver on X11. On native Wayland it falls
   back to app-local idle until a compositor idle monitor is available.
 
@@ -101,21 +106,20 @@ Include:
 - exact command, terminal output and whether a deck was connected
 - steps to reproduce, expected and actual behavior
 - screenshots for visual issues
-- `~/.config/starkad/config.json`, `~/.cache/starkad/starkad.log` and
-  `~/.cache/starkad/plugins/*.log` (or the
-  terminal output if you launched from a shell) after removing API keys,
-  tokens, hostnames and other private data
-
-Do not send plugin settings JSON or configuration files without checking them
-for credentials first.
+- relevant logs, such as `~/.cache/starkad/starkad.log` (when launched with
+  `--log-file` or from the desktop entry) and `~/.cache/starkad/plugins/*.log`,
+  after removing API keys, tokens, hostnames and other private data
+- a minimal sanitized `config.json` only if the report requires it; do not send
+  plugin settings JSON without checking it for credentials
 
 ## User plugins
 
 Bundled reference plugins are copied into
 `${XDG_DATA_HOME:-~/.local/share}/starkad/plugins` on first run. Install new
 plugins from the Plugins dialog or the CLI; they live outside the application
-tarball, so upgrading Starkad does not discard them. Set a different
-`plugin_dir` in Settings if you keep plugins elsewhere.
+tarball, so upgrading Starkad does not discard them. To use a different plugin directory, edit
+`settings.plugin_dir` in `config.json` while Starkad is closed; there is no
+runtime Settings field for it.
 
 ## Beta limitations
 
