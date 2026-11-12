@@ -25,9 +25,27 @@ Device :: struct {
 	brightness:    int,
 }
 
+hidraw_numbers :: proc() -> []int {
+	f, err := os.open("/sys/class/hidraw", {.Read})
+	if err != nil { return nil }
+	infos, derr := os.read_directory(f, -1, context.allocator)
+	_ = os.close(f)
+	if derr != nil { return nil }
+	defer delete(infos)
+	out: [dynamic]int
+	for fi in infos {
+		if !strings.has_prefix(fi.name, "hidraw") { continue }
+		n, ok := strconv.parse_int(fi.name[len("hidraw"):], 10)
+		if ok { append(&out, int(n)) }
+	}
+	return out[:]
+}
+
 scan_devices :: proc() -> []Device_Info {
 	out: [dynamic]Device_Info
-	for i in 0 ..< 32 {
+	numbers := hidraw_numbers()
+	defer delete(numbers)
+	for i in numbers {
 		uevent_path := fmt.tprintf("/sys/class/hidraw/hidraw%d/device/uevent", i)
 		data, err := os.read_entire_file_from_path(uevent_path, context.allocator)
 		if err != nil {
@@ -86,7 +104,9 @@ Access_Report :: struct {
 
 device_access_report :: proc() -> Access_Report {
 	rep := Access_Report{}
-	for i in 0 ..< 32 {
+	numbers := hidraw_numbers()
+	defer delete(numbers)
+	for i in numbers {
 		uevent_path := fmt.tprintf("/sys/class/hidraw/hidraw%d/device/uevent", i)
 		data, err := os.read_entire_file_from_path(uevent_path, context.allocator)
 		if err != nil {

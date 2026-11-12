@@ -50,6 +50,7 @@ App :: struct {
 	key_down_at: [32]f64,
 	key_last_up: [32]f64,
 	key_hold_fired: [32]bool,
+	wake_key_block: [32]bool,
 	trigger_hold_fired: [32]bool,
 	no_device:      bool,
 	plugins:        ^plugins.Plugin_Host,
@@ -86,6 +87,7 @@ App :: struct {
 	active_aid:     [dynamic]string,
 	toast_msg:      string,
 	toast_until:    f64,
+	toast_error:    bool,
 	save_at:        f64,
 	config_dirty:   bool,
 	window_dirty:   bool,
@@ -589,6 +591,25 @@ app_clear_image_cache :: proc(app: ^App) {
 	clear(&app.image_failures)
 }
 
+app_set_key_image :: proc(app: ^App, key: ^config.Key, path: string) -> bool {
+	if key == nil { return false }
+	app_forget_image(app, key.image)
+	app_forget_image(app, path)
+	if len(key.image) > 0 { delete(key.image) }
+	key.image = strings.clone(path)
+	app_mark_dirty(app)
+	if len(path) == 0 {
+		app_toast(app, "Key image cleared")
+		return true
+	}
+	if _, _, _, ok := app_get_image(app, path); ok {
+		app_toast(app, "Key image updated")
+		return true
+	}
+	app_toast_error(app, "Image could not be loaded; use a PNG or JPG")
+	return false
+}
+
 app_forget_image :: proc(app: ^App, path: string) {
 	if len(path) == 0 { return }
 	for key, data in app.image_cache {
@@ -961,7 +982,7 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 		}
 	}
 	if !diagnostic && !app.config_read_ok {
-		app_toast(app, "Config could not be loaded or saved; run starkad --doctor")
+		app_toast_error(app, "Config could not be loaded or saved; run starkad --doctor")
 	}
 	app.accent = render.color_hex(app.cfg.settings.accent, ACCENT)
 	vars.init(&app.var_registry)
@@ -1183,6 +1204,7 @@ app_key_count :: proc(app: ^App) -> int {
 	}
 	n := app.cfg.settings.last_key_count
 	if n < 15 { n = 15 }
+	if n > 32 { n = 32 }
 	return n
 }
 
@@ -1243,6 +1265,7 @@ app_device_reset_transient :: proc(app: ^App) {
 		app.key_last_up[i] = 0
 		app.key_hold_fired[i] = false
 		app.trigger_hold_fired[i] = false
+		app.wake_key_block[i] = false
 	}
 	app_drag_reset(app)
 }
@@ -2212,14 +2235,14 @@ app_preview_open :: proc(app: ^App) {
 			return
 		}
 		if !app_preview_load_slide(app, 0) {
-			app_toast(app, "Could not load this folder")
+			app_toast_error(app, "Could not load this folder")
 			app_preview_clear(app)
 			return
 		}
 	} else {
 		source, ok := saver.load(path)
 		if !ok {
-			app_toast(app, "Could not load this image")
+			app_toast_error(app, "Could not load this image")
 			return
 		}
 		app.preview_source = source
@@ -2228,7 +2251,7 @@ app_preview_open :: proc(app: ^App) {
 	}
 	app_preview_render(app)
 	if app.preview_tex == nil {
-		app_toast(app, "Preview could not be rendered")
+		app_toast_error(app, "Preview could not be rendered")
 		app_preview_clear(app)
 		return
 	}
@@ -3082,7 +3105,7 @@ app_start_install_plugin :: proc(app: ^App, src: string) -> bool {
 	if log_file != nil { _ = os.close(log_file) }
 	if grouped { delete(command) }
 	if err != nil {
-		app_toast(app, "Could not start plugin installer")
+		app_toast_error(app, "Could not start plugin installer")
 		return false
 	}
 	app.install_process = process
@@ -3132,7 +3155,7 @@ app_poll_install_plugin :: proc(app: ^App) {
 		app_reload_plugins(app)
 		app_toast(app, "Plugin installed")
 	} else {
-		app_toast(app, "Plugin install failed; see ~/.cache/starkad/install.log")
+		app_toast_error(app, "Plugin install failed; see ~/.cache/starkad/install.log")
 	}
 }
 
@@ -3249,16 +3272,21 @@ app_save :: proc(app: ^App) {
 		app_toast(app, "Settings saved")
 	} else {
 		app.save_at = app_now() + 5.0
-		app_toast(app, "Could not save config; check disk and permissions")
+		app_toast_error(app, "Could not save config; check disk and permissions")
 	}
 }
 
-app_toast :: proc(app: ^App, msg: string) {
+app_toast :: proc(app: ^App, msg: string, is_error := false) {
 	if len(app.toast_msg) > 0 {
 		delete(app.toast_msg)
 	}
 	app.toast_msg = strings.clone(msg)
 	app.toast_until = app_now() + 3.0
+	app.toast_error = is_error
+}
+
+app_toast_error :: proc(app: ^App, msg: string) {
+	app_toast(app, msg, true)
 }
 
 app_nav_cycle :: proc(app: ^App, backwards: bool) {
@@ -3491,7 +3519,7 @@ app_execute_ctx :: proc(app: ^App, a: config.Action, ctx: string, key_index: int
 		cum := 0
 		for step, si in a.steps {
 			if step.kind == "ptt" {
-				app_toast(app, "Push-to-talk cannot run inside a Multi Action")
+				app_toast_error(app, "Push-to-talk cannot run inside a Multi Action")
 				continue
 			}
 			cum += step.delay_ms
@@ -3532,7 +3560,7 @@ app_execute_ctx :: proc(app: ^App, a: config.Action, ctx: string, key_index: int
 		return
 	} else if a.kind == "page" {
 		if !app_change_page_id(app, a.page_id) {
-			app_toast(app, "Page not found")
+			app_toast_error(app, "Page not found")
 		}
 	} else if a.kind == "back" {
 		if !app_go_back(app) {
@@ -3558,7 +3586,7 @@ app_execute_ctx :: proc(app: ^App, a: config.Action, ctx: string, key_index: int
 			}
 		}
 		if !found {
-			app_toast(app, "Profile not found")
+			app_toast_error(app, "Profile not found")
 		}
 	} else if a.kind == "ptt" {
 		_ = actions.run_ptt(a.target, true)
@@ -3577,9 +3605,9 @@ app_execute_ctx :: proc(app: ^App, a: config.Action, ctx: string, key_index: int
 		if !ok {
 			if a.kind == "hotkey" || a.kind == "text" {
 				err := actions.input_last_error()
-				app_toast(app, len(err) > 0 ? fmt.tprintf("Input failed: %s", err) : "Input failed")
+				app_toast_error(app, len(err) > 0 ? fmt.tprintf("Input failed: %s", err) : "Input failed")
 			} else {
-				app_toast(app, "Action failed")
+				app_toast_error(app, "Action failed")
 			}
 		} else {
 			app_toast(app, app_action_label(a))
@@ -3829,8 +3857,13 @@ app_handle_device_events :: proc(app: ^App) {
 	defer delete(events)
 	for e in events {
 		if e.down && app.screensaver {
+			if e.index >= 0 && e.index < 32 { app.wake_key_block[e.index] = true }
 			app.last_input = app_now()
 			app_screen_wake(app)
+			continue
+		}
+		if !e.down && e.index >= 0 && e.index < 32 && app.wake_key_block[e.index] {
+			app.wake_key_block[e.index] = false
 			continue
 		}
 		if !e.down { app_note_key_event(app, e.index, false) }
@@ -3961,7 +3994,7 @@ app_fire_trigger :: proc(app: ^App, t: ^config.Trigger, index: int) {
 	ctx := fmt.tprintf("trigger/%d/%s", index, t.id)
 	for a in t.actions {
 		if a.kind == "ptt" {
-			app_toast(app, "Push-to-talk cannot run from a trigger")
+			app_toast_error(app, "Push-to-talk cannot run from a trigger")
 			continue
 		}
 		app_execute_ctx(app, a, ctx, -1)
@@ -4111,6 +4144,55 @@ app_clear_bundle_preview :: proc(app: ^App) {
 }
 
 @(private)
+app_realpath :: proc(path: string) -> string {
+	cpath, cerr := strings.clone_to_cstring(path, context.temp_allocator)
+	if cerr != nil { return "" }
+	resolved := posix.realpath(cpath, nil)
+	if resolved == nil { return "" }
+	defer posix.free(resolved)
+	return strings.clone(string(resolved), context.temp_allocator)
+}
+
+@(private)
+app_resolve_destination :: proc(path: string) -> string {
+	// Resolve only the parent with realpath(3). os.get_absolute_path opens the
+	// final component on Linux, which blocks forever when it is a FIFO.
+	idx := strings.last_index(path, "/")
+	dir := idx > 0 ? path[:idx] : (strings.has_prefix(path, "/") ? "/" : ".")
+	base := idx >= 0 ? path[idx + 1:] : path
+	if len(base) == 0 || base == "." || base == ".." { return "" }
+	parent := app_realpath(dir)
+	if len(parent) == 0 { return "" }
+	return fmt.tprintf("%s/%s", parent, base)
+}
+
+@(private)
+app_export_path_ok :: proc(app: ^App, path: string) -> bool {
+	abs := app_resolve_destination(path)
+	if len(abs) == 0 {
+		app_toast_error(app, "Export destination directory does not exist")
+		return false
+	}
+	cfg := config.config_path()
+	cfg_abs := app_resolve_destination(cfg)
+	if len(cfg_abs) == 0 { cfg_abs = cfg }
+	bak_abs := app_resolve_destination(config.backup_path())
+	if len(bak_abs) == 0 { bak_abs = config.backup_path() }
+	if abs == cfg_abs || abs == bak_abs ||
+	   strings.has_prefix(abs, fmt.tprintf("%s.pre-restore", cfg_abs)) ||
+	   strings.has_prefix(abs, fmt.tprintf("%s.v0", cfg_abs)) ||
+	   strings.has_prefix(abs, fmt.tprintf("%s.", bak_abs)) {
+		app_toast_error(app, "Choose a destination outside the live config and backups")
+		return false
+	}
+	if os.exists(abs) {
+		app_toast_error(app, "Destination exists; choose a new filename")
+		return false
+	}
+	return true
+}
+
+@(private)
 app_write_bundle_atomic :: proc(path: string, data: []u8) -> bool {
 	tmp := ""
 	f: ^os.File
@@ -4118,7 +4200,7 @@ app_write_bundle_atomic :: proc(path: string, data: []u8) -> bool {
 		seq := bundle_tmp_seq
 		bundle_tmp_seq += 1
 		candidate := fmt.tprintf("%s.tmp.%d.%d", path, os.get_pid(), seq)
-		opened, oerr := os.open(candidate, {.Write, .Create, .Excl}, os.Permissions_Default_File)
+		opened, oerr := os.open(candidate, {.Write, .Create, .Excl}, os.perm_number(0o600))
 		if oerr == nil { tmp = candidate; f = opened; break }
 	}
 	if f == nil { return false }
@@ -4137,28 +4219,49 @@ app_write_bundle_atomic :: proc(path: string, data: []u8) -> bool {
 		_ = os.remove(tmp)
 		return false
 	}
-	if err := os.rename(tmp, path); err != nil {
+	// Hard-link the complete temp file into place. link(2) is atomic and fails
+	// with EEXIST, unlike rename(2), which would replace a destination created
+	// between an exists check and the rename.
+	if lerr := os.link(tmp, path); lerr != nil {
 		_ = os.remove(tmp)
+		return false
+	}
+	_ = os.remove(tmp)
+	idx := strings.last_index(path, "/")
+	sync_dir := idx > 0 ? path[:idx] : (strings.has_prefix(path, "/") ? "/" : ".")
+	df, derr := os.open(sync_dir, {.Read})
+	if derr != nil {
+		_ = os.remove(path)
+		return false
+	}
+	sync_err := os.sync(df)
+	_ = os.close(df)
+	if sync_err != nil {
+		_ = os.remove(path)
 		return false
 	}
 	return true
 }
 
 app_export_page :: proc(app: ^App) -> bool {
-	page := app_page(app)
+	return app_export_page_obj(app, app_page(app))
+}
+
+app_export_page_obj :: proc(app: ^App, page: ^config.Page) -> bool {
 	if page == nil { return false }
 	path := strings.trim_space(app.bundle_path)
 	if len(path) == 0 { app_toast(app, "Enter an export path in Settings"); return false }
+	if !app_export_path_ok(app, path) { return false }
 	b := bundle.make_page(page)
 	if ok, why := bundle.validate(&b); !ok {
-		app_toast(app, fmt.tprintf("Export rejected: %s", why))
+		app_toast_error(app, fmt.tprintf("Export rejected: %s", why))
 		return false
 	}
 	data, ok := bundle.encode(b)
-	if !ok { app_toast(app, "Could not encode page"); return false }
+	if !ok { app_toast_error(app, "Could not encode page"); return false }
 	defer delete(data)
 	if !app_write_bundle_atomic(path, data) {
-		app_toast(app, "Export failed; check the path and permissions")
+		app_toast_error(app, "Export failed; check the path and permissions")
 		return false
 	}
 	app_toast(app, fmt.tprintf("Exported %s", page.name))
@@ -4166,21 +4269,25 @@ app_export_page :: proc(app: ^App) -> bool {
 }
 
 app_export_profile :: proc(app: ^App) -> bool {
-	prof := app_profile(app)
+	return app_export_profile_obj(app, app_profile(app))
+}
+
+app_export_profile_obj :: proc(app: ^App, prof: ^config.Profile) -> bool {
 	if prof == nil { return false }
 	path := strings.trim_space(app.bundle_path)
 	if len(path) == 0 { app_toast(app, "Enter an export path in Settings"); return false }
+	if !app_export_path_ok(app, path) { return false }
 	b := bundle.make_profile(prof)
 	defer delete(b.pages)
 	if ok, why := bundle.validate_profile(&b); !ok {
-		app_toast(app, fmt.tprintf("Export rejected: %s", why))
+		app_toast_error(app, fmt.tprintf("Export rejected: %s", why))
 		return false
 	}
 	data, ok := bundle.encode_profile(b)
-	if !ok { app_toast(app, "Could not encode profile"); return false }
+	if !ok { app_toast_error(app, "Could not encode profile"); return false }
 	defer delete(data)
 	if !app_write_bundle_atomic(path, data) {
-		app_toast(app, "Export failed; check the path and permissions")
+		app_toast_error(app, "Export failed; check the path and permissions")
 		return false
 	}
 	app_toast(app, fmt.tprintf("Exported profile %s", prof.name))
@@ -4206,12 +4313,12 @@ app_begin_import_bundle :: proc(app: ^App) -> bool {
 	path := strings.trim_space(app.bundle_path)
 	if len(path) == 0 { app_toast(app, "Enter an import path in Settings"); return false }
 	info, stat_err := os.stat(path, context.temp_allocator)
-	if stat_err != nil { app_toast(app, "Could not read bundle"); return false }
-	if info.type != .Regular { app_toast(app, "Import rejected: not a regular file"); return false }
-	if info.size > 8 * 1024 * 1024 { app_toast(app, "Import rejected: bundle is too large"); return false }
+	if stat_err != nil { app_toast_error(app, "Could not read bundle"); return false }
+	if info.type != .Regular { app_toast_error(app, "Import rejected: not a regular file"); return false }
+	if info.size > 8 * 1024 * 1024 { app_toast_error(app, "Import rejected: bundle is too large"); return false }
 	data, err := os.read_entire_file_from_path(path, context.temp_allocator)
-	if err != nil { app_toast(app, "Could not read bundle"); return false }
-	if len(data) > 8 * 1024 * 1024 { app_toast(app, "Import rejected: bundle is too large"); return false }
+	if err != nil { app_toast_error(app, "Could not read bundle"); return false }
+	if len(data) > 8 * 1024 * 1024 { app_toast_error(app, "Import rejected: bundle is too large"); return false }
 	old_allocator := context.allocator
 	context.allocator = context.temp_allocator
 	kind := bundle.bundle_kind(data)
@@ -4226,7 +4333,7 @@ app_begin_import_bundle :: proc(app: ^App) -> bool {
 		b, why, ok := bundle.decode(data)
 		if !ok {
 			context.allocator = old_allocator
-			app_toast(app, fmt.tprintf("Import rejected: %s", why))
+			app_toast_error(app, fmt.tprintf("Import rejected: %s", why))
 			return false
 		}
 		preview_kind = "page"
@@ -4238,7 +4345,7 @@ app_begin_import_bundle :: proc(app: ^App) -> bool {
 		b, why, ok := bundle.decode_profile(data)
 		if !ok {
 			context.allocator = old_allocator
-			app_toast(app, fmt.tprintf("Import rejected: %s", why))
+			app_toast_error(app, fmt.tprintf("Import rejected: %s", why))
 			return false
 		}
 		preview_kind = "profile"
@@ -4250,7 +4357,7 @@ app_begin_import_bundle :: proc(app: ^App) -> bool {
 		}
 	} else {
 		context.allocator = old_allocator
-		app_toast(app, "Import rejected: unknown bundle kind")
+		app_toast_error(app, "Import rejected: unknown bundle kind")
 		return false
 	}
 	context.allocator = old_allocator
@@ -4291,7 +4398,7 @@ profile_name_exists :: proc(app: ^App, name: string) -> bool {
 app_apply_page_bundle :: proc(app: ^App, b: bundle.Page_Bundle) -> bool {
 	prof := app_profile(app)
 	if prof == nil { app_toast(app, "No profile to import into"); return false }
-	if len(prof.pages) >= 32 { app_toast(app, "Profile page limit reached"); return false }
+	if len(prof.pages) >= 32 { app_toast_error(app, "Profile page limit reached"); return false }
 	id := fmt.tprintf("import-%d", len(prof.pages) + 1)
 	for n := 0; n < 32; n += 1 {
 		exists := false
@@ -4326,7 +4433,7 @@ app_apply_page_bundle :: proc(app: ^App, b: bundle.Page_Bundle) -> bool {
 
 @(private)
 app_apply_profile_bundle :: proc(app: ^App, b: bundle.Profile_Bundle) -> bool {
-	if len(app.cfg.profiles) >= 32 { app_toast(app, "Profile limit reached"); return false }
+	if len(app.cfg.profiles) >= 32 { app_toast_error(app, "Profile limit reached"); return false }
 	name := b.name
 	if profile_name_exists(app, name) {
 		base := name
@@ -4350,7 +4457,7 @@ app_apply_profile_bundle :: proc(app: ^App, b: bundle.Profile_Bundle) -> bool {
 		config.ensure_page_keys(&page, app_key_count(app))
 		append(&pages, page)
 	}
-	new_prof := config.Profile{id = strings.clone(id), name = strings.clone(name), pages = pages[:]}
+	new_prof := config.Profile{id = strings.clone(id), name = strings.clone(name), app_match = strings.clone(b.app_match), pages = pages[:]}
 	profiles := make([]config.Profile, len(app.cfg.profiles) + 1)
 	copy(profiles, app.cfg.profiles)
 	profiles[len(app.cfg.profiles)] = new_prof
@@ -4382,13 +4489,13 @@ app_apply_bundle_preview :: proc(app: ^App) -> bool {
 		context.allocator = context.temp_allocator
 		b, why, decoded := bundle.decode(data)
 		context.allocator = old_allocator
-		if !decoded { app_toast(app, fmt.tprintf("Import rejected: %s", why)); return false }
+		if !decoded { app_toast_error(app, fmt.tprintf("Import rejected: %s", why)); return false }
 		ok = app_apply_page_bundle(app, b)
 	} else if kind == "profile" {
 		context.allocator = context.temp_allocator
 		b, why, decoded := bundle.decode_profile(data)
 		context.allocator = old_allocator
-		if !decoded { app_toast(app, fmt.tprintf("Import rejected: %s", why)); return false }
+		if !decoded { app_toast_error(app, fmt.tprintf("Import rejected: %s", why)); return false }
 		ok = app_apply_profile_bundle(app, b)
 	}
 	if ok {
@@ -4629,21 +4736,7 @@ app_commit_field :: proc(app: ^App) {
 	case .Page_Name:
 		if page != nil { page.name = strings.clone(value) }
 	case .Key_Image:
-		if key != nil {
-			old := key.image
-			app_forget_image(app, old)
-			app_forget_image(app, value)
-			key.image = strings.clone(value)
-			app_mark_dirty(app)
-			if len(value) > 0 {
-				_, _, _, ok := app_get_image(app, value)
-				if ok {
-					app_toast(app, "Key image updated")
-				} else {
-					app_toast(app, "Image could not be loaded; use a PNG or JPG")
-				}
-			}
-		}
+		if key != nil { _ = app_set_key_image(app, key, value) }
 	case .Profile_Name:
 		prof := app_profile(app)
 		if prof != nil {

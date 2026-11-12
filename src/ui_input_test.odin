@@ -60,7 +60,7 @@ ui_input_test_modal :: proc(app: ^App) {
 			app_toast(app, fmt.tprintf("Text started via %s", actions.input_last_backend()))
 		} else {
 			err := actions.input_last_error()
-			app_toast(app, len(err) > 0 ? fmt.tprintf("Input failed: %s", err) : "Text input failed")
+			app_toast_error(app, len(err) > 0 ? fmt.tprintf("Input failed: %s", err) : "Text input failed")
 		}
 	}
 	if ui_button(app, px + 204, py + 312, 156, 34, "Test hotkey", "keyboard") {
@@ -70,7 +70,7 @@ ui_input_test_modal :: proc(app: ^App) {
 			app_toast(app, fmt.tprintf("Hotkey started via %s", actions.input_last_backend()))
 		} else {
 			err := actions.input_last_error()
-			app_toast(app, len(err) > 0 ? fmt.tprintf("Input failed: %s", err) : "Hotkey failed")
+			app_toast_error(app, len(err) > 0 ? fmt.tprintf("Input failed: %s", err) : "Hotkey failed")
 		}
 	}
 	draw_text(&app.cache, "Hotkey test sends Ctrl+Alt+Shift+F12; use a text editor to verify it.", px + 24, py + 362, 11, .Medium, TEXT_DIM, pw - 48)

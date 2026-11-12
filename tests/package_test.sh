@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 SKIP_BUILD=1 sh scripts/package.sh >/dev/null
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/starkad-package-test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
-archive="$(ls -1 dist/starkad-*-linux-x86_64.tar.gz | sort | tail -1)"
+arch="$(uname -m)"
+archive="$(ls -1 dist/starkad-*-linux-"$arch".tar.gz | sort | tail -1)"
 pkg="$tmp/$(basename "$archive" .tar.gz)"
 tar -xzf "$archive" -C "$tmp"
 [ -x "$pkg/bin/starkad" ]

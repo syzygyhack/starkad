@@ -1,6 +1,7 @@
 package main
 
 import "core:fmt"
+import "core:strings"
 import "starkad:actions"
 import "starkad:config"
 import "starkad:device"
@@ -129,10 +130,7 @@ ui_settings_general :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	if nv != sv { app_set_scale_mult(app, f32(nv) / 100.0) }
 	shown := app.scale_pending_active ? int(app.scale_pending * 100.0 + 0.5) : int(app.scale_mult * 100.0 + 0.5)
 	draw_text(&app.cache, fmt.tprintf("%d%%", shown), x + w - 52, y + 11, 11, .SemiBold, TEXT_MUTED)
-	y += 24
-	draw_text(&app.cache, "85%", x, y + 9, 11, .Medium, TEXT_DIM)
-	draw_text(&app.cache, "135%", x + w - 70, y + 9, 11, .Medium, TEXT_DIM, 0, .Right)
-	y += 26
+	y += 38
 	draw_text(&app.cache, "Text and icons rasterize at native pixel density. Ctrl +/- and Ctrl+0 adjust.", x, y + 8, 11, .Medium, TEXT_DIM, w)
 	y += 8 + UI_SECTION_GAP
 
@@ -145,7 +143,7 @@ ui_settings_general :: proc(app: ^App, x, y0, w: f32) -> f32 {
 			app.save_at = app_now() + 0.4
 			app_toast(app, want ? "Autostart enabled" : "Autostart disabled")
 		} else {
-			app_toast(app, "Could not write autostart entry")
+			app_toast_error(app, "Could not write autostart entry")
 		}
 	}
 	y += UI_TOGGLE_H + 16
@@ -158,6 +156,7 @@ ui_settings_general :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		cx := x + cell * f32(i) + UI_CARD_PAD
 		cw := cell - UI_CARD_PAD * 2
 		if i > 0 { draw_line(app.renderer, x + cell * f32(i), y + 14, x + cell * f32(i), y + 74, BORDER_SOFT) }
+		draw_icon(&app.cache, "chevron_right", cx + cw - 16, y + 24, 12, TEXT_DIM)
 		caption, value: string
 		if i == 0 { caption = "DECK"; value = app.device_present && app.device != nil ? app.device.model.name : "Not connected" }
 		if i == 1 { caption = "SCREENSAVER"; value = app.cfg.settings.screensaver_min == 0 ? "Off" : fmt.tprintf("%d min", app.cfg.settings.screensaver_min) }
@@ -424,8 +423,12 @@ ui_settings_data :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	y += 28
 	ui_text_field(app, .Bundle_Path, x, y, w, UI_CONTROL_H, app.bundle_path, "/path/to/bundle.json")
 	y += UI_CONTROL_H + 10
-	if ui_settings_button(app, x, y, (w - 8) * 0.5, "Export page", "external") { _ = app_export_page(app) }
-	if ui_settings_button(app, x + (w + 8) * 0.5, y, (w - 8) * 0.5, "Export profile", "external") { _ = app_export_profile(app) }
+	if ui_settings_button(app, x, y, (w - 8) * 0.5, "Export page", "external") {
+		if len(strings.trim_space(app.bundle_path)) > 0 { _ = app_export_page(app) } else { app_start_file_picker(app, .Bundle_Export_Page, .Save, "Export page bundle", "") }
+	}
+	if ui_settings_button(app, x + (w + 8) * 0.5, y, (w - 8) * 0.5, "Export profile", "external") {
+		if len(strings.trim_space(app.bundle_path)) > 0 { _ = app_export_profile(app) } else { app_start_file_picker(app, .Bundle_Export_Profile, .Save, "Export profile bundle", "") }
+	}
 	y += UI_CONTROL_H + 10
 	if ui_settings_button(app, x, y, w, "Browse bundle…", "folder") {
 		app_start_file_picker(app, .Bundle, .Bundle, "Choose a Starkad bundle", app.bundle_path)
@@ -438,7 +441,7 @@ ui_settings_data :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	draw_text(&app.cache, "Restore: starkad --restore-config PATH (restart afterwards).", x + UI_CARD_PAD, y + 64, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
 	if ui_settings_button(app, x + w - UI_CARD_PAD - 124, y + 28, 124, "Back up now", "download") {
 		path := config.manual_backup_path()
-		if config.backup_config(path) { app_toast(app, "Configuration backed up") } else { app_toast(app, "Could not write backup") }
+		if config.backup_config(path) { app_toast(app, "Configuration backed up") } else { app_toast_error(app, "Could not write backup") }
 	}
 	y += 100 + UI_SECTION_GAP
 	y = ui_settings_section(app, "CONFIGURATION FILE", x, y)

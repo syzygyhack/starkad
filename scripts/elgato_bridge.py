@@ -29,8 +29,15 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+MAX_HANDSHAKE = 16 * 1024
+MAX_FRAME = 1024 * 1024
+MAX_RX_BUFFER = 2 * MAX_FRAME
+MAX_STDIN_LINE = 256 * 1024
+MAX_OUTBOX = 256
+SEND_TIMEOUT = 2.0
 
 def node_version_key(path):
     match = re.search(r"v?(\d+)\.(\d+)\.(\d+)", path)
@@ -95,6 +102,8 @@ def ws_handshake(conn):
         if not chunk:
             raise ConnectionError("closed during handshake")
         request += chunk
+        if len(request) > MAX_HANDSHAKE:
+            raise ConnectionError("handshake too large")
     key = None
     for line in request.decode("latin-1").split("\r\n"):
         if line.lower().startswith("sec-websocket-key:"):
@@ -152,6 +161,8 @@ def take_frames(buf):
                 break
             length = struct.unpack("!Q", bytes(buf[2:10]))[0]
             offset = 10
+        if length > MAX_FRAME:
+            raise ValueError("websocket frame too large")
         mask = None
         if masked:
             if len(buf) < offset + 4:
@@ -184,6 +195,27 @@ def settings_object(settings):
         if isinstance(item, dict) and "key" in item:
             out[item["key"]] = item.get("value")
     return out
+
+
+def atomic_json(path, value):
+    """Write JSON with a private same-directory temp file and atomic replace."""
+    tmp = None
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".starkad-settings-", dir=os.path.dirname(path))
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(value, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        tmp = None
+    except Exception as exc:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+        log("settings write failed:", exc)
 
 
 class Bridge:
@@ -233,12 +265,7 @@ class Bridge:
             return {}
 
     def _save_settings(self):
-        try:
-            os.makedirs(CONFIG_DIR, exist_ok=True)
-            with open(self._settings_path(), "w", encoding="utf-8") as f:
-                json.dump(self.settings, f)
-        except Exception:
-            pass
+        atomic_json(self._settings_path(), self.settings)
 
     def _load_globals(self):
         try:
@@ -248,12 +275,7 @@ class Bridge:
             return {}
 
     def _save_globals(self):
-        try:
-            os.makedirs(CONFIG_DIR, exist_ok=True)
-            with open(self._globals_path(), "w", encoding="utf-8") as f:
-                json.dump(self.globals, f)
-        except Exception:
-            pass
+        atomic_json(self._globals_path(), self.globals)
 
     # -- process ----------------------------------------------------------
     def start_plugin(self):
@@ -305,15 +327,32 @@ class Bridge:
                 pass
 
     # -- protocol translation --------------------------------------------
+    def _send_raw(self, data):
+        if not self.conn or self.closed:
+            return False
+        old_timeout = self.conn.gettimeout()
+        try:
+            self.conn.settimeout(SEND_TIMEOUT)
+            self.conn.sendall(data)
+            return True
+        except Exception as e:
+            log("send failed:", e)
+            self.closed = True
+            return False
+        finally:
+            try:
+                self.conn.settimeout(old_timeout)
+            except OSError:
+                pass
+
     def to_plugin(self, msg):
         if self.registered and self.conn and not self.closed:
-            try:
-                self.conn.sendall(ws_frame(msg))
-                return
-            except Exception as e:
-                log("send failed:", e)
-                self.closed = True
+            self._send_raw(ws_frame(msg))
         else:
+            if len(self.outbox) >= MAX_OUTBOX:
+                log("outbox full; closing bridge")
+                self.closed = True
+                return
             self.outbox.append(msg)
 
     def flush_outbox(self):
@@ -322,11 +361,7 @@ class Bridge:
         queued = self.outbox
         self.outbox = []
         for msg in queued:
-            try:
-                self.conn.sendall(ws_frame(msg))
-            except Exception as e:
-                log("flush failed:", e)
-                self.closed = True
+            if not self._send_raw(ws_frame(msg)):
                 break
 
     def reply_settings(self, ctx):
@@ -522,9 +557,23 @@ class Bridge:
 
     # -- sockets ----------------------------------------------------------
     def handle_ws_data(self, data):
+        if len(self.rx) + len(data) > MAX_RX_BUFFER:
+            log("websocket input buffer exceeded")
+            self.closed = True
+            return
         self.rx.extend(data)
-        for opcode, payload, fin in take_frames(self.rx):
+        try:
+            frames = take_frames(self.rx)
+        except ValueError as exc:
+            log("invalid websocket frame:", exc)
+            self.closed = True
+            return
+        for opcode, payload, fin in frames:
             if opcode == 0x0:
+                if len(self.frag_payload) + len(payload) > MAX_FRAME:
+                    log("fragmented websocket message too large")
+                    self.closed = True
+                    return
                 self.frag_payload += payload
                 if fin:
                     opcode = self.frag_opcode or 0x1
@@ -541,10 +590,7 @@ class Bridge:
                 self.closed = True
                 return
             if opcode == 0x9:
-                try:
-                    self.conn.sendall(ws_control(0xA, payload))
-                except Exception:
-                    self.closed = True
+                self._send_raw(ws_control(0xA, payload))
                 continue
             if opcode not in (0x1, 0x2):
                 continue
@@ -558,6 +604,10 @@ class Bridge:
             self.from_plugin(msg)
 
     def handle_stdin(self, chunk):
+        if len(self.stdin_buf) + len(chunk) > MAX_STDIN_LINE:
+            log("stdin line exceeded protocol limit")
+            self.closed = True
+            return
         self.stdin_buf += chunk
         while b"\n" in self.stdin_buf:
             line, self.stdin_buf = self.stdin_buf.split(b"\n", 1)

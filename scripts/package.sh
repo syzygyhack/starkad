@@ -4,6 +4,7 @@
 # No root install is required.
 set -eu
 version="${STARKAD_VERSION:-0.2.0-beta1}"
+arch="${STARKAD_ARCH:-$(uname -m 2>/dev/null || echo unknown)}"
 root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$root"
 
@@ -13,7 +14,7 @@ fi
 
 stage_root="${TMPDIR:-/tmp}/starkad-package.$$"
 trap 'rm -rf "$stage_root"' EXIT HUP INT TERM
-pkg="$stage_root/starkad-$version-linux-x86_64"
+pkg="$stage_root/starkad-$version-linux-$arch"
 mkdir -p "$pkg/bin" "$pkg/share/starkad" \
   "$pkg/share/icons/hicolor/64x64/apps" \
   "$pkg/share/icons/hicolor/scalable/apps" "$pkg/udev"
@@ -38,7 +39,7 @@ install -m 644 assets/starkad-tray.svg "$pkg/share/icons/hicolor/scalable/apps/s
 install -m 644 udev/70-starkad.rules "$pkg/udev/70-starkad.rules"
 
 cat > "$pkg/BETA-README.txt" <<EOF
-Starkad $version — Linux x86_64 beta
+Starkad $version — Linux $arch beta
 =====================================
 
 Run without installing:
@@ -64,6 +65,6 @@ Report issues with:
 EOF
 
 mkdir -p "$root/dist"
-out="$root/dist/starkad-$version-linux-x86_64.tar.gz"
-tar -C "$stage_root" -czf "$out" "starkad-$version-linux-x86_64"
+out="$root/dist/starkad-$version-linux-$arch.tar.gz"
+tar -C "$stage_root" -czf "$out" "starkad-$version-linux-$arch"
 printf 'package: %s\n' "$out"

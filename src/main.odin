@@ -649,6 +649,29 @@ ui_selftest :: proc(app: ^App) -> bool {
 			path := fmt.tprintf("%s/bundle.json", selftest_dir)
 			check(os.write_entire_file_from_bytes(path, pdata) == nil, "page bundle fixture writes", &pass, &fail)
 			app.bundle_path = strings.clone(path)
+			check(!app_export_page(app), "export refuses an existing destination", &pass, &fail)
+			app.bundle_path = strings.clone(config.config_path())
+			check(!app_export_page(app), "export refuses the live config path", &pass, &fail)
+			app.bundle_path = strings.clone(config.backup_path())
+			check(!app_export_page(app), "export refuses the automatic backup path", &pass, &fail)
+			new_path := fmt.tprintf("%s/export-new.json", selftest_dir)
+			app.bundle_path = strings.clone(new_path)
+			check(app_export_page(app) && os.exists(new_path), "export writes to a new path", &pass, &fail)
+			_ = os.remove(new_path)
+			tmp_fifo := fmt.tprintf("%s/export.fifo", selftest_dir)
+			cfifo := strings.clone_to_cstring(tmp_fifo)
+			_ = posix.mkfifo(cfifo, posix.mode_t{.IRUSR, .IWUSR})
+			delete(cfifo)
+			app.bundle_path = strings.clone(tmp_fifo)
+			fifo_start := time.tick_now()
+			check(!app_export_page(app), "export refuses a FIFO destination", &pass, &fail)
+			check(time.tick_since(fifo_start) < 500 * time.Millisecond, "FIFO destination does not block export", &pass, &fail)
+			app.bundle_path = strings.clone(fmt.tprintf("%s/export.json", tmp_fifo))
+			fifo_parent_start := time.tick_now()
+			check(!app_export_page(app), "export refuses a FIFO parent", &pass, &fail)
+			check(time.tick_since(fifo_parent_start) < 500 * time.Millisecond, "FIFO parent does not block export", &pass, &fail)
+			_ = os.remove(tmp_fifo)
+			app.bundle_path = strings.clone(path)
 			pages_before := len(app_profile(app).pages)
 			check(app_begin_import_bundle(app) && app.bundle_preview_kind == "page", "page bundle preview", &pass, &fail)
 			check(app.bundle_preview_commands > 0, "bundle preview counts commands", &pass, &fail)
@@ -1127,7 +1150,7 @@ main :: proc() {
 			fmt.println("Check updates: install curl, or open https://github.com/syzygyhack/starkad/releases")
 			return
 		}
-		data := actions.run_capture([]string{"curl", "-fsSL", "--max-time", "6", "https://api.github.com/repos/syzygyhack/starkad/releases/latest"})
+		data := actions.run_capture([]string{"curl", "-fsSL", "--max-time", "6", "https://api.github.com/repos/syzygyhack/starkad/releases/latest"}, 8.0)
 		defer delete(data)
 		if len(data) == 0 {
 			fmt.println("Check updates: no release metadata available")
@@ -1718,12 +1741,11 @@ main :: proc() {
 						key := config.find_key(page, hit)
 						if key != nil {
 							app_save_key_undo(&app, hit)
-							key.image = path
+							_ = app_set_key_image(&app, key, path)
 							app_finish_key_undo(&app, hit)
 							app_select_only(&app, hit)
-							app_mark_dirty(&app)
 							app_refresh(&app, true)
-							app_toast(&app, "Key image set")
+							delete(path)
 						} else {
 							delete(path)
 						}

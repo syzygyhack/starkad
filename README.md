@@ -5,7 +5,8 @@ custom software renderer and SDL2 windowing. It aims at feature parity with
 Elgato's official Stream Deck software, adds Linux-native integration, and can
 run plugins written for Elgato's SDK through a bundled adapter.
 
-See `docs/ASSESSMENT.md` for the benchmark against Elgato 6.x.
+See `docs/ASSESSMENT.md` for the benchmark against Elgato 6.x and
+[`roadmap.md`](roadmap.md) for beta2 fixes and the v2 direction.
 
 ## Status
 
@@ -157,7 +158,10 @@ run `sh scripts/install-udev.sh` yourself.
   active. With Command, any shell command that exits 0 counts as ON, which
   covers OBS, VPN, CI or other external status scripts.
 - Custom key image: drop an image file onto a key, enter a path in the
-  inspector's IMAGE field, or use **Browse** for the native file picker.
+  inspector's IMAGE field, or use **Browse** for the native file picker. Image
+  paths are machine-local references, not embedded assets; exported page/profile
+  bundles do not copy the image files. Plugin settings JSON is included in
+  exports and may contain credentials.
 - User plugins are stored outside the application tree under
   `${XDG_DATA_HOME:-~/.local/share}/starkad/plugins`; bundled reference plugins
   are seeded there on first run.
@@ -304,7 +308,7 @@ tests/               regression probes
 
 ```
 sh tests/run_all.sh
-./starkad --selftest        # 125 UI/action checks
+./starkad --selftest        # 133 UI/action checks
 sh tests/cli_test.sh        # help, version, option validation and diagnostics
 sh tests/package_test.sh    # extracted beta tarball starts
 sh tests/plugin_install_test.sh # safe install, reinstall and traversal

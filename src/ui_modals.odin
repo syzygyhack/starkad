@@ -2,7 +2,6 @@ package main
 
 import "core:fmt"
 import "core:strings"
-import "core:sync"
 import "core:time"
 import "vendor:sdl2"
 import "starkad:actions"
@@ -524,14 +523,15 @@ ui_plugins_modal :: proc(app: ^App) {
 		draw_text(&app.cache, p.manifest.name, px + 100, y + 28, 16, .SemiBold, TEXT)
 		draw_text(&app.cache, fmt.tprintf("%s  ·  v%s  ·  %d %s", p.manifest.id, p.manifest.version, len(p.manifest.actions), len(p.manifest.actions) == 1 ? "action" : "actions"), px + 100, y + 48, 12, .Medium, TEXT_MUTED, pw - 390)
 		draw_text(&app.cache, p.manifest.description, px + 100, y + 68, 12, .Medium, TEXT_DIM, pw - 390)
-		running := sync.atomic_load(&p.running) != 0
-		failed := !running && len(p.last_error) > 0
+		ps := plugins.plugin_status_snapshot(p)
+		running := ps.running
+		failed := !running && len(ps.last_error) > 0
 		status := running ? "RUNNING" : failed ? "FAILED" : "READY"
 		scol := running ? GREEN : failed ? render.Color{224, 110, 100, 255} : TEXT_DIM
 		draw_panel(&app.cache, px + pw - 144, y + 16, 96, 24, 11, PANEL_2, PANEL_2, BORDER)
 		draw_text(&app.cache, status, px + pw - 96, y + 32, 11, .Bold, scol, 0, .Center)
 		if failed {
-			draw_text(&app.cache, p.last_error, px + 100, y + 84, 11, .Medium, render.Color{224, 120, 110, 255}, pw - 390)
+			draw_text(&app.cache, ps.last_error, px + 100, y + 84, 11, .Medium, render.Color{224, 120, 110, 255}, pw - 390)
 		}
 		if visible {
 			if ui_button(app, px + pw - 212, y + 60, 84, 30, "Info", "info") {
@@ -543,6 +543,7 @@ ui_plugins_modal :: proc(app: ^App) {
 				app.modal = .Delete_Plugin
 			}
 		}
+		plugins.plugin_status_destroy(&ps)
 		y += 104
 	}
 	draw_clip_reset(app.renderer)
@@ -587,7 +588,7 @@ ui_plugin_browser_modal :: proc(app: ^App) {
 		draw_text(&app.cache, repo[1], px + 38, y + 37, 11, .Medium, TEXT_MUTED, pw - 190)
 		draw_text(&app.cache, desc[i], px + 38, y + 55, 11, .Medium, TEXT_DIM, pw - 190)
 		if ui_button(app, px + pw - 140, y + 21, 104, 30, "Open", "globe") {
-			if actions.open_external(repo[1]) { app_toast(app, "Opened in your browser") } else { app_toast(app, "Could not open a browser") }
+			if actions.open_external(repo[1]) { app_toast(app, "Opened in your browser") } else { app_toast_error(app, "Could not open a browser") }
 		}
 		y += 84
 	}
@@ -603,6 +604,8 @@ ui_plugin_info_modal :: proc(app: ^App) {
 		return
 	}
 	p := app.plugins.plugins[app.plugin_info_idx]
+	ps := plugins.plugin_status_snapshot(p)
+	defer plugins.plugin_status_destroy(&ps)
 	draw_panel(&app.cache, 0, 0, f32(app.width), f32(app.height), 0, render.Color{0, 0, 0, 160}, render.Color{0, 0, 0, 160})
 	pw: f32 = 600
 	ph: f32 = min(640, f32(app.height) - 32)
@@ -630,8 +633,8 @@ ui_plugin_info_modal :: proc(app: ^App) {
 		{"Runtime", runtime},
 		{"Directory", p.dir},
 		{"Log", plugins.plugin_log_path(p)},
-		{"Status", sync.atomic_load(&p.running) != 0 ? "Running" : (len(p.last_error) > 0 ? "Failed" : "Ready (starts on first use)")},
-		{"Error", len(p.last_error) > 0 ? p.last_error : "None"},
+		{"Status", ps.running ? "Running" : (len(ps.last_error) > 0 ? "Failed" : "Ready (starts on first use)")},
+		{"Error", len(ps.last_error) > 0 ? ps.last_error : "None"},
 	}
 	for row in details {
 		draw_text(&app.cache, row[0], px + 28, y + 4, 11, .Medium, TEXT_MUTED, 110)
@@ -661,7 +664,7 @@ ui_plugin_info_modal :: proc(app: ^App) {
 	fy := py + ph - 58
 	draw_line(app.renderer, px + 24, fy - 14, px + pw - 24, fy - 14, BORDER_SOFT)
 	if ui_button(app, px + 24, fy, 132, 36, "Copy report", "info") {
-		text := fmt.tprintf("Starkad plugin report\nName: %s\nID: %s\nVersion: %s\nRuntime: %s\nDirectory: %s\nLog: %s\nStatus: %s\nError: %s\nActions: %d\nPresets: %d", p.manifest.name, p.manifest.id, p.manifest.version, runtime, p.dir, plugins.plugin_log_path(p), sync.atomic_load(&p.running) != 0 ? "Running" : (len(p.last_error) > 0 ? "Failed" : "Ready (starts on first use)"), len(p.last_error) > 0 ? p.last_error : "None", len(p.manifest.actions), len(p.manifest.presets))
+		text := fmt.tprintf("Starkad plugin report\nName: %s\nID: %s\nVersion: %s\nRuntime: %s\nDirectory: %s\nLog: %s\nStatus: %s\nError: %s\nActions: %d\nPresets: %d", p.manifest.name, p.manifest.id, p.manifest.version, runtime, p.dir, plugins.plugin_log_path(p), ps.running ? "Running" : (len(ps.last_error) > 0 ? "Failed" : "Ready (starts on first use)"), len(ps.last_error) > 0 ? ps.last_error : "None", len(p.manifest.actions), len(p.manifest.presets))
 		cs := strings.clone_to_cstring(text)
 		_ = sdl2.SetClipboardText(cs)
 		delete(cs)
@@ -671,7 +674,9 @@ ui_plugin_info_modal :: proc(app: ^App) {
 		if plugins.plugin_start(app.plugins, p.manifest.id) {
 			app_toast(app, fmt.tprintf("%s started", p.manifest.name))
 		} else {
-			app_toast(app, len(p.last_error) > 0 ? p.last_error : "Plugin could not start")
+			fresh := plugins.plugin_status_snapshot(p)
+			app_toast_error(app, len(fresh.last_error) > 0 ? fresh.last_error : "Plugin could not start")
+			plugins.plugin_status_destroy(&fresh)
 		}
 	}
 	if ui_button(app, px + 274, fy, 110, 36, "Remove", "trash", false, true) {
@@ -1179,8 +1184,7 @@ ui_triggers_modal :: proc(app: ^App) {
 		if len(t.actions) == 0 { t.actions = make([]config.Action, 1) }
 		extra := ui_action_fields(app, nil, rx, yy, rw, &t.actions[0])
 		yy += 74 + extra
-		draw_text(&app.cache, "Actions run on the UI thread through the normal executor.", rx, yy, 10, .Medium, TEXT_DIM, rw)
-		yy += 28
+		yy += 14
 		app.trigger_edit_content_h = yy - (list_top - app.trigger_edit_scroll)
 		draw_clip_reset(app.renderer)
 		app.clip_active = false

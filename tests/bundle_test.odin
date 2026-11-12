@@ -90,13 +90,14 @@ main :: proc() {
 	check(len(ordered2) == 8 && ordered2[7].index == 7, "sparse indices preserved")
 	config.destroy_key(&ordered2[7])
 	// Profile bundles carry pages; every page uses the same portability rules.
-	prof := config.Profile{id = "local-prof", name = "Profile", pages = []config.Page{page}}
+	prof := config.Profile{id = "local-prof", name = "Profile", app_match = "com.example.App", pages = []config.Page{page}}
 	pb := bundle.make_profile(&prof)
 	pdata, pok := bundle.encode_profile(pb)
 	check(pok && len(pdata) > 0, "encode profile")
 	pback, pwhy, pok2 := bundle.decode_profile(pdata)
 	check(pok2 && len(pback.pages) == 1, "decode profile")
 	check(pback.kind == "profile" && pback.name == "Profile", "profile metadata")
+	check(pback.app_match == "com.example.App", "profile app match preserved")
 	check(pback.pages[0].keys[0].action.kind == "command", "profile page actions preserved")
 	check(len(pwhy) == 0, "profile decode has no reason")
 	bad_prof := pb

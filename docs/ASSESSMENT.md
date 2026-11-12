@@ -210,7 +210,7 @@ Remaining structural work:
 
 ## 6. Verification
 
-- `./starkad --selftest`: 125/125 checks pass, including the scale preview/apply,
+- `./starkad --selftest`: 133/133 checks pass, including the scale preview/apply,
   plugin palette activation and ASAN run. The selftest uses an in-memory fixture
   and cannot read or overwrite the live config.
 - `tests/multi_config_test.odin`: multi-action JSON round-trip with delays.

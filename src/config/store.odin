@@ -209,6 +209,8 @@ normalize_config :: proc(cfg: ^Config) {
 	}
 	if cfg.settings.last_key_count <= 0 {
 		cfg.settings.last_key_count = 15
+	} else if cfg.settings.last_key_count > 32 {
+		cfg.settings.last_key_count = 32
 	}
 	if len(cfg.variables) > 0 {
 		clean := make([dynamic]Variable, 0, len(cfg.variables))
@@ -404,7 +406,13 @@ save_config :: proc(cfg: ^Config) -> bool {
 		fmt.eprintln("starkad: could not close config:", cerr)
 		return false
 	}
-	if os.exists(write_path) { _ = backup_file(write_path, backup_path()) }
+	if os.exists(write_path) {
+		if !backup_file(write_path, backup_path()) {
+			_ = os.remove(tmp)
+			fmt.eprintln("starkad: could not write pre-save backup; config not replaced")
+			return false
+		}
+	}
 	if rerr := os.rename(tmp, write_path); rerr != nil {
 		_ = os.remove(tmp)
 		fmt.eprintln("starkad: could not replace config:", rerr)

@@ -11,6 +11,7 @@ File_Picker_Mode :: enum {
 	File,
 	Directory,
 	Bundle,
+	Save,
 	Video,
 }
 
@@ -19,6 +20,8 @@ File_Picker_Target :: enum {
 	Screen_Source,
 	Key_Image,
 	Bundle,
+	Bundle_Export_Page,
+	Bundle_Export_Profile,
 }
 
 // Native pickers are asynchronous. The picker process owns a GTK/KDE event
@@ -32,6 +35,8 @@ File_Picker_State :: struct {
 	key_index:   int,
 	profile_idx: int,
 	page_idx:    int,
+	profile_id:  string,
+	page_id:     string,
 	out:         [dynamic]u8,
 	started_at:  f64,
 	running:     bool,
@@ -53,6 +58,8 @@ file_picker_command :: proc(start: string, mode: File_Picker_Mode, title: string
 			append(&command, "--directory")
 		} else if mode == .Bundle {
 			append(&command, "--file-filter=Starkad bundles | *.json *.starkad")
+		} else if mode == .Save {
+			append(&command, "--save", "--confirm-overwrite", "--file-filter=Starkad bundles | *.json")
 		} else if mode == .Video {
 			append(&command, "--file-filter=Videos | *.mp4 *.webm *.mkv *.mov *.m4v")
 		} else {
@@ -66,8 +73,12 @@ file_picker_command :: proc(start: string, mode: File_Picker_Mode, title: string
 			cwd := len(strings.trim_space(start)) > 0 ? strings.trim_space(start) : "."
 			append(&command, "kdialog", "--getexistingdirectory", cwd, "--title", title)
 		} else {
-			filter := mode == .Bundle ? "Starkad bundles (*.json *.starkad)" : (mode == .Video ? "Videos (*.mp4 *.webm *.mkv *.mov *.m4v)" : "Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp)")
-			append(&command, "kdialog", "--getopenfilename", len(strings.trim_space(start)) > 0 ? strings.trim_space(start) : ".", filter, "--title", title)
+			filter := mode == .Bundle || mode == .Save ? "Starkad bundles (*.json *.starkad)" : (mode == .Video ? "Videos (*.mp4 *.webm *.mkv *.mov *.m4v)" : "Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp)")
+			if mode == .Save {
+				append(&command, "kdialog", "--getsavefilename", len(strings.trim_space(start)) > 0 ? strings.trim_space(start) : ".", filter, "--title", title)
+			} else {
+				append(&command, "kdialog", "--getopenfilename", len(strings.trim_space(start)) > 0 ? strings.trim_space(start) : ".", filter, "--title", title)
+			}
 		}
 	} else {
 		delete(command)
@@ -117,21 +128,23 @@ app_start_file_picker :: proc(app: ^App, target: File_Picker_Target, mode: File_
 		return
 	}
 	command, ok := file_picker_command(start, mode, title)
-	if !ok { app_toast(app, "Could not start the file picker"); return }
+	if !ok { app_toast_error(app, "Could not start the file picker"); return }
 	defer delete(command)
 	r, w, pipe_err := os.pipe()
-	if pipe_err != nil { app_toast(app, "Could not start the file picker"); return }
+	if pipe_err != nil { app_toast_error(app, "Could not start the file picker"); return }
 	process, start_err := os.process_start(os.Process_Desc{command = command[:], stdout = w})
 	_ = os.close(w)
 	if start_err != nil {
 		_ = os.close(r)
-		app_toast(app, "Could not start the file picker")
+		app_toast_error(app, "Could not start the file picker")
 		return
 	}
 	fd := posix.FD(os.fd(r))
 	flags := posix.fcntl(fd, .GETFL)
 	_ = posix.fcntl(fd, .SETFL, flags | i32(posix.O_NONBLOCK))
-	app.file_picker = File_Picker_State{
+	profile := app_profile(app)
+	page := app_page(app)
+	state := File_Picker_State{
 		process = process,
 		stdout = r,
 		target = target,
@@ -141,6 +154,9 @@ app_start_file_picker :: proc(app: ^App, target: File_Picker_Target, mode: File_
 		started_at = app_now(),
 		running = true,
 	}
+	if profile != nil { state.profile_id = strings.clone(profile.id) }
+	if page != nil { state.page_id = strings.clone(page.id) }
+	app.file_picker = state
 }
 
 app_cancel_file_picker :: proc(app: ^App) {
@@ -149,6 +165,8 @@ app_cancel_file_picker :: proc(app: ^App) {
 	_, _ = os.process_wait(app.file_picker.process)
 	if app.file_picker.stdout != nil { _ = os.close(app.file_picker.stdout) }
 	delete(app.file_picker.out)
+	if len(app.file_picker.profile_id) > 0 { delete(app.file_picker.profile_id) }
+	if len(app.file_picker.page_id) > 0 { delete(app.file_picker.page_id) }
 	app.file_picker = {}
 }
 
@@ -163,24 +181,31 @@ app_apply_file_picker_path :: proc(app: ^App, path: string) {
 		app.save_at = app_now() + 0.4
 	case .Bundle:
 		app.bundle_path = strings.clone(path)
+	case .Bundle_Export_Page:
+		app.bundle_path = strings.clone(path)
+		profile := config.find_profile(&app.cfg, app.file_picker.profile_id)
+		page := profile != nil ? config.find_page(profile, app.file_picker.page_id) : nil
+		if page == nil {
+			app_toast_error(app, "The selected page no longer exists")
+		} else {
+			_ = app_export_page_obj(app, page)
+		}
+	case .Bundle_Export_Profile:
+		app.bundle_path = strings.clone(path)
+		profile := config.find_profile(&app.cfg, app.file_picker.profile_id)
+		if profile == nil {
+			app_toast_error(app, "The selected profile no longer exists")
+		} else {
+			_ = app_export_profile_obj(app, profile)
+		}
 	case .Key_Image:
-		if app.file_picker.profile_idx >= 0 && app.file_picker.profile_idx < len(app.cfg.profiles) {
-			prof := &app.cfg.profiles[app.file_picker.profile_idx]
-			if app.file_picker.page_idx >= 0 && app.file_picker.page_idx < len(prof.pages) {
-				key := config.find_key(&prof.pages[app.file_picker.page_idx], app.file_picker.key_index)
-				if key != nil {
-					app_forget_image(app, key.image)
-					app_forget_image(app, path)
-					if len(key.image) > 0 { delete(key.image) }
-					key.image = strings.clone(path)
-					app_mark_dirty(app)
-					if _, _, _, ok := app_get_image(app, path); ok {
-						app_toast(app, "Key image updated")
-					} else {
-						app_toast(app, "Image could not be loaded; use a PNG or JPG")
-					}
-				}
-			}
+		profile := config.find_profile(&app.cfg, app.file_picker.profile_id)
+		page := profile != nil ? config.find_page(profile, app.file_picker.page_id) : nil
+		key := page != nil ? config.find_key(page, app.file_picker.key_index) : nil
+		if key == nil {
+			app_toast_error(app, "The selected key no longer exists")
+		} else {
+			_ = app_set_key_image(app, key, path)
 		}
 	case .None:
 	}
@@ -204,7 +229,7 @@ app_poll_file_picker :: proc(app: ^App) {
 			append(&app.file_picker.out, ..buf[:n])
 			if len(app.file_picker.out) > 16 * 1024 {
 				app_cancel_file_picker(app)
-				app_toast(app, "File picker returned too much data")
+				app_toast_error(app, "File picker returned too much data")
 				return
 			}
 		}
@@ -228,6 +253,8 @@ app_poll_file_picker :: proc(app: ^App) {
 		if len(path) > 0 { app_apply_file_picker_path(app, path) }
 		if app.file_picker.stdout != nil { _ = os.close(app.file_picker.stdout) }
 		delete(app.file_picker.out)
+		if len(app.file_picker.profile_id) > 0 { delete(app.file_picker.profile_id) }
+		if len(app.file_picker.page_id) > 0 { delete(app.file_picker.page_id) }
 		app.file_picker = {}
 		sdl2.RaiseWindow(app.window)
 	}

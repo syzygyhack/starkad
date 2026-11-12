@@ -212,8 +212,14 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 		return false
 	}
 	if len(p.manifest.command) == 0 || !plugin_executable_exists(p.manifest.command[0]) {
+		_ = os.close(stdin_r)
+		_ = os.close(stdin_w)
+		_ = os.close(stdout_r)
+		_ = os.close(stdout_w)
+		sync.mutex_lock(&p.mutex)
 		if len(p.last_error) > 0 { delete(p.last_error) }
 		p.last_error = strings.clone("failed to start (missing plugin interpreter)")
+		sync.mutex_unlock(&p.mutex)
 		return false
 	}
 	command, grouped := plugin_command_with_group(p.manifest.command)
@@ -227,7 +233,7 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 	}
 	process, serr := os.process_start(desc)
 	if stderr_file != nil { _ = os.close(stderr_file) }
-	if grouped && serr == nil { delete(command) }
+	if grouped { delete(command) }
 	if serr != nil {
 		_ = os.close(stdin_r)
 		_ = os.close(stdin_w)
@@ -248,8 +254,10 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 	out_fd := posix.FD(os.fd(stdout_r))
 	out_flags := posix.fcntl(out_fd, .GETFL)
 	_ = posix.fcntl(out_fd, .SETFL, out_flags | i32(posix.O_NONBLOCK))
+	sync.mutex_lock(&p.mutex)
 	if len(p.last_error) > 0 { delete(p.last_error); p.last_error = "" }
 	p.started_at = now_seconds()
+	sync.mutex_unlock(&p.mutex)
 	sync.atomic_store(&p.running, 1)
 	p.thread = thread.create_and_start_with_data(rawptr(p), plugin_reader, self_cleanup = false)
 	_ = send_message(p, Host_Message{kind = "hello", host = "starkad", protocol = 1})
@@ -471,7 +479,7 @@ plugin_start :: proc(host: ^Plugin_Host, plugin_id: string) -> bool {
 	if host == nil { return false }
 	for p in host.plugins {
 		if p.manifest.id == plugin_id {
-			if p.retry_at > now_seconds() { p.retry_at = 0 }
+			plugin_clear_retry(p)
 			return plugin_revive(p)
 		}
 	}
@@ -501,17 +509,9 @@ plugin_activate :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, s
 		}
 	}
 	sync.mutex_unlock(&p.mutex)
-	if p.host != nil && p.retry_at > 0 && now_seconds() < p.retry_at {
-		return false
-	}
+	if plugin_backoff_active(p) { return false }
 	if !start_plugin(p) {
-		p.failures += 1
-		delay := f64(2)
-		for _ in 0 ..< min(int(p.failures), 5) { delay *= 2 }
-		if delay > 60 { delay = 60 }
-		p.retry_at = now_seconds() + delay
-		if len(p.last_error) > 0 { delete(p.last_error) }
-		p.last_error = strings.clone("failed to start (is node/python installed?)")
+		plugin_record_failure(p, "failed to start (is node/python installed?)")
 		return false
 	}
 	sync.mutex_lock(&p.mutex)
@@ -566,9 +566,7 @@ plugin_key_event :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, 
 	if p == nil {
 		return
 	}
-	if p.retry_at > 0 && now_seconds() < p.retry_at {
-		return
-	}
+	if plugin_backoff_active(p) { return }
 	if !start_plugin(p) {
 		return
 	}
@@ -602,6 +600,33 @@ now_seconds :: proc() -> f64 {
 	return f64(time.time_to_unix_nano(time.now())) / 1_000_000_000.0
 }
 
+@(private)
+plugin_backoff_active :: proc(p: ^Plugin) -> bool {
+	sync.mutex_lock(&p.mutex)
+	defer sync.mutex_unlock(&p.mutex)
+	return p.host != nil && p.retry_at > 0 && now_seconds() < p.retry_at
+}
+
+@(private)
+plugin_clear_retry :: proc(p: ^Plugin) {
+	sync.mutex_lock(&p.mutex)
+	if p.retry_at > now_seconds() { p.retry_at = 0 }
+	sync.mutex_unlock(&p.mutex)
+}
+
+@(private)
+plugin_record_failure :: proc(p: ^Plugin, msg: string) {
+	sync.mutex_lock(&p.mutex)
+	p.failures += 1
+	delay := f64(2)
+	for _ in 0 ..< min(int(p.failures), 5) { delay *= 2 }
+	if delay > 60 { delay = 60 }
+	p.retry_at = now_seconds() + delay
+	if len(p.last_error) > 0 { delete(p.last_error) }
+	p.last_error = strings.clone(msg)
+	sync.mutex_unlock(&p.mutex)
+}
+
 Context_Action :: struct {
 	ctx: string,
 	aid: string,
@@ -611,23 +636,17 @@ Context_Action :: struct {
 // Restart a plugin that exited and replay will_appear for its live contexts.
 plugin_revive :: proc(p: ^Plugin) -> bool {
 	if plugin_alive(p) {
+		sync.mutex_lock(&p.mutex)
 		if p.started_at > 0 && now_seconds() - p.started_at > 30.0 {
 			p.failures = 0
 			p.retry_at = 0
 		}
+		sync.mutex_unlock(&p.mutex)
 		return true
 	}
-	if p.host != nil && p.retry_at > 0 && now_seconds() < p.retry_at {
-		return false
-	}
+	if plugin_backoff_active(p) { return false }
 	if !start_plugin(p) {
-		p.failures += 1
-		delay := f64(2)
-		for _ in 0 ..< min(int(p.failures), 5) { delay *= 2 }
-		if delay > 60 { delay = 60 }
-		p.retry_at = now_seconds() + delay
-		if len(p.last_error) > 0 { delete(p.last_error) }
-		p.last_error = strings.clone("failed to start (is node/python installed?)")
+		plugin_record_failure(p, "failed to start (is node/python installed?)")
 		return false
 	}
 	sync.mutex_lock(&p.mutex)

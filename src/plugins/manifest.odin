@@ -61,6 +61,27 @@ Plugin :: struct {
 	started_at: f64,
 }
 
+Plugin_Status :: struct {
+	running:    bool,
+	last_error: string,
+	failures:   i32,
+	retry_at:   f64,
+}
+
+plugin_status_snapshot :: proc(p: ^Plugin) -> Plugin_Status {
+	status := Plugin_Status{running = sync.atomic_load(&p.running) != 0}
+	sync.mutex_lock(&p.mutex)
+	if len(p.last_error) > 0 { status.last_error = strings.clone(p.last_error) }
+	status.failures = p.failures
+	status.retry_at = p.retry_at
+	sync.mutex_unlock(&p.mutex)
+	return status
+}
+
+plugin_status_destroy :: proc(status: ^Plugin_Status) {
+	if len(status.last_error) > 0 { delete(status.last_error); status.last_error = "" }
+}
+
 Display_Garbage :: struct {
 	title:    string,
 	subtitle: string,

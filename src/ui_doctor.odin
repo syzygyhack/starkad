@@ -47,9 +47,9 @@ ui_doctor_modal :: proc(app: ^App) {
 
 	list_top := py + 102
 	list_bottom := py + ph - 64
-	row_h := f32(DOCTOR_ROW_H)
 	visible := list_bottom - list_top
-	content := f32(len(app.doctor_report.checks)) * row_h
+	content: f32 = 0
+	for check in app.doctor_report.checks { content += len(check.hint) > 0 ? f32(DOCTOR_ROW_H) : 38 }
 	app.doctor_scroll = clamp(app.doctor_scroll, 0, max(0, content - visible))
 	draw_clip(app.renderer, px + 14, list_top, pw - 28, visible)
 	app.clip_active = true
@@ -66,14 +66,15 @@ ui_doctor_modal :: proc(app: ^App) {
 		case .Fail: col = RED
 		case .Info: col = TEXT_MUTED
 		}
-		draw_panel(&app.cache, px + 20, y + 9, 7, 7, 3, col, col)
+		draw_panel(&app.cache, px + 20, y + 9, 9, 9, 4, col, col)
 		draw_text(&app.cache, check.label, px + 38, y + 20, 12, .SemiBold, TEXT, 170)
 		draw_text(&app.cache, check.value, px + 208, y + 20, 12, .Medium, col, pw - 236)
 		if len(check.hint) > 0 {
 			doctor_draw_hint(app, check.hint, px + 38, y + 36, pw - 82)
 		}
-		draw_line(app.renderer, px + 20, y + row_h - 1, px + pw - 20, y + row_h - 1, BORDER_SOFT)
-		y += row_h
+		rh := len(check.hint) > 0 ? f32(DOCTOR_ROW_H) : 38
+		draw_line(app.renderer, px + 20, y + rh - 1, px + pw - 20, y + rh - 1, BORDER_SOFT)
+		y += rh
 	}
 	draw_clip_reset(app.renderer)
 	app.clip_active = false

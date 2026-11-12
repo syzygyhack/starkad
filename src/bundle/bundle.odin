@@ -118,13 +118,14 @@ Profile_Bundle :: struct {
 	version: int            `json:"version"`,
 	kind:    string         `json:"kind"`,
 	name:    string         `json:"name"`,
+	app_match: string      `json:"app_match,omitempty"`,
 	pages:   []Page_Bundle  `json:"pages"`,
 }
 
 make_profile :: proc(p: ^config.Profile) -> Profile_Bundle {
 	pages := make([]Page_Bundle, len(p.pages))
 	for &page, i in p.pages { pages[i] = make_page(&page) }
-	return Profile_Bundle{format = FORMAT, version = VERSION, kind = "profile", name = p.name, pages = pages}
+	return Profile_Bundle{format = FORMAT, version = VERSION, kind = "profile", name = p.name, app_match = p.app_match, pages = pages}
 }
 
 encode_profile :: proc(p: Profile_Bundle) -> ([]u8, bool) {

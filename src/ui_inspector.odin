@@ -71,9 +71,7 @@ ui_inspector_image :: proc(app: ^App, key: ^config.Key, x, y, w: f32) -> f32 {
 		app_start_file_picker(app, .Key_Image, .File, "Choose key image", key.image)
 	}
 	if ui_button(app, x + image_btn_w + 8, yy, image_btn_w, 32, "Remove", "trash") {
-		if len(key.image) > 0 { delete(key.image) }
-		key.image = ""
-		app_mark_dirty(app)
+		_ = app_set_key_image(app, key, "")
 	}
 	yy += 38
 	if len(key.image) > 0 {
@@ -161,10 +159,12 @@ ui_inspector :: proc(app: ^App) {
 	draw_panel(&app.cache, x, y, 40, 40, 8, accent_fill(app, 0.12), accent_fill(app, 0.06), accent_tint(app, 45))
 	draw_icon(&app.cache, len(key.icon) > 0 ? key.icon : "dot", x + 10, y + 10, 20, app.accent)
 	draw_text(&app.cache, len(key.icon) > 0 ? key.icon : "No icon", x + 50, y + 25, 12, .Medium, TEXT_MUTED, w - 160)
-	if ui_button(app, x + w - 112, y + 4, 112, 32, "Choose icon", "grid") {
+	if len(key.image) == 0 && ui_button(app, x + w - 112, y + 4, 112, 32, "Choose icon", "grid") {
 		app.icon_picker_on = false
 		app.icon_picker_step = false
 		app.modal = .Icon_Picker
+	} else if len(key.image) > 0 {
+		draw_text(&app.cache, "Hidden by key image", x + w - 112, y + 24, 11, .Medium, TEXT_DIM, 112, .Right)
 	}
 	y += 60
 

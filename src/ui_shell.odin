@@ -316,7 +316,7 @@ ui_draw :: proc(app: ^App) {
 		ty := f32(app.height) - 58
 		draw_shadow(&app.cache, tx, ty, tw, 36, 9, 60)
 		draw_panel(&app.cache, tx, ty, tw, 36, 9, PANEL_3, PANEL_2, BORDER)
-		draw_icon(&app.cache, "check", tx + 12, ty + 10, 16, GREEN)
+		draw_icon(&app.cache, app.toast_error ? "close" : "check", tx + 12, ty + 10, 16, app.toast_error ? RED : GREEN)
 		draw_text(&app.cache, app.toast_msg, tx + 34, ty + 22, 12, .Medium, TEXT)
 	}
 }
@@ -341,7 +341,9 @@ ui_top_bar :: proc(app: ^App) {
 	draw_text(&app.cache, device_name, chip_x + 32, 36, 12, .SemiBold, TEXT)
 	draw_text(&app.cache, device_sub, chip_x + 32, 48, 11, .Medium, TEXT_MUTED)
 
-	if ui_toolbar_button(app, f32(app.width) - 232, 18, 100, "puzzle", "Plugins", app.modal == .Plugins) {
+	plabel := "Plugins"
+	if app.plugins != nil && len(app.plugins.plugins) > 0 { plabel = fmt.tprintf("Plugins %d", len(app.plugins.plugins)) }
+	if ui_toolbar_button(app, f32(app.width) - 232, 18, 100, "puzzle", plabel, app.modal == .Plugins) {
 		app.modal = app.modal == .Plugins ? .None : .Plugins
 		app.focus = .None
 	}
@@ -370,7 +372,10 @@ ui_sidebar :: proc(app: ^App) {
 	draw_line(app.renderer, sw, TOP_H, sw, f32(app.height), BORDER_SOFT)
 
 	ui_label(app, "PROFILES", 20, 102)
-	profile_top := f32(116)
+	if ui_button(app, 12, 116, sw - 24, 36, "New profile", "plus") {
+		app_add_profile(app)
+	}
+	profile_top := f32(162)
 	profile_rows := min(4, len(app.cfg.profiles))
 	profile_area_h := f32(profile_rows) * 50
 	app.scroll_profiles = clamp(app.scroll_profiles, 0, f32(max(0, len(app.cfg.profiles) - 4)) * 50)
@@ -403,21 +408,17 @@ ui_sidebar :: proc(app: ^App) {
 	}
 	draw_clip_reset(app.renderer)
 	y = profile_top + profile_area_h + 10
-	if ui_button(app, 12, y + 2, sw - 24, 36, "New profile", "plus") {
-		app_add_profile(app)
-	}
-	y += 62
 
 	ui_label(app, "PAGES", 20, y + 4)
 	y += 26
-	if ui_button(app, 12, y, sw - 24, 34, "New page", "plus") {
+	if ui_button(app, 12, y + 2, sw - 24, 36, "New page", "plus") {
 		app.modal = .New_Page
 		app.focus = .New_Page
 		clear(&app.text_buf)
 		set_text_buf(app, "Page")
 		sdl2.StartTextInput()
 	}
-	y += 46
+	y += 58
 	by := f32(app.height) - 48
 	draw_clip(app.renderer, 0, y, sw, by - y - 8)
 	profile := app_profile(app)

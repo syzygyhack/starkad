@@ -71,11 +71,9 @@ run_shell_env :: proc(cmd: string, env_list: []string) -> bool {
 	return spawn_env([]string{"/bin/sh", "-c", cmd}, env_list)
 }
 
-run_capture :: proc(command: []string) -> string {
+run_capture :: proc(command: []string, timeout_seconds := 3.0) -> string {
 	r, w, perr := os.pipe()
-	if perr != nil {
-		return ""
-	}
+	if perr != nil { return "" }
 	desc := os.Process_Desc{command = command, stdout = w}
 	process, serr := os.process_start(desc)
 	if serr != nil {
@@ -85,16 +83,42 @@ run_capture :: proc(command: []string) -> string {
 	}
 	_ = os.close(w)
 	out: [dynamic]u8
-	buf: [1024]u8
+	defer delete(out)
+	defer _ = os.close(r)
+	fd := posix.FD(os.fd(r))
+	flags := posix.fcntl(fd, .GETFL)
+	_ = posix.fcntl(fd, .SETFL, flags | i32(posix.O_NONBLOCK))
+	start_tick := time.tick_now()
+	buf: [4096]u8
 	for {
-		n, _ := os.read(r, buf[:])
-		if n <= 0 {
+		for {
+			n, _ := os.read(r, buf[:])
+			if n <= 0 { break }
+			append(&out, ..buf[:n])
+			if len(out) > 1024 * 1024 { break }
+		}
+		if len(out) > 1024 * 1024 {
+			_ = os.process_kill(process)
+			_, _ = os.process_wait(process)
 			break
 		}
-		append(&out, ..buf[:n])
+		state, werr := os.process_wait(process, 0)
+		if werr == nil && state.exited {
+			for {
+				n, _ := os.read(r, buf[:])
+				if n <= 0 { break }
+				append(&out, ..buf[:n])
+				if len(out) > 1024 * 1024 { break }
+			}
+			break
+		}
+		if f64(time.tick_since(start_tick)) / f64(time.Second) > timeout_seconds {
+			_ = os.process_kill(process)
+			_, _ = os.process_wait(process)
+			break
+		}
+		time.sleep(10 * time.Millisecond)
 	}
-	_ = os.close(r)
-	_, _ = os.process_wait(process)
 	return strings.clone(string(out[:]))
 }
 

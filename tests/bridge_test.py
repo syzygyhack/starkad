@@ -8,7 +8,9 @@ responds to key_down. Skips (exit 0) when the sample plugin is not installed.
 
 import json
 import os
+import importlib.util
 import select
+import struct
 import subprocess
 import sys
 import time
@@ -41,7 +43,20 @@ def read_events(proc, deadline):
     return events
 
 
+def check_frame_limit():
+    spec = importlib.util.spec_from_file_location("elgato_bridge", BRIDGE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    header = bytearray([0x81, 127]) + struct.pack("!Q", mod.MAX_FRAME + 1)
+    try:
+        mod.take_frames(header)
+    except ValueError:
+        return
+    fail("oversized websocket frame was accepted")
+
+
 def main():
+    check_frame_limit()
     if not os.path.exists(os.path.join(PLUGIN, "manifest.json")):
         print("bridge_test: hello-world plugin not installed, skipping")
         return 0
