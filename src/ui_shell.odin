@@ -172,10 +172,10 @@ text_delete :: proc(app: ^App) {
 	}
 }
 
-ui_text_field :: proc(app: ^App, id: Field, x, y, w, h: f32, value, placeholder: string) -> bool {
+ui_text_field :: proc(app: ^App, id: Field, x, y, w, h: f32, value, placeholder: string, display_value: string = "") -> bool {
 	focused := app.focus == id
 	draw_panel(&app.cache, x, y, w, h, 7, focused ? render.Color{26, 30, 42, 255} : PANEL_2, focused ? render.Color{20, 24, 34, 255} : PANEL, focused ? app.accent : BORDER)
-	display := value
+	display := len(display_value) > 0 ? display_value : value
 	if focused {
 		display = string(app.text_buf[:])
 	}

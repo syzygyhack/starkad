@@ -4564,7 +4564,7 @@ app_commit_field :: proc(app: ^App) {
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
 			if n, ok := strconv.parse_int(value); ok {
 				old := app.cfg.triggers[app.selected_trigger].key_index
-				app.cfg.triggers[app.selected_trigger].key_index = clamp(n, 0, 31)
+				app.cfg.triggers[app.selected_trigger].key_index = clamp(n - 1, 0, 31)
 				if old != app.cfg.triggers[app.selected_trigger].key_index {
 					app.trigger_hold_fired[app.selected_trigger] = false
 					app.trigger_cooldown_until[app.selected_trigger] = 0

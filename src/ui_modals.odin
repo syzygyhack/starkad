@@ -564,7 +564,7 @@ ui_plugin_browser_modal :: proc(app: ^App) {
 	draw_shadow(&app.cache, px, py, pw, ph, 20, 140)
 	draw_panel(&app.cache, px, py, pw, ph, 20, PANEL_2, PANEL, BORDER)
 	draw_text(&app.cache, "Plugin library", px + 28, py + 44, 22, .Bold, TEXT)
-	draw_text(&app.cache, "Known Stream Deck sources. Download a plugin, then install it from the field above.", px + 28, py + 64, 11, .Medium, TEXT_MUTED, pw - 56)
+	draw_text(&app.cache, "Known Stream Deck sources. Download a plugin, then install it from Plugins › Install.", px + 28, py + 64, 11, .Medium, TEXT_MUTED, pw - 56)
 	if ui_icon_button(app, px + pw - 48, py + 20, 28, "close") {
 		app.modal = .Plugins
 	}
@@ -1029,7 +1029,7 @@ ui_triggers_modal :: proc(app: ^App) {
 	draw_shadow(&app.cache, px, py, pw, ph, 20, 140)
 	draw_panel(&app.cache, px, py, pw, ph, 20, PANEL_2, PANEL, BORDER)
 	draw_text(&app.cache, "Triggers", px + 28, py + 44, 22, .Bold, TEXT)
-	draw_text(&app.cache, "Run an action list from a timer, variable, focus change or deck connection.", px + 28, py + 64, 11, .Medium, TEXT_MUTED)
+	draw_text(&app.cache, "Run an action list from a timer, variable, focus change, deck event or key gesture.", px + 28, py + 64, 11, .Medium, TEXT_MUTED)
 	if ui_icon_button(app, px + pw - 48, py + 20, 28, "close") {
 		if app.focus != .None { app_commit_field(app) }
 		app.modal = app.trigger_return_settings ? .Settings : .None
@@ -1051,7 +1051,7 @@ ui_triggers_modal :: proc(app: ^App) {
 		draw_panel(&app.cache, px + 24, list_top, pw - 48, 106, 12, PANEL, PANEL_2, BORDER)
 		draw_icon(&app.cache, "bolt", px + 44, list_top + 28, 22, app.accent)
 		draw_text(&app.cache, "No triggers yet", px + 80, list_top + 38, 14, .Bold, TEXT)
-		draw_text(&app.cache, "Run actions on a timer, variable, focus change or deck event.", px + 80, list_top + 58, 11, .Medium, TEXT_MUTED, pw - 300)
+		draw_text(&app.cache, "Run actions on a timer, variable, focus change, deck event or key gesture.", px + 80, list_top + 58, 11, .Medium, TEXT_MUTED, pw - 300)
 		if ui_button(app, px + pw - 172, list_top + 44, 132, 30, "Add trigger", "plus", true) { app_add_trigger(app) }
 	} else {
 		draw_clip(app.renderer, list_x, list_top, list_w, list_h)
@@ -1122,14 +1122,14 @@ ui_triggers_modal :: proc(app: ^App) {
 		if t.event == "key_hold" || t.event == "key_double" {
 			trigger_subheading(app, "KEY INDEX", rx, yy)
 			yy += 8
-			ui_text_field(app, .Trigger_Key, rx, yy, 120, 32, fmt.tprintf("%d", t.key_index), "0")
-			draw_text(&app.cache, "0-based; dial presses follow physical keys.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
+			ui_text_field(app, .Trigger_Key, rx, yy, 120, 32, fmt.tprintf("%d", t.key_index + 1), "1")
+			draw_text(&app.cache, "Matches the KEY number in the inspector.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
 			yy += 54
 			if t.event == "key_hold" {
 				trigger_subheading(app, "HOLD (MILLISECONDS)", rx, yy)
 				yy += 8
 				ui_text_field(app, .Trigger_Interval, rx, yy, 120, 32, fmt.tprintf("%d", t.interval_ms), "600")
-				draw_text(&app.cache, "Normal action also runs; set it to none for hold-only.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
+				draw_text(&app.cache, "Leave the key's normal action empty for hold-only.", rx + 136, yy + 20, 11, .Medium, TEXT_DIM, rw - 136)
 				yy += 54
 				trigger_subheading(app, "REPEAT (MILLISECONDS, 0 = OFF)", rx, yy)
 				yy += 8

@@ -62,7 +62,9 @@ ui_inspector_image :: proc(app: ^App, key: ^config.Key, x, y, w: f32) -> f32 {
 	yy := y
 	ui_label(app, "KEY IMAGE", x, yy)
 	yy += 8
-	ui_text_field(app, .Key_Image, x, yy, w, 32, key.image, "Path to a square PNG or JPG")
+	image_display := key.image
+	if base := strings.last_index(image_display, "/"); base >= 0 { image_display = image_display[base + 1:] }
+	ui_text_field(app, .Key_Image, x, yy, w, 32, key.image, "Path to a square PNG or JPG", image_display)
 	yy += 40
 	image_btn_w := (w - 8) * 0.5
 	if ui_button(app, x, yy, image_btn_w, 32, "Browse", "folder") {
@@ -80,7 +82,7 @@ ui_inspector_image :: proc(app: ^App, key: ^config.Key, x, y, w: f32) -> f32 {
 		} else if !os.exists(key.image) {
 			draw_text(&app.cache, "Image not found — check the path.", x, yy + 8, 11, .Medium, AMBER, w)
 		} else {
-			draw_text(&app.cache, "Custom image active on this key.", x, yy + 8, 11, .Medium, GREEN, w)
+			draw_text(&app.cache, "Image active · icon hidden; style sets label.", x, yy + 8, 11, .Medium, GREEN, w)
 		}
 	} else {
 		draw_text(&app.cache, "Choose a square PNG/JPG. It overrides the icon and label.", x, yy + 8, 11, .Medium, TEXT_DIM, w)
@@ -181,9 +183,14 @@ ui_inspector :: proc(app: ^App) {
 	providers := []struct{id, label: string}{
 		{"", "None"}, {"mic", "Mic"}, {"speaker", "Spk"}, {"caps", "Caps"}, {"media", "Play"}, {"command", "Cmd"}, {"var", "Var"},
 	}
-	state_bw := (w - f32(len(providers) - 1) * 6) / f32(len(providers))
+	per_row := 4
+	state_bw := (w - f32(per_row - 1) * 6) / f32(per_row)
 	for p, i in providers {
-		if ui_button(app, x + f32(i) * (state_bw + 6), y, state_bw, 30, p.label, "", p.id == key.state_source) {
+		col := i % per_row
+		row := i / per_row
+		bx := x + f32(col) * (state_bw + 6)
+		by := y + f32(row) * 34
+		if ui_button(app, bx, by, state_bw, 30, p.label, "", p.id == key.state_source) {
 			key.state_source = p.id
 			app_stop_state_commands(app)
 			clear(&app.key_states)
@@ -191,10 +198,10 @@ ui_inspector :: proc(app: ^App) {
 			app_mark_dirty(app)
 		}
 		if p.id == key.state_source {
-			draw_panel(&app.cache, x + f32(i) * (state_bw + 6) + 6, y + 6, 5, 5, 2, on_accent(app), on_accent(app))
+			draw_panel(&app.cache, bx + 6, by + 6, 5, 5, 2, on_accent(app), on_accent(app))
 		}
 	}
-	y += 42
+	y += 72
 	draw_text(&app.cache, "Mic / Spk = muted · Caps = active", x, y, 11, .Medium, TEXT_DIM, w)
 	draw_text(&app.cache, "Cmd = exit 0 · Var = value / truthy", x, y + 14, 11, .Medium, TEXT_DIM, w)
 	y += 38

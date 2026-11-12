@@ -192,7 +192,9 @@ ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		draw_text(&app.cache, fmt.tprintf("Last: %s · %d session event(s)", len(app.device_last_event) > 0 ? app.device_last_event : "none", app.device_event_count), x + UI_CARD_PAD, y + 116, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
 	} else {
 		draw_text(&app.cache, "No device detected", x + UI_CARD_PAD, y + 28, 14, .SemiBold, AMBER)
-		if len(app.device_hint) > 0 {
+		if app.no_device {
+			draw_text(&app.cache, "Device access is disabled by --no-device.", x + UI_CARD_PAD, y + 50, 11, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)
+		} else if len(app.device_hint) > 0 {
 			draw_text(&app.cache, app.device_hint, x + UI_CARD_PAD, y + 50, 11, .Medium, AMBER, w - UI_CARD_PAD * 2)
 		} else {
 			draw_text(&app.cache, "Plug in a Stream Deck; Starkad reconnects automatically.", x + UI_CARD_PAD, y + 50, 11, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)
@@ -209,9 +211,7 @@ ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
 				app_toast(app, "Stream Deck connected")
 			}
 		}
-		if app.no_device {
-			draw_text(&app.cache, "Device access disabled (--no-device).", x + UI_CARD_PAD, y + 116, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
-		} else {
+		if !app.no_device {
 			draw_text(&app.cache, fmt.tprintf("Auto-retry every 3 s · last: %s · %d event(s)", len(app.device_last_event) > 0 ? app.device_last_event : "none", app.device_event_count), x + UI_CARD_PAD, y + 116, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
 		}
 	}
@@ -455,7 +455,7 @@ ui_settings_system :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	focus_b := actions.focus_backend()
 	caps := actions.detect_capabilities()
 	y = ui_settings_section(app, "LINUX ENVIRONMENT", x, y)
-	ui_settings_card(app, x, y, w, 204)
+	ui_settings_card(app, x, y, w, 220)
 	session := caps.session
 	if len(caps.desktop) > 0 { session = fmt.tprintf("%s · %s", caps.session, caps.desktop) }
 	ui_env_row(app, x, y + 6, w, "Session", session, true)
@@ -468,13 +468,13 @@ ui_settings_system :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	ui_env_row(app, x, y + 126, w, "Audio", caps.volume, caps.volume != "none")
 	ui_env_row(app, x, y + 156, w, "Media", caps.media, caps.media != "none")
 	if caps.session == "wayland" && caps.hotkey == "xtest" {
-		draw_text(&app.cache, "Wayland input: install wtype/ydotool or opt in with STARKAD_UINPUT=1.", x + UI_CARD_PAD, y + 188, 11, .Medium, AMBER, w - UI_CARD_PAD * 2)
+		draw_text(&app.cache, "Wayland input: install wtype/ydotool or opt in with STARKAD_UINPUT=1.", x + UI_CARD_PAD, y + 202, 11, .Medium, AMBER, w - UI_CARD_PAD * 2)
 	} else if focus_b == "none" {
-		draw_text(&app.cache, "Per-app profiles need a focus backend.", x + UI_CARD_PAD, y + 188, 11, .Medium, AMBER, w - UI_CARD_PAD * 2)
+		draw_text(&app.cache, "Per-app profiles need a focus backend.", x + UI_CARD_PAD, y + 202, 11, .Medium, AMBER, w - UI_CARD_PAD * 2)
 	} else {
-		draw_text(&app.cache, "Text feeds Type Text; focus feeds profiles.", x + UI_CARD_PAD, y + 188, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+		draw_text(&app.cache, "Text feeds Type Text; focus feeds profiles.", x + UI_CARD_PAD, y + 202, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
 	}
-	y += 204 + UI_SECTION_GAP
+	y += 220 + UI_SECTION_GAP
 
 	y = ui_settings_section(app, "INPUT TEST", x, y)
 	ui_settings_card(app, x, y, w, 92)
