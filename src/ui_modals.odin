@@ -343,11 +343,11 @@ app_assign_builtin :: proc(app: ^App, kind: string) {
 	case "ptt":
 		key.action = config.action_ptt("mic")
 		key.label = "Talk"
-		key.icon = "mic"
+		key.icon = "record"
 	case "mute":
 		key.action = config.action_mute("speaker")
 		key.label = "Sound"
-		key.icon = "volume"
+		key.icon = "mute"
 	case "page":
 		prof := app_profile(app)
 		target := ""
@@ -371,7 +371,7 @@ app_assign_builtin :: proc(app: ^App, kind: string) {
 	case "set_var":
 		key.action = config.action_set_var("", "true", "set")
 		key.label = "Set Var"
-		key.icon = "tag"
+		key.icon = "sliders"
 	case "lock":
 		key.action = config.action_command(config.COMMAND_LOCK)
 		key.label = "Lock"
@@ -391,7 +391,7 @@ app_assign_builtin :: proc(app: ^App, kind: string) {
 	case "text":
 		key.action = config.action_text("")
 		key.label = "Type"
-		key.icon = "keyboard"
+		key.icon = "type"
 	case "profile":
 		target := ""
 		for prof in app.cfg.profiles {
@@ -918,10 +918,16 @@ ui_icon_picker_modal :: proc(app: ^App) {
 		app.modal = .None
 		app.icon_picker_step = false
 	}
-	icons := []string{"terminal", "globe", "folder", "play", "pause", "next", "prev", "volume", "mute", "mic", "mic_off", "clock", "cpu", "music", "camera", "bolt", "layers", "puzzle", "settings", "grid", "back", "plus", "power", "moon", "sun", "keyboard", "trash", "external", "search", "check", "home", "star", "wifi", "battery"}
+	icons := []string{
+		"terminal", "globe", "folder", "calculator", "lock", "power", "volume", "volume_down", "mute", "mic",
+		"mic_off", "prev", "play", "pause", "next", "stop", "record", "clock", "cpu", "music",
+		"camera", "moon", "sun", "monitor", "bolt", "layers", "puzzle", "settings", "grid", "plus",
+		"back", "chevron_right", "chevron_down", "search", "close", "check", "refresh", "trash", "external", "keyboard",
+		"type", "sliders", "info", "home", "star", "shield", "battery", "wifi", "dot",
+	}
 	cell: f32 = 38
-	gap: f32 = 8
-	cols := 8
+	gap: f32 = 6
+	cols := 10
 	for name, i in icons {
 		col := i % cols
 		row := i / cols

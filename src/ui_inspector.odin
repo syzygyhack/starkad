@@ -168,7 +168,7 @@ ui_inspector :: proc(app: ^App) {
 	}
 	y += 60
 
-	ui_label(app, "STYLE", x, y)
+	ui_label(app, len(key.steps) > 0 ? "KEY STYLE" : "STYLE", x, y)
 	y += 8
 	current_style := app_parse_style(key.style)
 	new_style := ui_style_picker(app, x, y, w, current_style, key.icon)
@@ -331,7 +331,7 @@ ui_inspector :: proc(app: ^App) {
 			y += 36
 			ui_text_field(app, .Step_Bg, x, y, w, 30, st.bg, "Step background; empty uses key")
 			y += 36
-			ui_label(app, "STYLE", x, y)
+			ui_label(app, "STEP STYLE", x, y)
 			y += 8
 			step_style := app_parse_style(len(st.style) > 0 ? st.style : key.style)
 			new_step_style := ui_style_picker(app, x, y, w, step_style, len(st.icon) > 0 ? st.icon : key.icon)
@@ -534,7 +534,10 @@ app_add_key_step :: proc(app: ^App, kind: string) {
 		return
 	}
 	st := config.Key_Step{style = "icon_label", action = app_step_default(app, kind)}
-	if len(kind) > 0 && kind != "none" { st.label = "" }
+	if len(kind) > 0 && kind != "none" {
+		st.label = ""
+		st.icon = app_action_icon(st.action)
+	}
 	app_preserve_base_key_step(key)
 	app_append_key_step(key, st)
 	app.selected_key_step = len(key.steps) - 1
@@ -551,6 +554,7 @@ app_add_key_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin
 		return
 	}
 	st := config.Key_Step{style = "icon_label", action = config.action_plugin(p.manifest.id, a.id)}
+	st.icon = len(a.icon) > 0 ? a.icon : "puzzle"
 	app_preserve_base_key_step(key)
 	app_append_key_step(key, st)
 	app.selected_key_step = len(key.steps) - 1

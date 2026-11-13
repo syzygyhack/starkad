@@ -329,6 +329,7 @@ ui_selftest :: proc(app: ^App) -> bool {
 		app.selected_key_step = -1
 		app_add_key_step(app, "command")
 		check(len(sk.steps) == 2 && sk.steps[0].action.kind == "command", "first key step preserves base action", &pass, &fail)
+		check(len(sk.steps) > 1 && sk.steps[1].icon == "terminal", "key step takes builtin icon", &pass, &fail)
 		sk.steps = nil
 		sk.action = config.empty_action()
 		sk.steps = make([]config.Key_Step, 2)
@@ -344,6 +345,34 @@ ui_selftest :: proc(app: ^App) -> bool {
 		step_value, step_ok := vars.get(&app.var_registry, "step_value")
 		check(step_ok && step_value == "two", "step action runs", &pass, &fail)
 		sk.steps = nil
+	}
+
+	// Built-in action icons must stay specific to the action, including when an
+	// action is shown as a step in a Multi Action.
+	icon_checks := []struct { action: config.Action, icon: string }{
+		{config.action_command(config.COMMAND_LOCK), "lock"},
+		{config.action_command(config.COMMAND_SLEEP), "moon"},
+		{config.action_command(config.COMMAND_LOGOUT), "power"},
+		{config.action_command(config.COMMAND_SCREENSAVER), "monitor"},
+		{config.action_command("true"), "terminal"},
+		{config.action_open("https://example.com"), "external"},
+		{config.action_hotkey("ctrl+alt+t"), "keyboard"},
+		{config.action_volume("up"), "volume"},
+		{config.action_media("play_pause"), "play"},
+		{config.action_mute("mic"), "mic"},
+		{config.action_mute("speaker"), "mute"},
+		{config.action_ptt("mic"), "record"},
+		{config.action_page("page"), "layers"},
+		{config.action_profile("profile"), "layers"},
+		{config.action_back(), "back"},
+		{config.action_text("hello"), "type"},
+		{config.action_multi(), "bolt"},
+		{config.action_set_var("name", "value", "set"), "sliders"},
+		{config.action_plugin("plugin", "action"), "puzzle"},
+		{config.action_none(), "dot"},
+	}
+	for c in icon_checks {
+		check(app_action_icon(c.action) == c.icon, fmt.tprintf("builtin icon %s", c.action.kind), &pass, &fail)
 	}
 
 	// A stale undo snapshot must not overwrite a key changed after the edit.

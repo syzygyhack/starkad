@@ -3722,9 +3722,27 @@ app_action_label :: proc(a: config.Action) -> string {
 	return "Done"
 }
 
+@(private)
+app_builtin_command_name :: proc(command: string) -> string {
+	if command == config.COMMAND_LOCK { return "Lock Screen" }
+	if command == config.COMMAND_SLEEP { return "Sleep" }
+	if command == config.COMMAND_LOGOUT { return "Log Out" }
+	if command == config.COMMAND_SCREENSAVER { return "Screensaver" }
+	return "Run Command"
+}
+
+@(private)
+app_builtin_command_icon :: proc(command: string) -> string {
+	if command == config.COMMAND_LOCK { return "lock" }
+	if command == config.COMMAND_SLEEP { return "moon" }
+	if command == config.COMMAND_LOGOUT { return "power" }
+	if command == config.COMMAND_SCREENSAVER { return "monitor" }
+	return "terminal"
+}
+
 app_action_name :: proc(a: config.Action) -> string {
 	switch a.kind {
-	case "command": return "Run Command"
+	case "command": return app_builtin_command_name(a.command)
 	case "open":    return "Open App / URL"
 	case "hotkey":  return "Hotkey"
 	case "volume":  return "Volume Control"
@@ -3756,16 +3774,19 @@ app_action_icon_state :: proc(app: ^App, a: config.Action) -> string {
 
 app_action_icon :: proc(a: config.Action) -> string {
 	switch a.kind {
-	case "command": return "terminal"
+	case "command": return app_builtin_command_icon(a.command)
 	case "open":    return "external"
 	case "hotkey":  return "keyboard"
 	case "volume":  return "volume"
 	case "media":   return "play"
 	case "mute":    return a.target == "mic" ? "mic" : "mute"
+	case "ptt":     return "record"
 	case "page":    return "layers"
 	case "back":    return "back"
 	case "profile": return "layers"
-	case "text":    return "keyboard"
+	case "text":    return "type"
+	case "multi":   return "bolt"
+	case "set_var": return "sliders"
 	case "plugin":  return "puzzle"
 	}
 	return "dot"
