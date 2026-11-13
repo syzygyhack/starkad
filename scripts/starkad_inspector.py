@@ -9,7 +9,19 @@ localhost URL issued by the Elgato bridge.
 import os
 import subprocess
 import sys
+import traceback
 import urllib.parse
+
+LOG_PATH = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "starkad", "inspector_helper.log")
+
+
+def log(message):
+    try:
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(message + "\n")
+    except OSError:
+        pass
 
 # NVIDIA/X11 WebKitGTK can fail to create a DMA-BUF renderer and leave the
 # window blank or absent. The software path is slower but reliable for a small
@@ -44,14 +56,17 @@ def main(argv):
         except ValueError:
             return 2
 
+    log("start argv=%r" % (argv,))
     try:
         import gi
         gi.require_version("Gtk", "3.0")
         gi.require_version("WebKit2", "4.1")
         from gi.repository import GLib, Gtk, WebKit2
-    except Exception:
+    except Exception as exc:
+        log("gi unavailable: %r" % (exc,))
         return fallback(url)
 
+    closed_by_user = {"value": False}
     window = Gtk.Window(title="Plugin Inspector")
     window.set_default_size(760, 620)
     window.set_position(Gtk.WindowPosition.CENTER)
@@ -59,9 +74,16 @@ def main(argv):
     view = WebKit2.WebView()
     window.add(view)
     window.connect("destroy", Gtk.main_quit)
+
+    def on_delete(_window, _event):
+        closed_by_user["value"] = True
+        return False
+
+    window.connect("delete-event", on_delete)
     view.connect("close", lambda _view: window.close())
     view.load_uri(url)
     window.show_all()
+    log("window shown parent=%r" % (parent_pid,))
 
     def parent_alive():
         if parent_pid is None:
@@ -75,7 +97,17 @@ def main(argv):
 
     if parent_pid is not None:
         GLib.timeout_add_seconds(1, parent_alive)
-    Gtk.main()
+    try:
+        Gtk.main()
+    except Exception:
+        log("gtk exception: %s" % traceback.format_exc())
+        return fallback(url)
+    log("gtk exited user=%r" % (closed_by_user["value"],))
+    # If the window disappeared without the user closing it, keep the browser
+    # fallback meaningful instead of leaving a silent no-op.
+    if not closed_by_user["value"] and parent_alive():
+        log("unexpected window exit; falling back to browser")
+        return fallback(url)
     return 0
 
 
