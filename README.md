@@ -5,7 +5,7 @@ written in Odin with SDL2. It provides a full editor, direct hidraw access,
 X11/Wayland input, native MPRIS, Elgato plugin compatibility, and a
 self-contained screensaver without Electron or a browser runtime.
 
-The current release is **0.2.0-beta1**. The validated target is Debian 13,
+The current release is **0.2.0-beta2**. The validated target is Debian 13,
 GNOME 48, X11 and a Stream Deck MK.2. Other models and Wayland use the same
 protocol paths but are less exercised.
 
@@ -59,8 +59,8 @@ sh scripts/install.sh
 # relocatable beta tarball
 ./scripts/package.sh
 arch="$(uname -m)"
-tar -xzf "dist/starkad-0.2.0-beta1-linux-$arch.tar.gz"
-cd "starkad-0.2.0-beta1-linux-$arch"
+tar -xzf "dist/starkad-0.2.0-beta2-linux-$arch.tar.gz"
+cd "starkad-0.2.0-beta2-linux-$arch"
 ./bin/starkad
 ```
 

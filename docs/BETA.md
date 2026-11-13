@@ -8,8 +8,8 @@ through the documented fallbacks but is not the primary validation target yet.
 ```sh
 ./scripts/package.sh
 arch="$(uname -m)"
-tar -xzf "dist/starkad-0.2.0-beta1-linux-$arch.tar.gz"
-cd "starkad-0.2.0-beta1-linux-$arch"
+tar -xzf "dist/starkad-0.2.0-beta2-linux-$arch.tar.gz"
+cd "starkad-0.2.0-beta2-linux-$arch"
 ./bin/starkad
 ```
 
