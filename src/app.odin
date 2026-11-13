@@ -1459,15 +1459,32 @@ app_selected_key :: proc(app: ^App) -> ^config.Key {
 	return config.find_key(page, app.selected_key)
 }
 
+@(private)
+app_log_inspector :: proc(app: ^App, text: string) {
+	cache, cerr := os.user_cache_dir(context.temp_allocator)
+	if cerr != nil { return }
+	path := fmt.tprintf("%s/starkad/inspector.log", cache)
+	if f, err := os.open(path, {.Write, .Create, .Append}, os.perm_number(0o600)); err == nil {
+		_, _ = os.write(f, transmute([]u8)(fmt.tprintf("%s\n", text)))
+		_ = os.close(f)
+	}
+}
+
 app_open_inspector :: proc(app: ^App, url: string) {
 	if app != nil && len(app.root) > 0 {
 		help := fmt.tprintf("%s/scripts/starkad_inspector.py", app.root)
 		if os.exists(help) {
-			if actions.spawn_argv([]string{"python3", help, "--parent", fmt.tprintf("%d", os.get_pid()), url}) {
+			app_log_inspector(app, fmt.tprintf("helper=%s spawn=start", help))
+			if actions.spawn_argv([]string{"/usr/bin/python3", help, "--parent", fmt.tprintf("%d", os.get_pid()), url}) {
+				app_log_inspector(app, "spawn=ok")
+				app_toast(app, "Opening plugin inspector…")
 				return
 			}
+			app_log_inspector(app, "spawn=failed")
 		}
 	}
+	app_log_inspector(app, "fallback=browser")
+	app_toast(app, "Opening plugin inspector in browser…")
 	_ = actions.open_external(url)
 }
 
