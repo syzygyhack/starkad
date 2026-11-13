@@ -1475,7 +1475,7 @@ app_open_inspector :: proc(app: ^App, url: string) {
 		help := fmt.tprintf("%s/scripts/starkad_inspector.py", app.root)
 		if os.exists(help) {
 			app_log_inspector(app, fmt.tprintf("helper=%s spawn=start", help))
-			if actions.spawn_argv([]string{"/usr/bin/python3", help, "--parent", fmt.tprintf("%d", os.get_pid()), url}) {
+			if actions.spawn_argv([]string{"/usr/bin/python3", help, url, "--parent", fmt.tprintf("%d", os.get_pid())}) {
 				app_log_inspector(app, "spawn=ok")
 				app_toast(app, "Opening plugin inspector…")
 				return
