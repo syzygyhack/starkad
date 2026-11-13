@@ -254,6 +254,7 @@ class PI_Client:
         self.alive = True
         self.registered = False
         self.inspector_id = ""
+        self.generation = 0
 
     def send_raw(self, data):
         if not self.alive:
@@ -287,6 +288,7 @@ class PI_Client:
 
     def close(self):
         self.alive = False
+        self.registered = False
         try:
             # Wake a thread blocked in recv; closing alone may not interrupt it.
             self.conn.shutdown(socket.SHUT_RDWR)
@@ -364,6 +366,7 @@ class Bridge:
         self.inspector_url = ""
         self.inspector_token = secrets.token_urlsafe(18)
         self.inspector_sessions = {}
+        self.context_generation = {}
 
     # -- manifest ---------------------------------------------------------
     def _load_manifest(self):
@@ -602,10 +605,17 @@ class Bridge:
 </script>
 """
 
+    def _bump_context_generation(self, context):
+        if not context:
+            return
+        with self.pi_lock:
+            self.context_generation[context] = self.context_generation.get(context, 0) + 1
+
     def _new_inspector_session(self, context, action):
         inspector_id = secrets.token_urlsafe(24)
         with self.pi_lock:
-            self.inspector_sessions[inspector_id] = (context, action)
+            generation = self.context_generation.get(context, 0)
+            self.inspector_sessions[inspector_id] = (context, action, generation)
         return inspector_id
 
     def _inspector_url_path(self):
@@ -735,10 +745,13 @@ class Bridge:
         if not context:
             return
         with self.pi_lock:
-            for inspector_id, (ctx, _action) in list(self.inspector_sessions.items()):
+            for inspector_id, (ctx, _action, _generation) in list(self.inspector_sessions.items()):
                 if ctx == context:
                     self.inspector_sessions.pop(inspector_id, None)
             clients = [c for c in self.pi_clients if c.context == context]
+            for client in clients:
+                client.registered = False
+            self.context_generation[context] = self.context_generation.get(context, 0) + 1
         for client in clients:
             client.close()
 
@@ -841,25 +854,34 @@ class Bridge:
                 return
             with self.pi_lock:
                 session = self.inspector_sessions.pop(inspector_id, None)
-            if session is None:
-                log("unknown property inspector id")
+                if session is None:
+                    log("unknown property inspector id")
+                    return
+                context, action, generation = session
+                valid = (self.context_generation.get(context, 0) == generation and
+                         self.contexts.get(context, action) == action)
+                if valid:
+                    client.inspector_id = inspector_id
+                    client.context = context
+                    client.action = action
+                    client.generation = generation
+                    client.registered = True
+                    if client not in self.pi_clients:
+                        self.pi_clients.append(client)
+            if not valid:
+                self._invalidate_inspector_context(context)
                 return
-            client.inspector_id = inspector_id
-            client.context, client.action = session
-            if self.contexts.get(client.context, client.action) != client.action:
-                self._invalidate_inspector_context(client.context)
-                return
-            client.registered = True
-            with self.pi_lock:
-                if client not in self.pi_clients:
-                    self.pi_clients.append(client)
             self.to_plugin({"event": "propertyInspectorDidAppear", "action": client.action,
                             "context": client.context, "device": "starkad",
                             "payload": {"settings": self.settings.get(client.context, {})}})
             self._send_pi_settings(client)
             return
-        if not client.registered:
-            return
+        with self.pi_lock:
+            if not client.alive or not client.registered:
+                return
+            if client.generation != self.context_generation.get(client.context, 0):
+                self._invalidate_inspector_context(client.context)
+                return
         context = client.context
         payload = msg.get("payload")
         if payload is None:
@@ -871,10 +893,16 @@ class Bridge:
         if event == "setSettings":
             settings = settings_object(payload.get("settings", payload))
             if context:
-                if self.contexts.get(context, client.action) != client.action:
+                with self.pi_lock:
+                    if not client.alive or not client.registered or client.generation != self.context_generation.get(context, 0):
+                        valid = False
+                    else:
+                        valid = self.contexts.get(context, client.action) == client.action
+                    if valid:
+                        self.settings[context] = settings
+                if not valid:
                     self._invalidate_inspector_context(context)
                     return
-                self.settings[context] = settings
                 self._save_settings()
                 self._emit_host({"type": "set_settings", "context": context,
                                  "settings_json": json.dumps(settings, separators=(",", ":"))})
@@ -1088,6 +1116,7 @@ class Bridge:
                 action = self.contexts.get(ctx, "")
                 base["action"] = action
             self._invalidate_inspector_context(ctx)
+            self._bump_context_generation(ctx)
             self.to_plugin({"event": "willDisappear", **base})
             self.contexts.pop(ctx, None)
         elif kind == "set_settings":

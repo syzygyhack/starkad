@@ -615,13 +615,16 @@ plugin_activate :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, s
 		}
 	}
 	sync.mutex_unlock(&p.mutex)
-	return send_message(p, Host_Message {
+	_ = send_message(p, Host_Message {
 		kind = "will_appear",
 		ctx = ctx,
 		action = action_id,
 		settings = settings,
 		settings_json = settings_json,
 	})
+	// Ownership was recorded above; a pipe/process failure must not make the
+	// app forget this context and leave it out of page-switch cleanup.
+	return true
 }
 
 plugin_deactivate :: proc(host: ^Plugin_Host, plugin_id, ctx: string) {
@@ -638,6 +641,18 @@ plugin_deactivate :: proc(host: ^Plugin_Host, plugin_id, ctx: string) {
 	if len(stored_key) > 0 {
 		delete_key(&p.contexts, stored_key)
 		delete(stored_key)
+	}
+	// Drop queued updates for this context too; otherwise a reordered step
+	// could apply the previous action's settings by positional context.
+	pending_key := ""
+	pending_value := ""
+	for k, v in p.ctx_settings {
+		if k == ctx { pending_key = k; pending_value = v; break }
+	}
+	if len(pending_key) > 0 {
+		delete_key(&p.ctx_settings, pending_key)
+		delete(pending_key)
+		delete(pending_value)
 	}
 	sync.mutex_unlock(&p.mutex)
 	_ = send_message(p, Host_Message{kind = "will_disappear", ctx = ctx, action = stored_action})
