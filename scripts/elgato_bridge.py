@@ -355,6 +355,7 @@ class Bridge:
         except ValueError:
             self.device_cols, self.device_rows, self.device_type = 5, 3, 0
         self.settings = self._load_settings()
+        self.settings_actions = {}
         self.globals = self._load_globals()
         self.closed = False
         self.stdin_buf = b""
@@ -893,6 +894,7 @@ class Bridge:
         if event == "setSettings":
             settings = settings_object(payload.get("settings", payload))
             if context:
+                settings_message = None
                 with self.pi_lock:
                     if not client.alive or not client.registered or client.generation != self.context_generation.get(context, 0):
                         valid = False
@@ -900,17 +902,18 @@ class Bridge:
                         valid = self.contexts.get(context, client.action) == client.action
                     if valid:
                         self.settings[context] = settings
+                        self.settings_actions[context] = client.action
+                        self._save_settings()
+                        self._emit_host({"type": "set_settings", "context": context,
+                                         "settings_json": json.dumps(settings, separators=(",", ":"))})
+                        settings_message = {"event": "didReceiveSettings", "action": client.action, "context": context,
+                                            "device": "starkad", "payload": {"settings": settings,
+                                            "coordinates": self._coords(context), "state": self.states.get(context, 0),
+                                            "isInMultiAction": False, "controller": "Keypad"}}
+                        self.to_plugin(settings_message)
                 if not valid:
                     self._invalidate_inspector_context(context)
                     return
-                self._save_settings()
-                self._emit_host({"type": "set_settings", "context": context,
-                                 "settings_json": json.dumps(settings, separators=(",", ":"))})
-                settings_message = {"event": "didReceiveSettings", "action": client.action, "context": context,
-                                    "device": "starkad", "payload": {"settings": settings,
-                                    "coordinates": self._coords(context), "state": self.states.get(context, 0),
-                                    "isInMultiAction": False, "controller": "Keypad"}}
-                self.to_plugin(settings_message)
                 client.send(settings_message)
             return
         if event == "getSettings":
@@ -1014,6 +1017,7 @@ class Bridge:
             settings = settings_object(payload.get("settings", payload))
             if ctx:
                 self.settings[ctx] = settings
+                self.settings_actions[ctx] = self.contexts.get(ctx, "")
                 self._save_settings()
                 # Keep the host's key settings in sync so a later will_appear
                 # cannot overwrite the plugin's persisted values with stale JSON.
@@ -1086,6 +1090,7 @@ class Bridge:
                 settings = parsed
                 if ctx:
                     self.settings[ctx] = parsed
+                    self.settings_actions[ctx] = action
                     self._save_settings()
         base = {
             "action": action,
@@ -1101,9 +1106,11 @@ class Bridge:
             if old_action is not None and old_action != action:
                 self._invalidate_inspector_context(ctx)
             self.contexts[ctx] = action
-            # Persisted settings win: the plugin is the source of truth for
-            # values it wrote with setSettings, and the host's copy may be
-            # older than the last session.
+            # Persisted settings win for the same action, but a replacement
+            # action reusing this positional context must not inherit them.
+            if self.settings_actions.get(ctx, action) != action:
+                self.settings.pop(ctx, None)
+            self.settings_actions[ctx] = action
             if ctx in self.settings and self.settings[ctx]:
                 settings = self.settings[ctx]
                 base["payload"]["settings"] = settings
@@ -1119,9 +1126,14 @@ class Bridge:
             self._bump_context_generation(ctx)
             self.to_plugin({"event": "willDisappear", **base})
             self.contexts.pop(ctx, None)
+            # Do not let a later action reusing this positional context inherit
+            # settings written by the action that just disappeared.
+            self.settings.pop(ctx, None)
+            self.settings_actions.pop(ctx, None)
         elif kind == "set_settings":
             if ctx and isinstance(settings, dict):
                 self.settings[ctx] = settings
+                self.settings_actions[ctx] = action
                 self._save_settings()
             self.reply_settings(ctx)
         elif kind in ("key_down", "key_up"):

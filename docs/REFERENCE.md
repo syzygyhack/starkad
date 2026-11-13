@@ -11,8 +11,10 @@ release checklist; `../roadmap.md` is the current plan.
 
 Configuration lives at `$XDG_CONFIG_HOME/starkad/config.json`, normally
 `~/.config/starkad/config.json`. A pre-save backup is written beside it as
-`config.json.bak`; migration and restore may create `.bak.v0.*` and
-`.bak.pre-restore.*` copies. Saves are atomic and private.
+`config.json.bak`; **Back up now** in Import & Export creates a separate
+timestamped `config.json.manual.*` copy and shows its path. Migration and restore
+may create `.bak.v0.*` and `.bak.pre-restore.*` copies. Saves are atomic and
+private.
 
 ```sh
 starkad --backup-config /tmp/starkad-config.json
@@ -23,6 +25,7 @@ starkad --check-update
 
 `--restore-config` validates the file, preserves symlinks, refuses dangling or
 cyclic targets, and writes a pre-restore backup before replacing the live file.
+Previews are available for Image, Slideshow and Video; Clock mode has none.
 Restart afterward. `--reset-config` is the explicit recovery path for a damaged
 configuration; startup/autosave never overwrite a config that failed validation.
 

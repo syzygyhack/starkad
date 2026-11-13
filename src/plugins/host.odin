@@ -583,13 +583,11 @@ plugin_activate :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, s
 	} else {
 		p.contexts[strings.clone(ctx)] = strings.clone(action_id)
 	}
-	if len(settings_json) > 0 {
-		if old, exists := p.ctx_settings_saved[ctx]; exists {
-			delete(old)
-			p.ctx_settings_saved[ctx] = strings.clone(settings_json)
-		} else {
-			p.ctx_settings_saved[strings.clone(ctx)] = strings.clone(settings_json)
-		}
+	if old, exists := p.ctx_settings_saved[ctx]; exists {
+		delete(old)
+		p.ctx_settings_saved[ctx] = strings.clone(settings_json)
+	} else if len(settings_json) > 0 {
+		p.ctx_settings_saved[strings.clone(ctx)] = strings.clone(settings_json)
 	}
 	sync.mutex_unlock(&p.mutex)
 	if plugin_backoff_active(p) { return true }
@@ -606,13 +604,11 @@ plugin_activate :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, s
 	} else {
 		p.contexts[strings.clone(ctx)] = strings.clone(action_id)
 	}
-	if len(settings_json) > 0 {
-		if old, exists := p.ctx_settings_saved[ctx]; exists {
-			delete(old)
-			p.ctx_settings_saved[ctx] = strings.clone(settings_json)
-		} else {
-			p.ctx_settings_saved[strings.clone(ctx)] = strings.clone(settings_json)
-		}
+	if old, exists := p.ctx_settings_saved[ctx]; exists {
+		delete(old)
+		p.ctx_settings_saved[ctx] = strings.clone(settings_json)
+	} else if len(settings_json) > 0 {
+		p.ctx_settings_saved[strings.clone(ctx)] = strings.clone(settings_json)
 	}
 	sync.mutex_unlock(&p.mutex)
 	_ = send_message(p, Host_Message {
