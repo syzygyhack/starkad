@@ -13,6 +13,7 @@ Plugin_Action_Info :: struct {
 	icon:          string `json:"icon"`,
 	description:   string `json:"description"`,
 	default_style: string `json:"default_style"`,
+	property_inspector: string `json:"property_inspector,omitempty"`,
 }
 
 Plugin_Preset :: struct {
@@ -37,6 +38,7 @@ Plugin_Manifest :: struct {
 	command:     []string             `json:"command"`,
 	actions:     []Plugin_Action_Info `json:"actions"`,
 	presets:     []Plugin_Preset      `json:"presets,omitempty"`,
+	property_inspector: string       `json:"property_inspector,omitempty"`,
 }
 
 Plugin :: struct {
@@ -112,6 +114,7 @@ Elgato_Action :: struct {
 	Name:    string `json:"Name"`,
 	Icon:    string `json:"Icon"`,
 	Tooltip: string `json:"Tooltip"`,
+	PropertyInspectorPath: string `json:"PropertyInspectorPath"`,
 }
 
 Elgato_Manifest :: struct {
@@ -160,6 +163,7 @@ free_elgato_actions :: proc(actions: []Elgato_Action) {
 		delete(action.Name)
 		delete(action.Icon)
 		delete(action.Tooltip)
+		delete(action.PropertyInspectorPath)
 	}
 	delete(actions)
 }
@@ -230,6 +234,7 @@ elgato_to_native :: proc(dir: string, em: Elgato_Manifest) -> (Plugin_Manifest, 
 		version = em.Version,
 		author = em.Author,
 		description = em.Description,
+		property_inspector = strings.clone(em.PropertyInspectorPath),
 	}
 	m.command = make([]string, 3)
 	m.command[0] = "python3"
@@ -248,6 +253,7 @@ elgato_to_native :: proc(dir: string, em: Elgato_Manifest) -> (Plugin_Manifest, 
 			icon = resolve_icon(dir, a.Icon),
 			description = a.Tooltip,
 			default_style = "icon_label",
+			property_inspector = strings.clone(a.PropertyInspectorPath),
 		}
 	}
 	return m, true

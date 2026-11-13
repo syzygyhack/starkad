@@ -12,16 +12,26 @@ import sys
 import traceback
 import urllib.parse
 
-LOG_PATH = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "starkad", "inspector_helper.log")
+LOG_PATH = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "starkad", "inspector_helper.log")
 
 
 def log(message):
     try:
-        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
-        with open(LOG_PATH, "a", encoding="utf-8") as f:
+        os.makedirs(os.path.dirname(LOG_PATH), mode=0o700, exist_ok=True)
+        fd = os.open(LOG_PATH, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(message + "\n")
     except OSError:
         pass
+
+
+def redact_url(url):
+    parsed = urllib.parse.urlsplit(url)
+    pairs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+    safe = [(key, "***" if key == "token" else value) for key, value in pairs]
+    query = urllib.parse.urlencode(safe, doseq=True)
+    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, query, parsed.fragment))
 
 # NVIDIA/X11 WebKitGTK can fail to create a DMA-BUF renderer and leave the
 # window blank or absent. The software path is slower but reliable for a small
@@ -56,7 +66,7 @@ def main(argv):
         except ValueError:
             return 2
 
-    log("start argv=%r" % (argv,))
+    log("start url=%s parent=%r" % (redact_url(url), parent_pid))
     try:
         import gi
         gi.require_version("Gtk", "3.0")
@@ -66,37 +76,41 @@ def main(argv):
         log("gi unavailable: %r" % (exc,))
         return fallback(url)
 
-    closed_by_user = {"value": False}
-    window = Gtk.Window(title="Plugin Inspector")
-    window.set_default_size(760, 620)
-    window.set_position(Gtk.WindowPosition.CENTER)
-    window.set_icon_name("starkad")
-    view = WebKit2.WebView()
-    window.add(view)
-    window.connect("destroy", Gtk.main_quit)
+    try:
+        closed_by_user = {"value": False}
+        window = Gtk.Window(title="Plugin Inspector")
+        window.set_default_size(760, 620)
+        window.set_position(Gtk.WindowPosition.CENTER)
+        window.set_icon_name("starkad")
+        view = WebKit2.WebView()
+        window.add(view)
+        window.connect("destroy", Gtk.main_quit)
 
-    def on_delete(_window, _event):
-        closed_by_user["value"] = True
-        return False
-
-    window.connect("delete-event", on_delete)
-    view.connect("close", lambda _view: window.close())
-    view.load_uri(url)
-    window.show_all()
-    log("window shown parent=%r" % (parent_pid,))
-
-    def parent_alive():
-        if parent_pid is None:
-            return True
-        try:
-            os.kill(parent_pid, 0)
-            return True
-        except OSError:
-            window.destroy()
+        def on_delete(_window, _event):
+            closed_by_user["value"] = True
             return False
 
-    if parent_pid is not None:
-        GLib.timeout_add_seconds(1, parent_alive)
+        window.connect("delete-event", on_delete)
+        view.connect("close", lambda _view: window.close())
+        view.load_uri(url)
+        window.show_all()
+        log("window shown parent=%r" % (parent_pid,))
+
+        def parent_alive():
+            if parent_pid is None:
+                return True
+            try:
+                os.kill(parent_pid, 0)
+                return True
+            except OSError:
+                window.destroy()
+                return False
+
+        if parent_pid is not None:
+            GLib.timeout_add_seconds(1, parent_alive)
+    except Exception:
+        log("window init failed: %s" % traceback.format_exc())
+        return fallback(url)
     try:
         Gtk.main()
     except Exception:

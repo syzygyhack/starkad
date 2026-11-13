@@ -113,8 +113,10 @@ Elgato plugins are supported on a best-effort, tested-with-Node-samples basis.
 The adapter honors `CodePathLin` and `manifest.linux.json`, advertises the
 connected deck's real grid size, and opens HTML property inspectors in a small
 WebKit window when `python3-gi`/WebKitGTK is available, falling back to the
-system browser. Platform-specific native binaries, dial/touch events and absent
-SDK modules are not covered.
+system browser. A property inspector is optional in the Elgato manifest; many
+actions define none, and Starkad then offers its JSON settings field instead.
+Platform-specific native binaries, dial/touch events and absent SDK modules are
+not covered.
 Native plugin contract and settings: [`docs/REFERENCE.md`](docs/REFERENCE.md).
 
 ## Hardware

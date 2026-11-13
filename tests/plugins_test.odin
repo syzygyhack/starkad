@@ -19,13 +19,16 @@ main :: proc() {
 	defer os.remove_all(overlay_root)
 	plugin_dir := fmt.tprintf("%s/com.example.overlay", overlay_root)
 	if os.make_directory_all(plugin_dir) != nil { os.exit(1) }
-	base := `{"UUID":"com.example.overlay","Name":"Base","Description":"base","Version":"1.0","Actions":[{"UUID":"run","Name":"Run","Icon":"icon.png"}]}`
+	base := `{"UUID":"com.example.overlay","Name":"Base","Description":"base","Version":"1.0","Actions":[{"UUID":"run","Name":"Run","Icon":"icon.png"},{"UUID":"inspect","Name":"Inspect","Icon":"icon.png","PropertyInspectorPath":"ui/inspect.html"}]}`
 	overlay := `{"Name":"Linux","Description":""}`
 	if os.write_entire_file_from_string(fmt.tprintf("%s/manifest.json", plugin_dir), base) != nil { os.exit(1) }
 	if os.write_entire_file_from_string(fmt.tprintf("%s/manifest.linux.json", plugin_dir), overlay) != nil { os.exit(1) }
 	overlay_host := plugins.load_plugins(overlay_root)
-	if len(overlay_host.plugins) != 1 || overlay_host.plugins[0].manifest.name != "Linux" || len(overlay_host.plugins[0].manifest.description) != 0 || len(overlay_host.plugins[0].manifest.actions) != 1 {
+	if len(overlay_host.plugins) != 1 || overlay_host.plugins[0].manifest.name != "Linux" || len(overlay_host.plugins[0].manifest.description) != 0 || len(overlay_host.plugins[0].manifest.actions) != 2 {
 		fmt.println("overlay manifest merge failed")
+		failures += 1
+	} else if inspect_action, ok := plugins.plugin_find_action(overlay_host.plugins[0], "inspect"); !ok || inspect_action.property_inspector != "ui/inspect.html" {
+		fmt.println("action property inspector not retained")
 		failures += 1
 	}
 	plugins.plugin_stop_all(overlay_host)

@@ -323,6 +323,14 @@ ui_selftest :: proc(app: ^App) -> bool {
 	app_select_only(app, 0)
 	sk := app_selected_key(app)
 	if sk != nil {
+		// Adding the first step must preserve the action the key already had.
+		sk.steps = nil
+		sk.action = config.action_command("true")
+		app.selected_key_step = -1
+		app_add_key_step(app, "command")
+		check(len(sk.steps) == 2 && sk.steps[0].action.kind == "command", "first key step preserves base action", &pass, &fail)
+		sk.steps = nil
+		sk.action = config.empty_action()
 		sk.steps = make([]config.Key_Step, 2)
 		sk.steps[0] = config.empty_step()
 		sk.steps[0].action = config.action_set_var("step_value", "one", "set")

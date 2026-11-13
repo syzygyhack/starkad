@@ -1474,8 +1474,9 @@ app_open_inspector :: proc(app: ^App, url: string) {
 	if app != nil && len(app.root) > 0 {
 		help := fmt.tprintf("%s/scripts/starkad_inspector.py", app.root)
 		if os.exists(help) {
+			python := os.exists("/usr/bin/python3") ? "/usr/bin/python3" : "python3"
 			app_log_inspector(app, fmt.tprintf("helper=%s spawn=start", help))
-			if actions.spawn_argv([]string{"/usr/bin/python3", help, url, "--parent", fmt.tprintf("%d", os.get_pid())}) {
+			if actions.spawn_argv([]string{python, help, url, "--parent", fmt.tprintf("%d", os.get_pid())}) {
 				app_log_inspector(app, "spawn=ok")
 				app_toast(app, "Opening plugin inspector…")
 				return
@@ -1714,6 +1715,31 @@ app_edit_action_ptr :: proc(app: ^App, key: ^config.Key) -> ^config.Action {
 		return &key.action.steps[app.selected_step]
 	}
 	return &key.action
+}
+
+// app_edit_action_context returns the plugin context for the action currently
+// being edited. Multi Action children need the same #sN suffix here that
+// activation uses; otherwise settings updates miss the live plugin instance.
+app_edit_action_context :: proc(app: ^App, key: ^config.Key, target: ^config.Action) -> string {
+	if app == nil || key == nil || target == nil { return "" }
+	base := app_context(app, key)
+	if len(base) == 0 { return "" }
+	if app.selected_key_step >= 0 && app.selected_key_step < len(key.steps) {
+		st := &key.steps[app.selected_key_step]
+		if target == &st.action { return fmt.tprintf("%s#ks%d", base, app.selected_key_step) }
+		if st.action.kind == "multi" &&
+		   app.selected_step >= 0 && app.selected_step < len(st.action.steps) &&
+		   target == &st.action.steps[app.selected_step] {
+			return fmt.tprintf("%s#ks%d#s%d", base, app.selected_key_step, app.selected_step)
+		}
+	}
+	if target == &key.action { return base }
+	if key.action.kind == "multi" &&
+	   app.selected_step >= 0 && app.selected_step < len(key.action.steps) &&
+	   target == &key.action.steps[app.selected_step] {
+		return fmt.tprintf("%s#s%d", base, app.selected_step)
+	}
+	return base
 }
 
 app_build_visual :: proc(app: ^App, key: ^config.Key) -> render.Key_Visual {
@@ -4812,10 +4838,7 @@ app_commit_field :: proc(app: ^App) {
 		if target != nil {
 			target.settings_json = strings.clone(value)
 			if target.kind == "plugin" {
-				ctx := key != nil ? app_context(app, key) : ""
-				if step_target != nil && key != nil {
-					ctx = fmt.tprintf("%s#ks%d", app_context(app, key), app.selected_key_step)
-				}
+				ctx := app_edit_action_context(app, key, target)
 				plugins.plugin_push_settings(app.plugins, target.plugin_id, target.plugin_action, ctx, target.settings_json)
 			}
 		}

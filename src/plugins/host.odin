@@ -531,10 +531,20 @@ url_query_escape :: proc(value: string) -> string {
 	return strings.clone(strings.to_string(b), context.temp_allocator)
 }
 
+@(private)
+plugin_action_has_inspector :: proc(p: ^Plugin, action: string) -> bool {
+	if p == nil { return false }
+	if len(p.manifest.property_inspector) > 0 { return true }
+	for a in p.manifest.actions {
+		if a.id == action { return len(a.property_inspector) > 0 }
+	}
+	return false
+}
+
 // The bridge writes this URL after starting a plugin with an HTML property
 // inspector. The caller appends the selected key context/action.
 plugin_inspector_url :: proc(p: ^Plugin, ctx, action: string) -> string {
-	if p == nil || !plugin_alive(p) { return "" }
+	if p == nil || !plugin_alive(p) || !plugin_action_has_inspector(p, action) { return "" }
 	cache, cerr := os.user_cache_dir(context.temp_allocator)
 	if cerr != nil { return "" }
 	path := fmt.tprintf("%s/starkad/elgato_inspector_%s.url", cache, p.manifest.id)

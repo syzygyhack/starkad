@@ -274,14 +274,6 @@ ui_inspector :: proc(app: ^App) {
 		y += 8
 		step_header := y
 		ui_label(app, "STEPS", x, step_header)
-		if ui_button(app, x + w - 104, step_header - 12, 104, 28, "Add step", "plus") {
-			app_open_palette(app, .Actions)
-			app.key_step_mode = true
-			app.focus = .Search
-			clear(&app.text_buf)
-			clear(&app.search_buf)
-			sdl2.StartTextInput()
-		}
 		y += 24
 		for &st, i in key.steps {
 			sel := app.selected_key_step == i
@@ -307,10 +299,20 @@ ui_inspector :: proc(app: ^App) {
 				return
 			}
 			if ui_click(app, x, y, w - 40, 34) {
+				if app.selected_key_step != i { app_commit_field(app) }
 				app.selected_key_step = i
 			}
 			y += 38
 		}
+		if ui_button(app, x + w - 124, y + 2, 124, 28, "Add key step", "plus") {
+			app_open_palette(app, .Actions)
+			app.key_step_mode = true
+			app.focus = .Search
+			clear(&app.text_buf)
+			clear(&app.search_buf)
+			sdl2.StartTextInput()
+		}
+		y += 38
 		if app.selected_key_step < 0 || app.selected_key_step >= len(key.steps) {
 			app.selected_key_step = 0
 		}
@@ -340,7 +342,7 @@ ui_inspector :: proc(app: ^App) {
 		}
 	} else {
 		y += 10
-		if ui_button(app, x + w - 104, y - 12, 104, 28, "Add step", "plus") {
+		if ui_button(app, x + w - 124, y - 12, 124, 28, "Add key step", "plus") {
 			app_open_palette(app, .Actions)
 			app.key_step_mode = true
 			app.focus = .Search
@@ -505,6 +507,18 @@ app_add_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin_Act
 	app_refresh(app, true)
 }
 
+// Moving a configured key action into the first cycle step prevents Add step
+// from silently replacing the action the user already had. Ownership of the
+// action's strings transfers to the step; the base action becomes empty.
+app_preserve_base_key_step :: proc(key: ^config.Key) {
+	if key == nil || len(key.steps) > 0 { return }
+	if len(key.action.kind) == 0 || key.action.kind == "none" { return }
+	key.steps = make([]config.Key_Step, 1)
+	key.steps[0] = config.empty_step()
+	key.steps[0].action = key.action
+	key.action = config.empty_action()
+}
+
 app_append_key_step :: proc(key: ^config.Key, step: config.Key_Step) {
 	steps := make([]config.Key_Step, len(key.steps) + 1)
 	copy(steps, key.steps)
@@ -521,6 +535,7 @@ app_add_key_step :: proc(app: ^App, kind: string) {
 	}
 	st := config.Key_Step{style = "icon_label", action = app_step_default(app, kind)}
 	if len(kind) > 0 && kind != "none" { st.label = "" }
+	app_preserve_base_key_step(key)
 	app_append_key_step(key, st)
 	app.selected_key_step = len(key.steps) - 1
 	if key.index >= 0 && key.index < 32 { app.key_step_idx[key.index] = 0 }
@@ -536,6 +551,7 @@ app_add_key_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin
 		return
 	}
 	st := config.Key_Step{style = "icon_label", action = config.action_plugin(p.manifest.id, a.id)}
+	app_preserve_base_key_step(key)
 	app_append_key_step(key, st)
 	app.selected_key_step = len(key.steps) - 1
 	if key.index >= 0 && key.index < 32 { app.key_step_idx[key.index] = 0 }
