@@ -355,7 +355,7 @@ class Bridge:
         except ValueError:
             self.device_cols, self.device_rows, self.device_type = 5, 3, 0
         self.settings = self._load_settings()
-        self.settings_actions = {}
+        self.settings_actions = self._load_settings_actions()
         self.globals = self._load_globals()
         self.closed = False
         self.stdin_buf = b""
@@ -392,6 +392,9 @@ class Bridge:
     def _globals_path(self):
         return os.path.join(CONFIG_DIR, f"elgato_global_{self.plugin_uuid}.json")
 
+    def _settings_actions_path(self):
+        return os.path.join(CONFIG_DIR, f"elgato_settings_actions_{self.plugin_uuid}.json")
+
     def _settings_path(self):
         return os.path.join(CONFIG_DIR, f"elgato_settings_{self.plugin_uuid}.json")
 
@@ -405,6 +408,17 @@ class Bridge:
 
     def _save_settings(self):
         atomic_json(self._settings_path(), self.settings)
+
+    def _load_settings_actions(self):
+        try:
+            with open(self._settings_actions_path(), "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _save_settings_actions(self):
+        atomic_json(self._settings_actions_path(), self.settings_actions)
 
     def _load_globals(self):
         try:
@@ -877,13 +891,17 @@ class Bridge:
                             "payload": {"settings": self.settings.get(client.context, {})}})
             self._send_pi_settings(client)
             return
+        invalid_context = ""
         with self.pi_lock:
             if not client.alive or not client.registered:
                 return
             if client.generation != self.context_generation.get(client.context, 0):
-                self._invalidate_inspector_context(client.context)
-                return
-        context = client.context
+                invalid_context = client.context
+            else:
+                context = client.context
+        if invalid_context:
+            self._invalidate_inspector_context(invalid_context)
+            return
         payload = msg.get("payload")
         if payload is None:
             payload = {}
@@ -904,6 +922,7 @@ class Bridge:
                         self.settings[context] = settings
                         self.settings_actions[context] = client.action
                         self._save_settings()
+                        self._save_settings_actions()
                         self._emit_host({"type": "set_settings", "context": context,
                                          "settings_json": json.dumps(settings, separators=(",", ":"))})
                         settings_message = {"event": "didReceiveSettings", "action": client.action, "context": context,
@@ -1019,6 +1038,7 @@ class Bridge:
                 self.settings[ctx] = settings
                 self.settings_actions[ctx] = self.contexts.get(ctx, "")
                 self._save_settings()
+                self._save_settings_actions()
                 # Keep the host's key settings in sync so a later will_appear
                 # cannot overwrite the plugin's persisted values with stale JSON.
                 self._emit_host({
@@ -1108,9 +1128,13 @@ class Bridge:
             self.contexts[ctx] = action
             # Persisted settings win for the same action, but a replacement
             # action reusing this positional context must not inherit them.
-            if self.settings_actions.get(ctx, action) != action:
+            if self.settings_actions.get(ctx) != action:
+                # No persisted ownership (legacy file) is not evidence that the
+                # cached values belong to this action; drop them rather than
+                # letting a replacement action inherit them.
                 self.settings.pop(ctx, None)
             self.settings_actions[ctx] = action
+            self._save_settings_actions()
             if ctx in self.settings and self.settings[ctx]:
                 settings = self.settings[ctx]
                 base["payload"]["settings"] = settings
@@ -1130,11 +1154,13 @@ class Bridge:
             # settings written by the action that just disappeared.
             self.settings.pop(ctx, None)
             self.settings_actions.pop(ctx, None)
+            self._save_settings_actions()
         elif kind == "set_settings":
             if ctx and isinstance(settings, dict):
                 self.settings[ctx] = settings
                 self.settings_actions[ctx] = action
                 self._save_settings()
+                self._save_settings_actions()
             self.reply_settings(ctx)
         elif kind in ("key_down", "key_up"):
             self.to_plugin({"event": "keyDown" if kind == "key_down" else "keyUp", **base})
