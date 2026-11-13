@@ -313,7 +313,8 @@ ui_draw :: proc(app: ^App) {
 	if len(app.toast_msg) > 0 && app_now() < app.toast_until {
 		tw := render.measure_text(app.toast_msg, 12, .Medium) + 40
 		tx := f32(app.width) - tw - 24
-		ty := f32(app.height) - 58
+		// Keep transient feedback clear of a modal footer (Settings Done, Close).
+		ty := app.modal != .None ? f32(app.height) - 150 : f32(app.height) - 58
 		draw_shadow(&app.cache, tx, ty, tw, 36, 9, 60)
 		draw_panel(&app.cache, tx, ty, tw, 36, 9, PANEL_3, PANEL_2, BORDER)
 		draw_icon(&app.cache, app.toast_error ? "close" : "check", tx + 12, ty + 10, 16, app.toast_error ? RED : GREEN)

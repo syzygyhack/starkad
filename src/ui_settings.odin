@@ -360,7 +360,7 @@ ui_settings_screensaver :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	} else {
 		draw_text(&app.cache, "Clock tiles on every key while idle.", ix, footer_y + 22, 11, .Medium, TEXT_DIM, iw - 120)
 	}
-	if ui_settings_button(app, ix + iw - 100, footer_y, 100, "Preview", "play") { app_preview_open(app) }
+	if has_media && ui_settings_button(app, ix + iw - 100, footer_y, 100, "Preview", "play") { app_preview_open(app) }
 	y += card_h
 	return y - start
 }
@@ -435,15 +435,22 @@ ui_settings_data :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	}
 	y += UI_CONTROL_H + UI_SECTION_GAP
 	y = ui_settings_section(app, "CONFIGURATION BACKUP", x, y)
-	ui_settings_card(app, x, y, w, 100)
+	ui_settings_card(app, x, y, w, 120)
 	draw_text(&app.cache, config.backup_path(), x + UI_CARD_PAD, y + 26, 12, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2 - 128)
 	draw_text(&app.cache, "A copy is kept automatically before each save.", x + UI_CARD_PAD, y + 46, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2 - 128)
 	draw_text(&app.cache, "Restore: starkad --restore-config PATH (restart afterwards).", x + UI_CARD_PAD, y + 64, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+	if len(app.manual_backup_path) > 0 {
+		draw_text(&app.cache, fmt.tprintf("Manual backup: %s", app.manual_backup_path), x + UI_CARD_PAD, y + 86, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2 - 128)
+	}
 	if ui_settings_button(app, x + w - UI_CARD_PAD - 124, y + 28, 124, "Back up now", "download") {
 		path := config.manual_backup_path()
-		if config.backup_config(path) { app_toast(app, "Configuration backed up") } else { app_toast_error(app, "Could not write backup") }
+		if config.backup_config(path) {
+			if len(app.manual_backup_path) > 0 { delete(app.manual_backup_path) }
+			app.manual_backup_path = strings.clone(path)
+			app_toast(app, "Manual backup saved")
+		} else { app_toast_error(app, "Could not write backup") }
 	}
-	y += 100 + UI_SECTION_GAP
+	y += 120 + UI_SECTION_GAP
 	y = ui_settings_section(app, "CONFIGURATION FILE", x, y)
 	ui_settings_card(app, x, y, w, 62)
 	draw_text(&app.cache, config.config_path(), x + UI_CARD_PAD, y + 26, 12, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)

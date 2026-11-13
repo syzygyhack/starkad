@@ -151,6 +151,7 @@ App :: struct {
 	trigger_edit_scroll: f32,
 	trigger_edit_content_h: f32,
 	bundle_path: string,
+	manual_backup_path: string,
 	bundle_preview_data: []u8,
 	bundle_preview_kind: string,
 	bundle_preview_name: string,
@@ -1189,6 +1190,7 @@ app_shutdown :: proc(app: ^App) {
 	if len(app.device_last_event) > 0 { delete(app.device_last_event) }
 	if len(app.device_hint) > 0 { delete(app.device_hint) }
 	if len(app.log_path) > 0 { delete(app.log_path) }
+	if len(app.manual_backup_path) > 0 { delete(app.manual_backup_path) }
 	if len(app.focus_last_result) > 0 { delete(app.focus_last_result) }
 	idle.shutdown()
 	app_clear_image_cache(app)

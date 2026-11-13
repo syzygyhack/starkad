@@ -93,7 +93,7 @@ ui_action_palette :: proc(app: ^App) {
 			draw_text(&app.cache, p.name, px + 74, y + 24, 13, .SemiBold, TEXT, pw - 220)
 			draw_text(&app.cache, p.description, px + 74, y + 39, 11, .Medium, TEXT_MUTED, pw - 220)
 			draw_panel(&app.cache, px + pw - 130, y + 14, 94, 20, 10, PANEL, PANEL_2, BORDER)
-			draw_text(&app.cache, presets.category_name(p.category), px + pw - 122, y + 28, 10, .SemiBold, TEXT_DIM, 78, .Center)
+			draw_text(&app.cache, presets.category_name(p.category), px + pw - 83, y + 28, 10, .SemiBold, TEXT_DIM, 78, .Center)
 			if hover && app.mouse_clicked && !app.click_consumed && f32(app.mouse_y) >= list_top && f32(app.mouse_y) < list_bottom {
 				app.click_consumed = true
 				app.drag_preset = i

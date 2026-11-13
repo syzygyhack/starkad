@@ -592,10 +592,12 @@ plugin_activate :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, s
 		}
 	}
 	sync.mutex_unlock(&p.mutex)
-	if plugin_backoff_active(p) { return false }
+	if plugin_backoff_active(p) { return true }
 	if !start_plugin(p) {
 		plugin_record_failure(p, "failed to start (is node/python installed?)")
-		return false
+		// The context is recorded above; returning true makes the app track it
+		// for cleanup even though delivery is deferred until recovery.
+		return true
 	}
 	sync.mutex_lock(&p.mutex)
 	if old, exists := p.contexts[ctx]; exists {
@@ -631,20 +633,30 @@ plugin_deactivate :: proc(host: ^Plugin_Host, plugin_id, ctx: string) {
 	stored_key := ""
 	stored_action := ""
 	for k, v in p.contexts {
-		if k == ctx { stored_key = k; stored_action = v; break }
+		if k == ctx { stored_key = k; stored_action = strings.clone(v); break }
 	}
 	if len(stored_key) > 0 {
 		delete_key(&p.contexts, stored_key)
 		delete(stored_key)
-		delete(stored_action)
 	}
 	sync.mutex_unlock(&p.mutex)
-	_ = send_message(p, Host_Message{kind = "will_disappear", ctx = ctx})
+	_ = send_message(p, Host_Message{kind = "will_disappear", ctx = ctx, action = stored_action})
+	if len(stored_action) > 0 { delete(stored_action) }
 }
 
 plugin_push_settings :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx, settings_json: string) {
 	p := find_plugin(host, plugin_id)
 	if p == nil { return }
+	// Recovery uses this cache, so a manual JSON edit must replace it even
+	// when the plugin is currently stopped or does not echo setSettings.
+	sync.mutex_lock(&p.mutex)
+	if old, exists := p.ctx_settings_saved[ctx]; exists {
+		delete(old)
+		p.ctx_settings_saved[ctx] = strings.clone(settings_json)
+	} else {
+		p.ctx_settings_saved[strings.clone(ctx)] = strings.clone(settings_json)
+	}
+	sync.mutex_unlock(&p.mutex)
 	_ = send_message(p, Host_Message{
 		kind = "set_settings",
 		ctx = ctx,

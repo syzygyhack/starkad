@@ -146,17 +146,18 @@ def check_inspector():
             sock.sendall(request.encode())
             if b"101 Switching Protocols" not in sock.recv(4096):
                 fail("property inspector websocket was refused")
-            def send_json(message):
-                data = json.dumps(message).encode()
+            def send_frame(opcode, data, fin):
                 mask = os.urandom(4)
                 masked = bytes(c ^ mask[i % 4] for i, c in enumerate(data))
-                header = bytearray([0x81])
+                first = (0x80 if fin else 0) | opcode
                 if len(data) < 126:
-                    header.append(0x80 | len(data))
+                    header = bytes([first, 0x80 | len(data)])
                 else:
-                    header.append(0x80 | 126)
-                    header += struct.pack("!H", len(data))
-                sock.sendall(bytes(header) + mask + masked)
+                    header = bytes([first, 0x80 | 126]) + struct.pack("!H", len(data))
+                sock.sendall(header + mask + masked)
+
+            def send_json(message):
+                send_frame(0x1, json.dumps(message).encode(), True)
             # A connection that has not registered must not be able to mutate
             # settings, even if it guesses a context.
             send_json({"event": "setSettings", "context": "default/main/1", "action": "act",
@@ -165,8 +166,13 @@ def check_inspector():
             if bridge.settings.get("default/main/1"):
                 fail("unregistered property inspector changed settings")
             send_json({"event": "registerPropertyInspector", "uuid": inspector_id})
-            send_json({"event": "setSettings", "context": "default/main/1", "action": "act",
-                       "payload": {"settings": {"enabled": True}}})
+            # A valid inspector message may arrive as fragmented WebSocket
+            # frames; it must be reassembled just like the plugin path.
+            fragmented = json.dumps({"event": "setSettings", "context": "default/main/1", "action": "act",
+                                     "payload": {"settings": {"enabled": True}}}).encode()
+            split = max(1, len(fragmented) // 2)
+            send_frame(0x1, fragmented[:split], False)
+            send_frame(0x0, fragmented[split:], True)
 
             def wait_for_settings_after_register():
                 buf = bytearray()
@@ -196,6 +202,14 @@ def check_inspector():
 
             if not wait_for_settings_after_register():
                 fail("property inspector setSettings did not return settings")
+            # A context that disappears invalidates the live inspector. The old
+            # socket must not be able to write settings under a reused context.
+            bridge.host_message({"type": "will_disappear", "context": "default/main/1", "action": "act"})
+            time.sleep(0.2)
+            with bridge.pi_lock:
+                stale = [c for c in bridge.pi_clients if c.context == "default/main/1"]
+            if stale:
+                fail("disappeared action left a live property inspector")
         finally:
             sock.close()
         bridge.stop_inspector()

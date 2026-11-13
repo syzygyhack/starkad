@@ -288,6 +288,11 @@ class PI_Client:
     def close(self):
         self.alive = False
         try:
+            # Wake a thread blocked in recv; closing alone may not interrupt it.
+            self.conn.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        try:
             self.conn.close()
         except OSError:
             pass
@@ -725,6 +730,18 @@ class Bridge:
         except OSError:
             pass
 
+    def _invalidate_inspector_context(self, context):
+        """Drop pending and live inspectors whose action binding changed."""
+        if not context:
+            return
+        with self.pi_lock:
+            for inspector_id, (ctx, _action) in list(self.inspector_sessions.items()):
+                if ctx == context:
+                    self.inspector_sessions.pop(inspector_id, None)
+            clients = [c for c in self.pi_clients if c.context == context]
+        for client in clients:
+            client.close()
+
     def _broadcast_pi(self, message, context=None):
         with self.pi_lock:
             clients = list(self.pi_clients)
@@ -741,6 +758,8 @@ class Bridge:
         # unguessable inspector ID embedded in the served HTML.
         client = PI_Client(conn, "", "")
         rx = bytearray()
+        frag_opcode = None
+        frag_payload = bytearray()
         try:
             while client.alive and not self.closed:
                 data = conn.recv(65536)
@@ -759,6 +778,27 @@ class Bridge:
                     if opcode == 0x9:
                         client.send_raw(ws_control(0xA, payload))
                         continue
+                    if opcode == 0x0:
+                        if frag_opcode is None:
+                            continue
+                        if len(frag_payload) + len(payload) > MAX_FRAME:
+                            break
+                        frag_payload.extend(payload)
+                        if not fin:
+                            continue
+                        opcode = frag_opcode
+                        payload = bytes(frag_payload)
+                        frag_opcode = None
+                        frag_payload = bytearray()
+                    elif not fin:
+                        if opcode not in (0x1, 0x2):
+                            continue
+                        frag_opcode = opcode
+                        frag_payload = bytearray(payload)
+                        continue
+                    else:
+                        if opcode not in (0x1, 0x2):
+                            continue
                     if opcode not in (0x1, 0x2):
                         continue
                     try:
@@ -806,6 +846,9 @@ class Bridge:
                 return
             client.inspector_id = inspector_id
             client.context, client.action = session
+            if self.contexts.get(client.context, client.action) != client.action:
+                self._invalidate_inspector_context(client.context)
+                return
             client.registered = True
             with self.pi_lock:
                 if client not in self.pi_clients:
@@ -828,6 +871,9 @@ class Bridge:
         if event == "setSettings":
             settings = settings_object(payload.get("settings", payload))
             if context:
+                if self.contexts.get(context, client.action) != client.action:
+                    self._invalidate_inspector_context(context)
+                    return
                 self.settings[context] = settings
                 self._save_settings()
                 self._emit_host({"type": "set_settings", "context": context,
@@ -1023,6 +1069,9 @@ class Bridge:
         if kind in ("key_down", "key_up") and not settings and ctx in self.settings:
             base["payload"]["settings"] = self.settings[ctx]
         if kind == "will_appear":
+            old_action = self.contexts.get(ctx)
+            if old_action is not None and old_action != action:
+                self._invalidate_inspector_context(ctx)
             self.contexts[ctx] = action
             # Persisted settings win: the plugin is the source of truth for
             # values it wrote with setSettings, and the host's copy may be
@@ -1035,6 +1084,10 @@ class Bridge:
                 self._save_settings()
             self.to_plugin({"event": "willAppear", **base})
         elif kind == "will_disappear":
+            if not action:
+                action = self.contexts.get(ctx, "")
+                base["action"] = action
+            self._invalidate_inspector_context(ctx)
             self.to_plugin({"event": "willDisappear", **base})
             self.contexts.pop(ctx, None)
         elif kind == "set_settings":
