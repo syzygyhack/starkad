@@ -1,39 +1,31 @@
 # Starkad
 
-Starkad is a native Linux controller and editor for Elgato Stream Deck hardware,
-written in Odin with SDL2. It provides a full editor, direct hidraw access,
-X11/Wayland input, native MPRIS, Elgato plugin compatibility, and a
-self-contained screensaver without Electron or a browser runtime.
+Starkad is a native Linux controller and editor for Elgato Stream Deck hardware. It talks to your deck directly over hidraw and runs as an Odin/SDL2 desktop application, not an Electron or browser wrapper. It also has a best-effort adapter for Elgato Node plugins.
 
-The current release is **0.2.0-beta2**. The validated target is Debian 13,
-GNOME 48, X11 and a Stream Deck MK.2. Other models and Wayland use the same
-protocol paths but are less exercised.
+**Current release: 0.2.0-beta2.** It has been validated on Debian 13, GNOME 48 and X11 with a Stream Deck MK.2. Other models and Wayland use the same protocol paths but have had less testing.
 
-## Highlights
+![Starkad editor showing the key grid and inspector](assets/readme/starkad-editor.png)
 
-- Profiles with per-app activation, pages, and a key grid sized to the model.
-- Actions: shell, open app/URL/file, hotkey, typing, volume, media, navigation,
-  system, Multi Action sequences, plugins.
-- Steps, presets, undo, multi-select, copy/paste, duplicate and drag-to-swap.
-- Triggers for interval, variable, focus, deck lifecycle, hold and double-tap.
-- Variables in labels and optional command environment values.
-- Clock, image, GIF, slideshow and optional video screensavers.
-- Native JSON-stdio plugins plus a best-effort Elgato Node adapter.
-- Setup check and doctor mode with no config or deck mutation.
+The editor mirrors your deck's key grid and follows hardware presses. Profiles can switch automatically when an app takes focus, and closing the window leaves the deck running.
 
-Detailed behavior, backend selection and plugin contracts live in
-[`docs/REFERENCE.md`](docs/REFERENCE.md).
+What's included:
 
-## Requirements
+- **Profiles and pages** with per-app activation and a key grid that matches your model.
+- **Actions** for shell, open app/URL/file, hotkey, typing, volume, media, navigation, system, Multi Action sequences and plugins.
+- **Editing** with steps, presets, undo, multi-select, copy/paste, duplicate and drag-to-swap.
+- **Automation** with interval, variable, focus, deck lifecycle, hold and double-tap triggers. Variables work in labels and, optionally, as command environment values.
+- **Desktop integration** through X11 and Wayland input, native MPRIS media control and per-app profile switching.
+- **Plugins**, both native JSON-stdio plugins and Elgato Node plugins through a best-effort adapter.
+- **A self-contained screensaver** that can show a clock, images, GIFs, a slideshow or, optionally, video.
+- **A setup check and a doctor mode.** Neither one changes your config or your deck.
 
-- Odin dev-2026-11a or compatible, a C toolchain and `ar`. Set `ODIN_BIN` if
-  Odin is not on `PATH`; if the stb archives are absent, Odin's `vendor/stb`
-  directory must be writable.
-- SDL2, libX11, libXtst, libXss, libpulse, libdbus and ALSA runtime libraries.
-- Python 3 for bundled plugins and the Elgato adapter.
-- Node.js for Elgato plugins; npm only when the plugin has a build step.
+Detailed behavior, backend selection and plugin contracts are in [`docs/REFERENCE.md`](docs/REFERENCE.md).
 
-On Debian/Ubuntu:
+## Quick start
+
+You'll need Odin dev-2026-11a or a compatible version, a C toolchain, `ar`, the SDL2, X11, XTest, XScreenSaver, PulseAudio, D-Bus and ALSA runtime libraries, and Python 3. Node.js is only needed for Elgato plugins, and npm only when a plugin has a build step. `build.sh` links against the runtime libraries, so you don't need any `-dev` packages. Set `ODIN_BIN` if Odin isn't on `PATH`. If the stb archives are missing, Odin's `vendor/stb` directory must be writable.
+
+**1. Install dependencies** (Debian/Ubuntu):
 
 ```sh
 sudo apt install libsdl2-2.0-0 libx11-6 libxtst6 libxss1 libpulse0 \
@@ -43,18 +35,23 @@ sudo apt install ydotool      # GNOME/KDE Wayland input
 sudo apt install python3-gi gir1.2-webkit2-4.1  # optional in-app inspector window
 ```
 
-Optional tools are detected at runtime: `wtype` (wlroots), `xdotool`, `wpctl`,
-`pactl`, `amixer`, `gdbus`, `playerctl`, `gio`, `zenity`/`kdialog`, `ffmpeg`,
-and `python3-gi` with GTK/AppIndicator for the tray.
-
-## Build, install and package
+**2. Build and run:**
 
 ```sh
 ./build.sh
 ./starkad
+```
 
-# user install
-sh scripts/install.sh
+If your deck isn't detected, run `./starkad --doctor` or open **Settings → System → Run check**. If the deck is present but can't be read, install the udev rule with `sudo sh scripts/install-udev.sh` and replug it.
+
+**3. Try it out.** Press a key on the deck and check that the editor follows. Assign an action, a hotkey and a Multi Action, then click **Test action**. Change the brightness, then unplug and replug the USB cable to confirm the deck reconnects. Open **Settings → Automation** to add variables, app switching or triggers.
+
+Click a key to select it, drag an action from the palette onto it, or drag one key onto another to swap their contents. Closing the window hides the editor while the deck stays active. Quit from **Settings → System**, `Ctrl+Q`, or Ctrl+C in the terminal.
+
+## Installing, packaging and extras
+
+```sh
+sh scripts/install.sh   # user install
 
 # relocatable beta tarball
 ./scripts/package.sh
@@ -64,33 +61,11 @@ cd "starkad-0.2.0-beta2-linux-$arch"
 ./bin/starkad
 ```
 
-`build.sh` links against the runtime libraries and needs no `-dev` packages.
-If the deck is present but unreadable, install the udev rule and replug:
-
-```sh
-sudo sh scripts/install-udev.sh
-```
-
-Tray support is optional. It needs `python3-gi`, GTK 3 introspection and an
-AppIndicator runtime; use `--no-tray` if the desktop has no tray host.
-
-## First run
-
-1. Run `./starkad --doctor` or **Settings → System → Run check** if the deck is
-   not detected.
-2. Press a key and confirm the editor follows the hardware.
-3. Assign an action, a hotkey and a Multi Action; use **Test action**.
-4. Change brightness and cycle the USB connection; confirm reconnect.
-5. Open **Settings → Automation** to add variables, app switching or triggers.
-
-Clicking a key selects it. Dragging a key onto another swaps their contents;
-dragging a palette row onto a key assigns an action. Closing the window hides
-the editor while the deck remains active. Quit from **Settings → System**,
-`Ctrl+Q`, or Ctrl+C in the terminal.
+Starkad detects these optional tools at runtime: `wtype` (wlroots), `xdotool`, `wpctl`, `pactl`, `amixer`, `gdbus`, `playerctl`, `gio`, `zenity`/`kdialog`, `ffmpeg`, and `python3-gi` with GTK/AppIndicator for the tray. The tray is optional. It needs `python3-gi`, GTK 3 introspection and an AppIndicator runtime. If your desktop has no tray host, use `--no-tray`.
 
 ## Plugins
 
-Install from the Plugins dialog or the CLI:
+Install plugins from the Plugins dialog or from the command line:
 
 ```sh
 ./starkad --install-plugin https://github.com/owner/streamdeck-plugin
@@ -98,26 +73,11 @@ Install from the Plugins dialog or the CLI:
 ./starkad --install-plugin https://example.com/plugin.streamDeckPlugin
 ```
 
-Git and archive installs may run npm lifecycle/build scripts before first use.
-Plugins run with your user permissions; install only trusted sources. `git` is
-needed for git URLs, `curl` or `wget` for remote archives, and Python performs
-extraction.
+**Plugins → Browse** opens curated links to the Elgato Marketplace, samples, the SDK and community search. Nothing is downloaded or installed until you choose to do it. Plugin cards show READY until the runtime is requested, and **Info → Start** loads a plugin and reports any errors.
 
-**Plugins → Browse** opens curated links to the Elgato Marketplace, samples, SDK
-and community search. Downloading and installing remain explicit. Plugin cards
-show READY until the runtime is requested; **Info → Start** loads one and reports
-errors. Native stderr goes to `~/.cache/starkad/plugins/<id>.log`; adapter logs
-to `~/.cache/starkad/elgato_bridge.log`. Plugin stdout is reserved for JSON.
+Plugins run with your user permissions, so only install them from sources you trust. Git and archive installs may run npm lifecycle or build scripts before first use. Git URLs need `git`, remote archives need `curl` or `wget`, and Python handles extraction. Native plugin stderr goes to `~/.cache/starkad/plugins/<id>.log` and the adapter logs to `~/.cache/starkad/elgato_bridge.log`. Plugin stdout is reserved for JSON.
 
-Elgato plugins are supported on a best-effort, tested-with-Node-samples basis.
-The adapter honors `CodePathLin` and `manifest.linux.json`, advertises the
-connected deck's real grid size, and opens HTML property inspectors in a small
-WebKit window when `python3-gi`/WebKitGTK is available, falling back to the
-system browser. A property inspector is optional in the Elgato manifest; many
-actions define none, and Starkad then offers its JSON settings field instead.
-Platform-specific native binaries, dial/touch events and absent SDK modules are
-not covered.
-Native plugin contract and settings: [`docs/REFERENCE.md`](docs/REFERENCE.md).
+**Elgato plugins** are supported on a best-effort basis and have been tested with the Node samples. The adapter honors `CodePathLin` and `manifest.linux.json` and reports the connected deck's real grid size. If `python3-gi`/WebKitGTK is available, HTML property inspectors open in a small WebKit window. Otherwise they open in the system browser. Property inspectors are optional in the Elgato manifest and many actions don't define one, so for those actions Starkad shows its JSON settings field instead. Platform-specific native binaries, dial/touch events and missing SDK modules are not covered. The native plugin contract and settings are documented in [`docs/REFERENCE.md`](docs/REFERENCE.md).
 
 ## Hardware
 
@@ -134,14 +94,24 @@ Native plugin contract and settings: [`docs/REFERENCE.md`](docs/REFERENCE.md).
 | Studio | `0x00aa` | 32 | Keys and dial presses |
 | Mirabox Stream Dock 293S | `0x6670` | 18 | Experimental; ported from StreamController |
 
-The transport is isolated in `src/device/linux.odin`. A Windows/macOS port would
-also need process supervision, POSIX pipes/signals, input injection and desktop
-focus integrations abstracted.
+The transport is isolated in `src/device/linux.odin`. A Windows or macOS port would also need abstractions for process supervision, POSIX pipes and signals, input injection, and desktop focus integration.
+
+## Limitations
+
+Starkad is in beta, and these are its current limits:
+
+- Linux transport only.
+- Touch strips, Neo touch keys and dial rotation are not mapped. Dial presses are decoded on the Plus and Studio. Plus, Neo and Studio support is experimental.
+- Mirabox 293S support is experimental and has not been validated on hardware. Ulanzi decks are not supported.
+- Hold, double-tap and repeat are trigger events, not separate per-key action slots. The key's normal action still runs as well.
+- Elgato HTML property inspectors open in an optional WebKit window or the system browser, not inside the Starkad window.
+- No firmware update support.
+- StreamController's Python plugin API is not supported.
+- Keyboard navigation covers the deck, pages/profiles and the action dock. Other controls are mostly mouse-driven.
 
 ## Configuration and recovery
 
-Configuration lives at `$XDG_CONFIG_HOME/starkad/config.json`. A backup is
-written before each save. Explicit recovery:
+Your configuration is stored at `$XDG_CONFIG_HOME/starkad/config.json`, and Starkad writes a backup before each save. You can also back up, restore or reset it yourself:
 
 ```sh
 ./starkad --backup-config /tmp/starkad-config.json
@@ -150,13 +120,23 @@ written before each save. Explicit recovery:
 ./starkad --check-update
 ```
 
-Restore validates the file, preserves symlinks and writes a pre-restore copy.
-Restart afterward. Import & Export creates validated page/profile bundles;
-imports preview before changing anything. Image paths are machine-local and
-plugin settings JSON may contain credentials. See
-[`docs/REFERENCE.md`](docs/REFERENCE.md#configuration-backups-and-bundles).
+Restore validates the file, preserves symlinks and saves a pre-restore copy. Restart Starkad after restoring. **Import & Export** creates validated page and profile bundles, and imports show a preview before anything changes. Image paths are machine-local, and plugin settings JSON may contain credentials. See [`docs/REFERENCE.md`](docs/REFERENCE.md#configuration-backups-and-bundles).
 
-## Project layout
+## Testing and contributing
+
+Contributions are welcome. Build and run the tests before opening a change:
+
+```sh
+./build.sh
+sh tests/run_all.sh
+./starkad --selftest
+sh tests/package_test.sh
+python3 tests/bridge_test.py
+```
+
+`--screenshot` and `--selftest` use an isolated fixture and never read or write your daily config. `--no-device` turns off hardware access but still uses your real configuration. `--log-file` mirrors process output to a file. Tests should not need hardware unless they are explicitly opt-in, and destructive or system-changing actions never belong in automated tests.
+
+When you report a bug, include your `--doctor` output, session type, deck model and firmware, steps to reproduce and any relevant logs. Before sharing a config, remove API keys, tokens, hostnames and plugin settings, and only include a minimal, sanitized config when the report needs one.
 
 ```text
 src/                 Odin sources
@@ -173,63 +153,12 @@ docs/                release checklist and technical reference
 tests/               hardware-free regression probes
 ```
 
-## Testing
+## Documentation and license
 
-```sh
-sh tests/run_all.sh
-./starkad --selftest
-sh tests/package_test.sh
-python3 tests/bridge_test.py
-```
+- [`docs/BETA.md`](docs/BETA.md): packaged release, validation checklist, bug reports.
+- [`docs/REFERENCE.md`](docs/REFERENCE.md): operator reference, plugin contract and contributor notes.
+- [`roadmap.md`](roadmap.md): open beta work, code-quality debt and v2 direction.
 
-`--screenshot` and `--selftest` use an isolated fixture and never read or write
-the daily config. `--no-device` disables hardware access but uses the real
-configuration. `--log-file` mirrors process output.
+`plan.md` and the older planning and research files are kept in git history but are no longer maintained as documentation.
 
-## Contributing
-
-Build and test before opening a change:
-
-```sh
-./build.sh
-sh tests/run_all.sh
-```
-
-Keep tests hardware-free unless explicitly opt-in, and never put destructive or
-system-changing actions in automated tests. Report bugs with `--doctor` output,
-session type, deck model/firmware, reproduction steps, and relevant logs. Remove
-API keys, tokens, hostnames and plugin settings before sharing a config; include
-only a minimal sanitized config when the report needs it.
-
-## Limitations
-
-- Linux transport only.
-- Touch strips, Neo touch keys and dial rotation are not mapped. Dial presses are
-  decoded on Plus and Studio. Plus/Neo/Studio support is experimental.
-- Mirabox 293S is experimental and unvalidated on hardware; Ulanzi decks are not
-  supported.
-- Hold/double/repeat are trigger events, not per-key action slots; the normal
-  action remains additive.
-- Elgato HTML property inspectors open in an optional WebKit window (or the
-  system browser), not inside the Starkad window.
-- No firmware update support.
-- StreamController's Python plugin API is not supported.
-- Keyboard traversal covers the deck, pages/profiles and action dock; other
-  controls are primarily mouse-driven.
-
-## License
-
-Starkad is released under the MIT License. See [`LICENSE`](LICENSE).
-
-Bundled third-party assets retain their own licenses: the Inter font is under
-the SIL Open Font License 1.1 (see `assets/fonts/README.md`), and the bundled
-Elgato sample plugin retains its MIT copyright notice in its source.
-
-## Documentation
-
-- [`docs/BETA.md`](docs/BETA.md) — packaged release, validation checklist, bug reports.
-- [`docs/REFERENCE.md`](docs/REFERENCE.md) — operator reference, plugin contract and contributor notes.
-- [`roadmap.md`](roadmap.md) — open beta work, code-quality debt and v2 direction.
-
-`plan.md` and the superseded planning/research files are preserved in git
-history, not as maintained documentation.
+Starkad is released under the MIT License. See [`LICENSE`](LICENSE). Bundled third-party assets keep their own licenses. The Inter font is under the SIL Open Font License 1.1 (see `assets/fonts/README.md`), and the bundled Elgato sample plugin keeps its MIT copyright notice in its source.
