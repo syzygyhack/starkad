@@ -228,7 +228,7 @@ draw_text_wrapped :: proc(
 	for word in words {
 		candidate := word
 		if len(line) > 0 {
-			candidate = strings.concatenate({line, " ", word})
+			candidate = strings.concatenate({line, " ", word}, context.temp_allocator)
 		}
 		if measure_text(candidate, size, kind) > max_width && len(line) > 0 {
 			draw_text(c, line, x, baseline, size, kind, col)
