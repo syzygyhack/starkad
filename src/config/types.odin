@@ -361,6 +361,58 @@ empty_step :: proc() -> Key_Step {
 	return Key_Step{style = "icon_label", action = empty_action()}
 }
 
+clone_settings :: proc(s: Settings) -> Settings {
+	out := s
+	out.accent = strings.clone(s.accent)
+	out.plugin_dir = strings.clone(s.plugin_dir)
+	out.device_name = strings.clone(s.device_name)
+	out.device_serial = strings.clone(s.device_serial)
+	out.screensaver_mode = strings.clone(s.screensaver_mode)
+	out.screensaver_source = strings.clone(s.screensaver_source)
+	out.screensaver_fit = strings.clone(s.screensaver_fit)
+	out.screensaver_align = strings.clone(s.screensaver_align)
+	return out
+}
+
+clone_profile :: proc(p: Profile) -> Profile {
+	out := p
+	out.id = strings.clone(p.id)
+	out.name = strings.clone(p.name)
+	out.app_match = strings.clone(p.app_match)
+	if len(p.pages) > 0 {
+		out.pages = make([]Page, len(p.pages))
+		for &page, i in p.pages {
+			out.pages[i].id = strings.clone(page.id)
+			out.pages[i].name = strings.clone(page.name)
+			out.pages[i].app_match = strings.clone(page.app_match)
+			if len(page.keys) > 0 {
+				out.pages[i].keys = make([]Key, len(page.keys))
+				for &key, j in page.keys { out.pages[i].keys[j] = clone_key(key) }
+			}
+		}
+	}
+	return out
+}
+
+clone_config :: proc(c: Config) -> Config {
+	out := c
+	out.active_profile = strings.clone(c.active_profile)
+	out.settings = clone_settings(c.settings)
+	if len(c.profiles) > 0 {
+		out.profiles = make([]Profile, len(c.profiles))
+		for &profile, i in c.profiles { out.profiles[i] = clone_profile(profile) }
+	}
+	if len(c.variables) > 0 {
+		out.variables = make([]Variable, len(c.variables))
+		for &v, i in c.variables { out.variables[i] = Variable{name = strings.clone(v.name), value = strings.clone(v.value)} }
+	}
+	if len(c.triggers) > 0 {
+		out.triggers = make([]Trigger, len(c.triggers))
+		for &t, i in c.triggers { out.triggers[i] = clone_trigger(t) }
+	}
+	return out
+}
+
 clone_key :: proc(k: Key) -> Key {
 	out := k
 	out._owned = true

@@ -2800,7 +2800,7 @@ app_clear_live_key :: proc(app: ^App, key: ^config.Key, index: int) {
 	app_cancel_pending_key(app, key)
 	app_reap_state_command(app, index)
 	if config.key_is_owned(key) { config.destroy_key(key) }
-	key^ = config.empty_key(index)
+	key^ = config.clone_key(config.empty_key(index))
 	if index >= 0 && index < 32 { app.key_step_idx[index] = 0 }
 }
 
