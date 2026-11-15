@@ -1242,45 +1242,12 @@ ptt_device :: proc(target: string) -> string {
 		if len(name) > 0 { return name }
 		delete(name)
 	}
-	if have_tool("pactl") {
-		args := microphone ? []string{"pactl", "get-default-source"} : []string{"pactl", "get-default-sink"}
-		out := run_capture(args)
-		trimmed := strings.trim_space(out)
-		result := strings.clone(trimmed)
-		delete(out)
-		if len(result) > 0 { return result }
-		delete(result)
-	}
-	if have_tool("wpctl") {
-		dev := microphone ? "@DEFAULT_AUDIO_SOURCE@" : "@DEFAULT_AUDIO_SINK@"
-		out := run_capture([]string{"wpctl", "inspect", dev})
-		for line in strings.split_lines(out) {
-			t := strings.trim_space(line)
-			if strings.has_prefix(t, "id ") {
-				id := strings.trim_space(t[3:])
-				if len(id) > 0 {
-					result := strings.clone(id)
-					delete(out)
-					return result
-				}
-			}
-		}
-		delete(out)
-	}
 	return ""
 }
 
 @(private)
 run_named_cli :: proc(target, name: string, muted: bool) -> bool {
-	if len(name) == 0 { return false }
-	state := muted ? "1" : "0"
-	microphone := target == "mic" || target == "source" || target == "microphone"
-	if have_tool("pactl") {
-		if microphone { return spawn([]string{"pactl", "set-source-mute", name, state}) }
-		return spawn([]string{"pactl", "set-sink-mute", name, state})
-	}
-	if have_tool("wpctl") { return spawn([]string{"wpctl", "set-mute", name, state}) }
-	return false
+	return run_named_cli_wait(target, name, muted)
 }
 
 run_ptt_device :: proc(target, name: string, pressed: bool) -> bool {
