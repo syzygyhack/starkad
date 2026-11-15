@@ -384,7 +384,7 @@ ui_inspector :: proc(app: ^App) {
 	if ui_button(app, x + (w + 10) * 0.5, y, (w - 10) * 0.5, 36, "Clear key", "trash") {
 		idx := key.index
 		app_save_key_undo(app, idx)
-		app_clear_live_key(key, idx)
+		app_clear_live_key(app, key, idx)
 		app_finish_key_undo(app, idx)
 		app.key_step_idx[idx] = 0
 		app.selected_key_step = -1

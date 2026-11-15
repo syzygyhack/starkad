@@ -884,6 +884,10 @@ run_text :: proc(text: string) -> bool {
 		set_input_error("empty text")
 		return false
 	}
+	if len(text) > 256 * 1024 {
+		set_input_error("text is too large to type safely")
+		return false
+	}
 	if len(input_error) > 0 { delete(input_error); input_error = "" }
 	if len(input_backend) > 0 { delete(input_backend); input_backend = "" }
 	c := detect_capabilities()

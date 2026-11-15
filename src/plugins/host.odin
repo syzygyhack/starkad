@@ -12,7 +12,13 @@ import "core:sys/posix"
 import "starkad:config"
 import "starkad:render"
 
-MAX_PLUGIN_LINE :: 256 * 1024
+// Match the bridge's frame limit. A plugin may legitimately send a large
+// settings or image payload; killing a healthy process at 256 KiB was wrong.
+MAX_PLUGIN_LINE :: 1024 * 1024
+// Contexts are owned by the plugin and bounded by the activation lifecycle;
+// the display cache must hold every validated context (nine keys with sixteen
+// Multi Action steps already produce 144).
+MAX_PLUGIN_DISPLAY :: 1024
 
 Host_Message :: struct {
 	kind:     string           `json:"type"`,
@@ -318,7 +324,7 @@ plugin_reader :: proc(data: rawptr) {
 				if len(line) >= MAX_PLUGIN_LINE {
 					sync.mutex_lock(&p.mutex)
 					if len(p.last_error) > 0 { delete(p.last_error) }
-					p.last_error = strings.clone("plugin exceeded the 256 KiB protocol line limit")
+					p.last_error = strings.clone("plugin exceeded the 1 MiB protocol line limit")
 					sync.mutex_unlock(&p.mutex)
 					sync.atomic_store(&p.running, 0)
 					plugin_signal(p, .SIGKILL)
@@ -392,7 +398,7 @@ handle_plugin_line :: proc(p: ^Plugin, line: string) {
 			return
 		}
 		d, ok := p.display[msg.ctx]
-		if !ok && len(p.display) >= 128 {
+		if !ok && len(p.display) >= MAX_PLUGIN_DISPLAY {
 			sync.mutex_unlock(&p.mutex)
 			return
 		}
@@ -425,7 +431,7 @@ handle_plugin_line :: proc(p: ^Plugin, line: string) {
 		d.version += 1
 		if ok {
 			p.display[msg.ctx] = d
-		} else if len(p.display) < 128 {
+		} else if len(p.display) < MAX_PLUGIN_DISPLAY {
 			p.display[strings.clone(msg.ctx)] = d
 		}
 		sync.mutex_unlock(&p.mutex)

@@ -2508,6 +2508,14 @@ app_activate_plugin_action :: proc(app: ^App, action: ^config.Action, ctx: strin
 	}
 }
 
+@(private)
+app_has_pending_context :: proc(app: ^App, ctx: string) -> bool {
+	for p in app.pending {
+		if p.ctx == ctx || strings.has_prefix(p.ctx, fmt.tprintf("%s#", ctx)) { return true }
+	}
+	return false
+}
+
 app_sync_plugins :: proc(app: ^App) {
 	if app.diagnostic { return }
 	if app.plugins == nil {
@@ -2517,16 +2525,20 @@ app_sync_plugins :: proc(app: ^App) {
 	// those updates while the old context still owns them; deactivation drops
 	// its queued updates.
 	app_apply_plugin_settings(app)
-	for i in 0 ..< len(app.active_ctx) {
+	// Keep contexts that a queued Multi Action step still needs. The page sync
+	// runs before the queue drains; deactivating them here would make the
+	// plugin ignore the queued key event.
+	for i := len(app.active_ctx) - 1; i >= 0; i -= 1 {
+		if app_has_pending_context(app, app.active_ctx[i]) { continue }
 		plugins.plugin_deactivate(app.plugins, app.active_pid[i], app.active_ctx[i])
 		plugins.plugin_clear_display(app.plugins, app.active_ctx[i])
 		delete(app.active_ctx[i])
 		delete(app.active_pid[i])
 		delete(app.active_aid[i])
+		ordered_remove(&app.active_ctx, i)
+		ordered_remove(&app.active_pid, i)
+		ordered_remove(&app.active_aid, i)
 	}
-	clear(&app.active_ctx)
-	clear(&app.active_pid)
-	clear(&app.active_aid)
 	page := app_page(app)
 	if page == nil {
 		return
@@ -2664,7 +2676,7 @@ app_delete_selected :: proc(app: ^App) {
 	n := 0
 	for &k in page.keys {
 		if app_is_selected(app, k.index) {
-			app_clear_live_key(&k, k.index)
+			app_clear_live_key(app, &k, k.index)
 			n += 1
 		}
 	}
@@ -2703,7 +2715,7 @@ app_copy_key :: proc(app: ^App, cut: bool) {
 	if cut {
 		app_clear_key_undo(app)
 		for &k in page.keys {
-			if app_is_selected(app, k.index) { app_clear_live_key(&k, k.index) }
+			if app_is_selected(app, k.index) { app_clear_live_key(app, &k, k.index) }
 		}
 		app_clear_selection(app)
 		app_reset_key_steps(app)
@@ -2715,8 +2727,9 @@ app_copy_key :: proc(app: ^App, cut: bool) {
 	}
 }
 
-app_clear_live_key :: proc(key: ^config.Key, index: int) {
+app_clear_live_key :: proc(app: ^App, key: ^config.Key, index: int) {
 	if key == nil { return }
+	app_reap_state_command(app, index)
 	if config.key_is_owned(key) { config.destroy_key(key) }
 	key^ = config.empty_key(index)
 }
@@ -3891,6 +3904,30 @@ app_execute_ctx :: proc(app: ^App, a: config.Action, ctx: string, key_index: int
 	}
 }
 
+@(private)
+app_prune_active_contexts :: proc(app: ^App) {
+	if app.plugins == nil { return }
+	page := app_page(app)
+	if page == nil { return }
+	for i := len(app.active_ctx) - 1; i >= 0; i -= 1 {
+		if app_has_pending_context(app, app.active_ctx[i]) { continue }
+		keep := false
+		for &key in page.keys {
+			base := app_context(app, &key)
+			if app.active_ctx[i] == base || strings.has_prefix(app.active_ctx[i], fmt.tprintf("%s#", base)) { keep = true; break }
+		}
+		if keep { continue }
+		plugins.plugin_deactivate(app.plugins, app.active_pid[i], app.active_ctx[i])
+		plugins.plugin_clear_display(app.plugins, app.active_ctx[i])
+		delete(app.active_ctx[i])
+		delete(app.active_pid[i])
+		delete(app.active_aid[i])
+		ordered_remove(&app.active_ctx, i)
+		ordered_remove(&app.active_pid, i)
+		ordered_remove(&app.active_aid, i)
+	}
+}
+
 app_run_pending :: proc(app: ^App) {
 	for {
 		idx := -1
@@ -3911,6 +3948,7 @@ app_run_pending :: proc(app: ^App) {
 		config.free_action(&e.action)
 		delete(e.ctx)
 	}
+	if len(app.pending) == 0 { app_prune_active_contexts(app) }
 }
 
 app_action_label :: proc(a: config.Action) -> string {
