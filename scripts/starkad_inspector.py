@@ -6,9 +6,11 @@ WebKitGTK fall back to the user's default browser. The host only passes the
 localhost URL issued by the Elgato bridge.
 """
 
+import html
 import os
 import subprocess
 import sys
+import tempfile
 import traceback
 import urllib.parse
 
@@ -40,15 +42,44 @@ os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 
 
 def fallback(url):
+    # Do not hand a token-bearing URL to xdg-open in argv: another local
+    # account can read it from /proc. Open a private redirect document instead;
+    # its only process argument is the temporary file path.
+    path = ""
     try:
+        cache = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
+        directory = os.path.join(cache, "starkad")
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        fd, path = tempfile.mkstemp(prefix="inspector-redirect-", suffix=".html", dir=directory)
+        os.fchmod(fd, 0o600)
+        target = html.escape(url, quote=True)
+        document = (
+            "<!doctype html><meta charset=\"utf-8\">"
+            f"<meta http-equiv=\"refresh\" content=\"0;url={target}\">"
+            f"<p>Opening <a href=\"{target}\">plugin inspector</a>…</p>"
+        )
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(document)
         subprocess.Popen(
-            ["xdg-open", url],
+            ["xdg-open", path],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        # Remove the redirect after the browser has had time to read it.
+        subprocess.Popen(
+            ["/bin/sh", "-c", "sleep 30; rm -f -- \"$1\"", "_", path],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
         return 0
     except OSError:
+        if path:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
         return 3
 
 

@@ -526,6 +526,7 @@ app_step_apply_selections :: proc(app: ^App, action: ^config.Action, path: strin
 
 app_remove_step :: proc(app: ^App, owner: ^config.Action, idx: int) {
 	if owner == nil || idx < 0 || idx >= len(owner.steps) { return }
+	app_apply_plugin_settings(app)
 	selections: [dynamic]Step_Selection
 	app_step_collect_selections(app, owner, "", &selections)
 	defer {
@@ -584,8 +585,10 @@ app_add_step :: proc(app: ^App, kind: string) {
 	app.multi_add_owner = nil
 	if owner == nil { return }
 	if owner.kind != "multi" { owner^ = config.action_multi() }
+	app_apply_plugin_settings(app)
 	app_append_step(app, owner, app_step_default(app, kind))
 	app_set_step_selection(app, owner, len(owner.steps) - 1)
+	if key != nil { config.key_mark_owned(key, false) }
 	app.selected_step = len(owner.steps) - 1
 	app_mark_dirty(app)
 	app_refresh(app, true)
@@ -598,8 +601,10 @@ app_add_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin_Act
 	app.multi_add_owner = nil
 	if owner == nil { return }
 	if owner.kind != "multi" { owner^ = config.action_multi() }
+	app_apply_plugin_settings(app)
 	app_append_step(app, owner, config.action_plugin(p.manifest.id, a.id))
 	app_set_step_selection(app, owner, len(owner.steps) - 1)
+	if key != nil { config.key_mark_owned(key, false) }
 	app.selected_step = len(owner.steps) - 1
 	app_mark_dirty(app)
 	app_refresh(app, true)
@@ -639,8 +644,10 @@ app_add_key_step :: proc(app: ^App, kind: string) {
 		st.label = ""
 		st.icon = app_action_icon(st.action)
 	}
+	app_apply_plugin_settings(app)
 	app_preserve_base_key_step(key)
 	app_append_key_step(key, st)
+	config.key_mark_owned(key, false)
 	app.selected_key_step = len(key.steps) - 1
 	if key.index >= 0 && key.index < 32 { app.key_step_idx[key.index] = 0 }
 	app_mark_dirty(app)
@@ -656,8 +663,10 @@ app_add_key_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin
 	}
 	st := config.Key_Step{style = "icon_label", action = config.action_plugin(p.manifest.id, a.id)}
 	st.icon = len(a.icon) > 0 ? a.icon : "puzzle"
+	app_apply_plugin_settings(app)
 	app_preserve_base_key_step(key)
 	app_append_key_step(key, st)
+	config.key_mark_owned(key, false)
 	app.selected_key_step = len(key.steps) - 1
 	if key.index >= 0 && key.index < 32 { app.key_step_idx[key.index] = 0 }
 	app_mark_dirty(app)
@@ -667,6 +676,7 @@ app_add_key_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin
 app_move_key_step :: proc(app: ^App, key: ^config.Key, from, to: int) {
 	if key == nil || from < 0 || to < 0 || from >= len(key.steps) || to >= len(key.steps) { return }
 	if from == to { return }
+	app_apply_plugin_settings(app)
 	tmp := key.steps[from]
 	key.steps[from] = key.steps[to]
 	key.steps[to] = tmp
@@ -678,6 +688,7 @@ app_move_key_step :: proc(app: ^App, key: ^config.Key, from, to: int) {
 
 app_remove_key_step :: proc(app: ^App, key: ^config.Key, idx: int) {
 	if key == nil || idx < 0 || idx >= len(key.steps) { return }
+	app_apply_plugin_settings(app)
 	steps := make([]config.Key_Step, len(key.steps) - 1)
 	j := 0
 	for st, i in key.steps {

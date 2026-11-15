@@ -34,8 +34,33 @@ encode :: proc(p: Page_Bundle) -> ([]u8, bool) {
 	return data, true
 }
 
+
+// nesting_ok rejects pathologically deep JSON before the recursive decoder
+// runs. A bundle's valid action nesting is bounded far below this limit.
+nesting_ok :: proc(data: []u8, max_depth := 32) -> bool {
+	depth := 0
+	in_string := false
+	escaped := false
+	for c in data {
+		if in_string {
+			if escaped { escaped = false } else if c == '\\' { escaped = true } else if c == '"' { in_string = false }
+			continue
+		}
+		if c == '"' { in_string = true; continue }
+		if c == '{' || c == '[' {
+			depth += 1
+			if depth > max_depth { return false }
+		} else if c == '}' || c == ']' {
+			depth -= 1
+			if depth < 0 { return false }
+		}
+	}
+	return depth == 0
+}
+
 decode :: proc(data: []u8) -> (Page_Bundle, string, bool) {
 	if len(data) > 4 * 1024 * 1024 { return {}, "bundle is too large", false }
+	if !nesting_ok(data) { return {}, "bundle nesting is too deep", false }
 	p: Page_Bundle
 	if err := json.unmarshal(data, &p); err != nil {
 		return {}, "invalid JSON", false
@@ -136,6 +161,7 @@ encode_profile :: proc(p: Profile_Bundle) -> ([]u8, bool) {
 
 decode_profile :: proc(data: []u8) -> (Profile_Bundle, string, bool) {
 	if len(data) > 8 * 1024 * 1024 { return {}, "profile bundle is too large", false }
+	if !nesting_ok(data) { return {}, "bundle nesting is too deep", false }
 	p: Profile_Bundle
 	if err := json.unmarshal(data, &p); err != nil { return {}, "invalid JSON", false }
 	if ok, why := validate_profile(&p); !ok { return {}, why, false }

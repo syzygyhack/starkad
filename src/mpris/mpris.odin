@@ -27,6 +27,7 @@ Player :: struct {
 	position_us: i64,
 	position_at: time.Time,
 	needs_refresh: bool,
+	refresh_after: f64,
 }
 
 @(private)
@@ -44,6 +45,11 @@ name_owner_rule :: "type='signal',sender='org.freedesktop.DBus',interface='org.f
 properties_rule :: "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',path='/org/mpris/MediaPlayer2',arg0='org.mpris.MediaPlayer2.Player'"
 @(private)
 seeked_rule :: "type='signal',interface='org.mpris.MediaPlayer2.Player',member='Seeked',path='/org/mpris/MediaPlayer2'"
+
+@(private)
+now_seconds :: proc() -> f64 {
+	return f64(time.time_to_unix_nano(time.now())) / 1_000_000_000.0
+}
 
 @(private)
 clear_metadata :: proc(player: ^Player) {
@@ -238,23 +244,27 @@ parse_properties_changed :: proc(message: dbus.DBus_Message) {
 }
 
 @(private)
-query_player_properties :: proc(player: ^Player) {
-	if len(player.name) == 0 { return }
-
-	if s, ok := dbus.get_property_string(player.name, PLAYER_PATH, PLAYER_INTERFACE, "PlaybackStatus", 200); ok {
+query_player_properties :: proc(player: ^Player) -> bool {
+	if len(player.name) == 0 { return false }
+	ok := false
+	if s, status_ok := dbus.get_property_string(player.name, PLAYER_PATH, PLAYER_INTERFACE, "PlaybackStatus", 50); status_ok {
 		set_string(&player.status, s)
+		ok = true
 	}
-	if reply, ok := dbus.get_property(player.name, PLAYER_PATH, PLAYER_INTERFACE, "Metadata", 200); ok {
+	if reply, metadata_ok := dbus.get_property(player.name, PLAYER_PATH, PLAYER_INTERFACE, "Metadata", 50); metadata_ok {
 		if dbus.message_type(reply) != c.int(dbus.DBus_Message_Type.ERROR) {
 			iter, iter_ok := dbus.iter_init(reply)
 			if iter_ok && dbus.iter_arg_type(&iter) == dbus.DBUS_TYPE_VARIANT {
 				value, _ := dbus.iter_recurse(&iter)
 				parse_metadata(player, &value)
+				ok = true
 			}
 		}
 		dbus.message_unref(reply)
 	}
-	if reply, ok := dbus.get_property(player.name, PLAYER_PATH, PLAYER_INTERFACE, "Position", 200); ok {
+	// Position is optional: some players do not implement it. A failed
+	// position query must not force an endless metadata refresh loop.
+	if reply, position_ok := dbus.get_property(player.name, PLAYER_PATH, PLAYER_INTERFACE, "Position", 50); position_ok {
 		if dbus.message_type(reply) != c.int(dbus.DBus_Message_Type.ERROR) {
 			iter, iter_ok := dbus.iter_init(reply)
 			if iter_ok && dbus.iter_arg_type(&iter) == dbus.DBUS_TYPE_VARIANT {
@@ -267,6 +277,7 @@ query_player_properties :: proc(player: ^Player) {
 		}
 		dbus.message_unref(reply)
 	}
+	return ok
 }
 
 @(private)
@@ -281,6 +292,7 @@ add_or_update_player :: proc(name, owner: string) {
 			set_string(&existing.status, "")
 			clear_metadata(existing)
 			existing.needs_refresh = true
+			existing.refresh_after = 0
 		}
 		return
 	}
@@ -288,6 +300,7 @@ add_or_update_player :: proc(name, owner: string) {
 		name = strings.clone(name),
 		owner = strings.clone(owner),
 		needs_refresh = true,
+		refresh_after = 0,
 	})
 }
 
@@ -410,10 +423,15 @@ pump :: proc() -> bool {
 	if !dbus.pump() { return false }
 	if !ensure_tracking() { return false }
 	_ = dbus.pump()
+	now := now_seconds()
 	for i in 0 ..< len(players) {
-		if players[i].needs_refresh {
-			players[i].needs_refresh = false
-			query_player_properties(&players[i])
+		if players[i].needs_refresh && now >= players[i].refresh_after {
+			if query_player_properties(&players[i]) {
+				players[i].needs_refresh = false
+				players[i].refresh_after = 0
+			} else {
+				players[i].refresh_after = now + 5.0
+			}
 		}
 	}
 	return true
@@ -434,10 +452,15 @@ ensure_ready :: proc() -> bool {
 		if !dbus.pump() { return false }
 	}
 	if !ensure_tracking() { return false }
+	now := now_seconds()
 	for i in 0 ..< len(players) {
-		if players[i].needs_refresh {
-			players[i].needs_refresh = false
-			query_player_properties(&players[i])
+		if players[i].needs_refresh && now >= players[i].refresh_after {
+			if query_player_properties(&players[i]) {
+				players[i].needs_refresh = false
+				players[i].refresh_after = 0
+			} else {
+				players[i].refresh_after = now + 5.0
+			}
 		}
 	}
 	return true

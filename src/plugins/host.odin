@@ -358,7 +358,8 @@ handle_plugin_line :: proc(p: ^Plugin, line: string) {
 	msg: Plugin_Message
 	err := json.unmarshal(transmute([]u8)line, &msg)
 	if err != nil {
-		fmt.eprintln("starkad: plugin", p.manifest.id, "sent invalid JSON:", line[:min(len(line), 200)])
+		// Never echo the protocol line: plugin settings can contain credentials.
+		fmt.eprintln("starkad: plugin", p.manifest.id, "sent invalid JSON:", err)
 		return
 	}
 	defer {

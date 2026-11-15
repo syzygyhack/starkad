@@ -2960,7 +2960,7 @@ app_duplicate_key :: proc(app: ^App) {
 	target := -1
 	for k in page.keys {
 		if k.index <= top { continue }
-		if k.action.kind == "none" && len(k.label) == 0 && len(k.icon) == 0 {
+		if k.action.kind == "none" && len(k.label) == 0 && len(k.icon) == 0 && len(k.steps) == 0 {
 			target = k.index
 			break
 		}
@@ -4573,6 +4573,7 @@ app_begin_import_bundle :: proc(app: ^App) -> bool {
 	data, err := os.read_entire_file_from_path(path, context.temp_allocator)
 	if err != nil { app_toast_error(app, "Could not read bundle"); return false }
 	if len(data) > 8 * 1024 * 1024 { app_toast_error(app, "Import rejected: bundle is too large"); return false }
+	if !bundle.nesting_ok(data) { app_toast_error(app, "Import rejected: bundle nesting is too deep"); return false }
 	old_allocator := context.allocator
 	context.allocator = context.temp_allocator
 	kind := bundle.bundle_kind(data)

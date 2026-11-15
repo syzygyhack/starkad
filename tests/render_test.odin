@@ -7,6 +7,7 @@ import "starkad:render"
 main :: proc() {
 	ok := render.load_fonts("assets")
 	fmt.println("fonts loaded:", ok)
+	if !ok { os.exit(1) }
 
 	visuals := []render.Key_Visual{
 		{label = "Terminal", icon = "terminal", bg = "indigo", fg = "#FFFFFF", style = .Icon_Label},
@@ -31,7 +32,8 @@ main :: proc() {
 	}
 
 	png := render.encode_png(sheet.px, sheet.w, sheet.h)
-	 _ = os.write_entire_file("tests/keys.png", png)
+	if len(png) == 0 { fmt.eprintln("FAIL: key sheet PNG is empty"); os.exit(1) }
+	if os.write_entire_file("tests/keys.png", png) != nil { fmt.eprintln("FAIL: could not write key sheet"); os.exit(1) }
 	fmt.println("sheet:", sheet.w, sheet.h, "png bytes:", len(png))
 
 	// Icon sheet
@@ -52,13 +54,15 @@ main :: proc() {
 		render.draw_text(&icon_sheet, name, f32(x + 10), f32(y + 70), 9, .Regular, render.Color{148, 163, 184, 255}, 0, .Left)
 	}
 	ipng := render.encode_png(icon_sheet.px, icon_sheet.w, icon_sheet.h)
-	 _ = os.write_entire_file("tests/icons.png", ipng)
+	if len(ipng) == 0 { fmt.eprintln("FAIL: icon sheet PNG is empty"); os.exit(1) }
+	if os.write_entire_file("tests/icons.png", ipng) != nil { fmt.eprintln("FAIL: could not write icon sheet"); os.exit(1) }
 	fmt.println("icon sheet:", icon_sheet.w, icon_sheet.h, "png bytes:", len(ipng))
 
 	// JPEG for device
 	c := render.render_key(visuals[0], 72)
 	defer render.canvas_destroy(&c)
 	jpg := render.encode_jpeg(c.px, c.w, c.h, 92, true)
-	 _ = os.write_entire_file("tests/key72.jpg", jpg)
+	if len(jpg) == 0 { fmt.eprintln("FAIL: key JPEG is empty"); os.exit(1) }
+	if os.write_entire_file("tests/key72.jpg", jpg) != nil { fmt.eprintln("FAIL: could not write key JPEG"); os.exit(1) }
 	fmt.println("jpeg bytes:", len(jpg))
 }

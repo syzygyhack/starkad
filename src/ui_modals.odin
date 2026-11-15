@@ -856,6 +856,7 @@ app_delete_profile :: proc(app: ^App, idx: int) {
 	}
 	app.profile_idx = clamp(idx, 0, len(app.cfg.profiles) - 1)
 	app.page_idx = 0
+	app_reset_key_steps(app)
 	app_clear_selection(app)
 	app_remember_profile(app)
 	app_refresh(app, true)
@@ -884,6 +885,7 @@ app_delete_page :: proc(app: ^App, idx: int) {
 	app_stop_state_commands(app)
 	prof.pages = pages
 	if app.page_idx >= len(pages) { app.page_idx = len(pages) - 1 }
+	app_reset_key_steps(app)
 	app_clear_selection(app)
 	app_refresh(app, true)
 	app_mark_dirty(app)
