@@ -47,6 +47,7 @@ Action :: struct {
 	settings_json: string            `json:"settings_json,omitempty"`,
 	steps:         []Action          `json:"steps,omitempty"`,
 	delay_ms:      int               `json:"delay_ms,omitempty"`,
+	_settings_json_owned: bool        `json:"-"`,
 }
 
 Key_Step :: struct {
@@ -223,6 +224,7 @@ clone_action :: proc(a: Action) -> Action {
 	out.plugin_id = strings.clone(a.plugin_id)
 	out.plugin_action = strings.clone(a.plugin_action)
 	out.settings_json = strings.clone(a.settings_json)
+	out._settings_json_owned = true
 	if len(a.settings) > 0 {
 		out.settings = make([]Setting, len(a.settings))
 		for s, i in a.settings {
@@ -261,7 +263,7 @@ free_action :: proc(a: ^Action) {
 	if len(a.text) > 0 { delete(a.text) }
 	if len(a.plugin_id) > 0 { delete(a.plugin_id) }
 	if len(a.plugin_action) > 0 { delete(a.plugin_action) }
-	if len(a.settings_json) > 0 { delete(a.settings_json) }
+	if len(a.settings_json) > 0 && a._settings_json_owned { delete(a.settings_json) }
 	if len(a.settings) > 0 {
 		for &s in a.settings {
 			if len(s.key) > 0 { delete(s.key) }
@@ -279,6 +281,11 @@ free_action :: proc(a: ^Action) {
 // destroy_key frees a key produced by clone_key. Do not call this on keys
 // loaded from config that may contain string literals; config strings are
 // intentionally never freed by the live app.
+replace_owned :: proc(dst: ^string, value: string, owned: bool) {
+	if owned && len(dst^) > 0 { delete(dst^) }
+	dst^ = strings.clone(value)
+}
+
 key_is_owned :: proc(k: ^Key) -> bool {
 	return k != nil && k._owned
 }

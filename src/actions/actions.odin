@@ -1258,7 +1258,7 @@ list_mpris_players_gdbus :: proc() -> [dynamic]string {
 				break
 			}
 		}
-		name := fmt.tprintf("%s%s", needle, rest[:end])
+		name := fmt.aprintf("%s%s", needle, rest[:end])
 		append(&players, name)
 		if len(rest) == end {
 			break

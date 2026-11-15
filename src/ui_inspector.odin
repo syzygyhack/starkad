@@ -535,6 +535,7 @@ app_step_apply_selections :: proc(app: ^App, action: ^config.Action, path: strin
 
 app_remove_step :: proc(app: ^App, owner: ^config.Action, idx: int) {
 	if owner == nil || idx < 0 || idx >= len(owner.steps) { return }
+	app_commit_field(app)
 	app_apply_plugin_settings(app)
 	selections: [dynamic]Step_Selection
 	app_step_collect_selections(app, owner, "", &selections)
@@ -551,7 +552,9 @@ app_remove_step :: proc(app: ^App, owner: ^config.Action, idx: int) {
 	}
 	app_step_clear_selections(app, owner)
 	app_step_remap_after_remove(&selections, idx)
+	old := owner.steps
 	owner.steps = steps
+	delete(old)
 	app_step_apply_selections(app, owner, "", selections[:])
 }
 
@@ -566,7 +569,9 @@ app_append_step :: proc(app: ^App, owner: ^config.Action, step: config.Action) {
 	copy(steps, owner.steps)
 	steps[len(owner.steps)] = step
 	app_step_clear_selections(app, owner)
+	old := owner.steps
 	owner.steps = steps
+	delete(old)
 	app_step_apply_selections(app, owner, "", selections[:])
 }
 
@@ -593,11 +598,10 @@ app_add_step :: proc(app: ^App, kind: string) {
 	if owner == nil { owner = app_multi_owner(app, key) }
 	app.multi_add_owner = nil
 	if owner == nil { return }
-	if owner.kind != "multi" { owner^ = config.action_multi() }
+	if owner.kind != "multi" { owner^ = config.clone_action(config.action_multi()) }
 	app_apply_plugin_settings(app)
-	app_append_step(app, owner, app_step_default(app, kind))
+	app_append_step(app, owner, config.clone_action(app_step_default(app, kind)))
 	app_set_step_selection(app, owner, len(owner.steps) - 1)
-	if key != nil { config.key_mark_owned(key, false) }
 	app.selected_step = len(owner.steps) - 1
 	app_mark_dirty(app)
 	app_refresh(app, true)
@@ -609,11 +613,10 @@ app_add_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin_Act
 	if owner == nil { owner = app_multi_owner(app, key) }
 	app.multi_add_owner = nil
 	if owner == nil { return }
-	if owner.kind != "multi" { owner^ = config.action_multi() }
+	if owner.kind != "multi" { owner^ = config.clone_action(config.action_multi()) }
 	app_apply_plugin_settings(app)
-	app_append_step(app, owner, config.action_plugin(p.manifest.id, a.id))
+	app_append_step(app, owner, config.clone_action(config.action_plugin(p.manifest.id, a.id)))
 	app_set_step_selection(app, owner, len(owner.steps) - 1)
-	if key != nil { config.key_mark_owned(key, false) }
 	app.selected_step = len(owner.steps) - 1
 	app_mark_dirty(app)
 	app_refresh(app, true)
@@ -626,21 +629,19 @@ app_preserve_base_key_step :: proc(key: ^config.Key) {
 	if key == nil || len(key.steps) > 0 { return }
 	if len(key.action.kind) == 0 || key.action.kind == "none" { return }
 	key.steps = make([]config.Key_Step, 1)
-	key.steps[0] = config.empty_step()
-	// An empty style inherits the key style. empty_step() defaults to
-	// icon_label, which would silently change the existing key's appearance.
-	key.steps[0].style = ""
-	key.steps[0].action = key.action
-	key.action = config.empty_action()
-	// The moved action now owns the strings; the base action holds literals.
-	config.key_mark_owned(key, false)
+	// An empty style inherits the key style. Build the step without literals so
+	// an owned key can retain ownership of the moved action.
+	key.steps[0] = config.Key_Step{style = "", action = key.action}
+	key.action = config.clone_action(config.empty_action())
 }
 
 app_append_key_step :: proc(key: ^config.Key, step: config.Key_Step) {
 	steps := make([]config.Key_Step, len(key.steps) + 1)
 	copy(steps, key.steps)
 	steps[len(key.steps)] = step
+	old := key.steps
 	key.steps = steps
+	delete(old)
 }
 
 app_add_key_step :: proc(app: ^App, kind: string) {
@@ -650,15 +651,14 @@ app_add_key_step :: proc(app: ^App, kind: string) {
 		app_toast(app, "A key can have at most 16 steps")
 		return
 	}
-	st := config.Key_Step{style = "icon_label", action = app_step_default(app, kind)}
+	st := config.Key_Step{style = strings.clone("icon_label"), action = config.clone_action(app_step_default(app, kind))}
 	if len(kind) > 0 && kind != "none" {
 		st.label = ""
-		st.icon = app_action_icon(st.action)
+		st.icon = strings.clone(app_action_icon(st.action))
 	}
 	app_apply_plugin_settings(app)
 	app_preserve_base_key_step(key)
 	app_append_key_step(key, st)
-	config.key_mark_owned(key, false)
 	app.selected_key_step = len(key.steps) - 1
 	if key.index >= 0 && key.index < 32 { app.key_step_idx[key.index] = 0 }
 	app_mark_dirty(app)
@@ -672,12 +672,11 @@ app_add_key_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin
 		app_toast(app, "A key can have at most 16 steps")
 		return
 	}
-	st := config.Key_Step{style = "icon_label", action = config.action_plugin(p.manifest.id, a.id)}
-	st.icon = len(a.icon) > 0 ? a.icon : "puzzle"
+	st := config.Key_Step{style = strings.clone("icon_label"), action = config.clone_action(config.action_plugin(p.manifest.id, a.id))}
+	st.icon = strings.clone(len(a.icon) > 0 ? a.icon : "puzzle")
 	app_apply_plugin_settings(app)
 	app_preserve_base_key_step(key)
 	app_append_key_step(key, st)
-	config.key_mark_owned(key, false)
 	app.selected_key_step = len(key.steps) - 1
 	if key.index >= 0 && key.index < 32 { app.key_step_idx[key.index] = 0 }
 	app_mark_dirty(app)
@@ -687,6 +686,7 @@ app_add_key_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin
 app_move_key_step :: proc(app: ^App, key: ^config.Key, from, to: int) {
 	if key == nil || from < 0 || to < 0 || from >= len(key.steps) || to >= len(key.steps) { return }
 	if from == to { return }
+	app_commit_field(app)
 	app_apply_plugin_settings(app)
 	tmp := key.steps[from]
 	key.steps[from] = key.steps[to]
@@ -699,6 +699,7 @@ app_move_key_step :: proc(app: ^App, key: ^config.Key, from, to: int) {
 
 app_remove_key_step :: proc(app: ^App, key: ^config.Key, idx: int) {
 	if key == nil || idx < 0 || idx >= len(key.steps) { return }
+	app_commit_field(app)
 	app_apply_plugin_settings(app)
 	steps := make([]config.Key_Step, len(key.steps) - 1)
 	j := 0
@@ -707,7 +708,12 @@ app_remove_key_step :: proc(app: ^App, key: ^config.Key, idx: int) {
 		steps[j] = st
 		j += 1
 	}
+	removed := key.steps[idx]
+	owned := config.key_is_owned(key)
+	old := key.steps
 	key.steps = steps
+	delete(old)
+	if owned { config.free_step(&removed) }
 	if app.selected_key_step >= idx { app.selected_key_step -= 1 }
 	if app.selected_key_step < 0 || app.selected_key_step >= len(key.steps) {
 		app.selected_key_step = len(key.steps) > 0 ? 0 : -1

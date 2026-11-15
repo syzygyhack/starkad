@@ -77,15 +77,25 @@ send_message :: proc(p: ^Plugin, msg: Host_Message) -> bool {
 	if p.stdin == nil || sync.atomic_load(&p.running) == 0 {
 		return false
 	}
-	// The pipe is nonblocking; a short write means the plugin stopped
-	// reading. Retire it rather than blocking the UI thread.
-	n, werr := os.write(p.stdin, buf)
-	if werr != nil || n != len(buf) {
-		sync.atomic_store(&p.running, 0)
-		_ = os.process_kill(p.process)
-		return false
+	// The pipe is nonblocking. Resume a short write while the plugin drains it;
+	// only retire the process after a bounded delivery deadline, so ordinary
+	// backpressure or a burst of large settings does not kill a healthy plugin.
+	remaining := buf
+	deadline := time.tick_now()
+	for len(remaining) > 0 {
+		n, werr := os.write(p.stdin, remaining)
+		if n > 0 {
+			remaining = remaining[n:]
+			if len(remaining) == 0 { return true }
+		}
+		if werr != nil { break }
+		if time.tick_since(deadline) > time.Second { break }
+		pfd := posix.pollfd{fd = posix.FD(os.fd(p.stdin)), events = {.OUT}}
+		_ = posix.poll(&pfd, 1, 50)
 	}
-	return true
+	sync.atomic_store(&p.running, 0)
+	_ = os.process_kill(p.process)
+	return false
 }
 
 @(private)

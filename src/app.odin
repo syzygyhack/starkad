@@ -718,6 +718,8 @@ app_key_at :: proc(app: ^App, x, y: f32) -> int {
 
 app_swap_keys :: proc(app: ^App, a, b: int) {
 	app_clear_key_undo(app)
+	app_reap_state_command(app, a)
+	app_reap_state_command(app, b)
 	page := app_page(app)
 	if page == nil { return }
 	ka := config.find_key(page, a)
@@ -837,12 +839,11 @@ app_drag_release :: proc(app: ^App) {
 			key := page != nil ? config.find_key(page, target) : nil
 			if key != nil {
 				app_save_key_undo(app, target)
-				key.action = app.drag_payload
+				key.action = config.clone_action(app.drag_payload)
 				key.steps = nil
 				key.label = strings.clone(app.drag_label)
 				key.icon = strings.clone(app.drag_icon)
 				key.style = len(app.drag_style) > 0 ? strings.clone(app.drag_style) : "icon_label"
-				config.key_mark_owned(key, false)
 				app_finish_key_undo(app, target)
 				app_select_only(app, target)
 				app.selected_step = -1
@@ -869,7 +870,6 @@ app_drag_release :: proc(app: ^App) {
 					key.label = strings.clone(app.drag_label)
 					key.icon = strings.clone(app.drag_icon)
 					key.style = len(app.drag_style) > 0 ? strings.clone(app.drag_style) : "icon_label"
-					config.key_mark_owned(key, false)
 					app_finish_key_undo(app, key.index)
 					app_mark_dirty(app)
 					app_refresh(app, true)
@@ -1655,6 +1655,7 @@ app_reap_state_command :: proc(app: ^App, i: int) {
 	app.state_running[i] = false
 	app.state_pgid[i] = false
 	app.state_procs[i] = os.Process{}
+	app.key_states[i] = false
 }
 
 app_stop_state_commands :: proc(app: ^App) {
@@ -2555,8 +2556,9 @@ app_sync_plugins :: proc(app: ^App) {
 @(private)
 app_apply_plugin_update :: proc(app: ^App, action: ^config.Action, ctx: string, u: plugins.Setting_Update) {
 	if action.kind == "plugin" && action.plugin_id == u.plugin_id && ctx == u.ctx && action.settings_json != u.json {
-		if len(action.settings_json) > 0 { delete(action.settings_json) }
+		if len(action.settings_json) > 0 && action._settings_json_owned { delete(action.settings_json) }
 		action.settings_json = strings.clone(u.json)
+		action._settings_json_owned = true
 		app_mark_dirty(app)
 		return
 	}
@@ -2587,10 +2589,15 @@ app_apply_plugin_settings :: proc(app: ^App) {
 					for &st, si in key.steps {
 						app_apply_plugin_update(app, &st.action, fmt.tprintf("%s#ks%d", base, si), u)
 					}
-					// Settings JSON is replaced in place; the key now mixes owned
-					// and borrowed fields, so never destroy its strings wholesale.
-					config.key_mark_owned(&key, false)
 				}
+			}
+		}
+	}
+	for &t, ti in app.cfg.triggers {
+		base := fmt.tprintf("trigger/%d/%s", ti, t.id)
+		for u in updates {
+			for &a in t.actions {
+				app_apply_plugin_update(app, &a, base, u)
 			}
 		}
 	}
@@ -2732,6 +2739,7 @@ app_clear_live_key :: proc(app: ^App, key: ^config.Key, index: int) {
 	app_reap_state_command(app, index)
 	if config.key_is_owned(key) { config.destroy_key(key) }
 	key^ = config.empty_key(index)
+	if index >= 0 && index < 32 { app.key_step_idx[index] = 0 }
 }
 
 // Replace one live key with a deep copy. Cloned live keys are tracked so a
@@ -2743,6 +2751,7 @@ app_replace_key :: proc(app: ^App, target: int, src: config.Key) -> bool {
 	key := config.find_key(page, target)
 	if key == nil { return false }
 	idx := key.index
+	app_reap_state_command(app, idx)
 	if config.key_is_owned(key) { config.destroy_key(key) }
 	key^ = config.clone_key(src)
 	key.index = idx
@@ -2906,6 +2915,7 @@ app_apply_plugin_preset :: proc(app: ^App, preset_index, target: int) -> bool {
 		action = config.action_plugin(p.manifest.id, pr.action),
 	}
 	key.action.settings_json = pr.settings_json
+	key.action._settings_json_owned = false
 	// The key borrows manifest strings and literals. app_apply_key_preset
 	// clones it; do not destroy this temporary key.
 	return app_apply_key_preset(app, key, pr.name, target)
@@ -5068,10 +5078,10 @@ app_commit_field :: proc(app: ^App) {
 	defer delete(value)
 	was_search := app.focus == .Search || app.focus == .Input_Test
 	key := app_selected_key(app)
-	// Direct field edits can install cloned or borrowed strings without
-	// maintaining per-field ownership. Treat the key as borrowed so clearing
-	// it never frees a literal; whole-key clones remain the owned path.
-	if key != nil { config.key_mark_owned(key, false) }
+	key_owned := key != nil && config.key_is_owned(key)
+	// Field values are cloned below. Keep an owned key owned so clearing it
+	// still releases the rest of its allocations, and release the previous
+	// value when this key is a clone.
 	page := app_page(app)
 	target := key != nil ? &key.action : nil
 	if app.focus == .Command || app.focus == .Hotkey || app.focus == .Target || app.focus == .Text || app.focus == .Plugin_Settings {
@@ -5080,13 +5090,13 @@ app_commit_field :: proc(app: ^App) {
 	step_target := app_key_step_ptr(app, key)
 	switch app.focus {
 	case .Label:
-		if key != nil { key.label = strings.clone(value) }
+		if key != nil { config.replace_owned(&key.label, value, key_owned) }
 	case .Step_Label:
-		if step_target != nil { step_target.label = strings.clone(value) }
+		if step_target != nil { config.replace_owned(&step_target.label, value, key_owned) }
 	case .Step_Icon:
-		if step_target != nil { step_target.icon = strings.clone(value) }
+		if step_target != nil { config.replace_owned(&step_target.icon, value, key_owned) }
 	case .Step_Bg:
-		if step_target != nil { step_target.bg = strings.clone(value) }
+		if step_target != nil { config.replace_owned(&step_target.bg, value, key_owned) }
 	case .Trigger_Name:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
 			app.cfg.triggers[app.selected_trigger].name = strings.clone(value)
@@ -5175,26 +5185,27 @@ app_commit_field :: proc(app: ^App) {
 		}
 	case .State_Command:
 		if key != nil {
-			key.state_command = strings.clone(value)
+			config.replace_owned(&key.state_command, value, key_owned)
 			app_stop_state_commands(app)
 			app.state_poll_at = 0
 		}
 	case .State_Var:
-		if key != nil { key.state_var = strings.clone(value) }
+		if key != nil { config.replace_owned(&key.state_var, value, key_owned) }
 	case .State_Value:
-		if key != nil { key.state_value = strings.clone(value) }
+		if key != nil { config.replace_owned(&key.state_value, value, key_owned) }
 	case .Icon_On:
-		if key != nil { key.icon_on = strings.clone(value) }
+		if key != nil { config.replace_owned(&key.icon_on, value, key_owned) }
 	case .Label_On:
-		if key != nil { key.label_on = strings.clone(value) }
+		if key != nil { config.replace_owned(&key.label_on, value, key_owned) }
 	case .Bg_On:
-		if key != nil { key.bg_on = strings.clone(value) }
+		if key != nil { config.replace_owned(&key.bg_on, value, key_owned) }
 	case .Fg_On:
-		if key != nil { key.fg_on = strings.clone(value) }
+		if key != nil { config.replace_owned(&key.fg_on, value, key_owned) }
 	case .Plugin_Settings:
 		if target != nil {
-			if len(target.settings_json) > 0 { delete(target.settings_json) }
+			if len(target.settings_json) > 0 && target._settings_json_owned { delete(target.settings_json) }
 			target.settings_json = strings.clone(value)
+			target._settings_json_owned = true
 			if target.kind == "plugin" {
 				ctx := app_edit_action_context(app, key, target)
 				plugins.plugin_push_settings(app.plugins, target.plugin_id, target.plugin_action, ctx, target.settings_json)

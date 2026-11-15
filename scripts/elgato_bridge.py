@@ -29,6 +29,7 @@ import re
 import secrets
 import select
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -42,7 +43,7 @@ GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_HANDSHAKE = 16 * 1024
 MAX_FRAME = 1024 * 1024
 MAX_RX_BUFFER = 2 * MAX_FRAME
-MAX_STDIN_LINE = 256 * 1024
+MAX_STDIN_LINE = 1024 * 1024
 MAX_OUTBOX = 256
 MAX_INSPECTOR_CONNECTIONS = 16
 INSPECTOR_AUTH_TIMEOUT = 10.0
@@ -601,6 +602,7 @@ class Bridge:
             stdout=subprocess.DEVNULL if not DEBUG else sys.stderr,
             stderr=subprocess.DEVNULL if not DEBUG else sys.stderr,
             preexec_fn=_pdeathsig,
+            start_new_session=True,
         )
         log("plugin pid", self.proc.pid)
         return True
@@ -608,12 +610,27 @@ class Bridge:
     def stop_plugin(self):
         if not self.proc:
             return
+        # Plugins may spawn helper workers. They inherit the dedicated session
+        # created by start_new_session, so terminate and then kill the group.
+        pid = self.proc.pid
         try:
-            self.proc.terminate()
+            os.killpg(pid, signal.SIGTERM)
+        except Exception:
+            try:
+                self.proc.terminate()
+            except Exception:
+                pass
+        try:
             self.proc.wait(timeout=2)
         except Exception:
             try:
-                self.proc.kill()
+                os.killpg(pid, signal.SIGKILL)
+            except Exception:
+                try:
+                    self.proc.kill()
+                except Exception:
+                    pass
+            try:
                 self.proc.wait(timeout=2)
             except Exception:
                 pass
@@ -1024,8 +1041,10 @@ class Bridge:
                     log("unknown property inspector id")
                     return
                 context, action, generation = session
+                # A missing context must not fall back to the requested action:
+                # otherwise an inspector for a deleted key can re-register.
                 valid = (self.context_generation.get(context, 0) == generation and
-                         self.contexts.get(context, action) == action)
+                         self.contexts.get(context) == action)
                 if valid:
                     client.inspector_id = inspector_id
                     client.context = context
@@ -1068,7 +1087,7 @@ class Bridge:
                     if not client.alive or not client.registered or client.generation != self.context_generation.get(context, 0):
                         valid = False
                     else:
-                        valid = self.contexts.get(context, client.action) == client.action
+                        valid = self.contexts.get(context) == client.action
                     if valid:
                         host_msg = self._settings_host_message(context, settings)
                         if host_msg is None:
@@ -1402,6 +1421,10 @@ class Bridge:
         self.stdin_buf += chunk
         while b"\n" in self.stdin_buf:
             line, self.stdin_buf = self.stdin_buf.split(b"\n", 1)
+            if len(line) > MAX_STDIN_LINE:
+                log("stdin line exceeded protocol limit")
+                self.closed = True
+                return
             line = line.strip()
             if not line:
                 continue

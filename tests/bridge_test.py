@@ -124,6 +124,10 @@ def check_inspector():
             f.write("body { color: red; }")
         bridge = mod.Bridge(root)
         bridge.start_inspector()
+        # Inspector registration requires a live action context; establish one
+        # just as the host would before opening the property inspector.
+        bridge.host_message({"type": "will_appear", "context": "default/main/1", "action": "act",
+                             "settings_json": "{}"})
         if not bridge.inspector_url:
             fail("inspector URL was not created")
         body = urllib.request.urlopen(bridge.inspector_url + "&context=default/main/1&action=act", timeout=5).read().decode()

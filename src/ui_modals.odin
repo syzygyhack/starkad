@@ -332,69 +332,17 @@ app_assign_builtin :: proc(app: ^App, kind: string) {
 	key := app_selected_key(app)
 	if key == nil { return }
 	app_save_key_undo(app, key.index)
-	switch kind {
-	case "command":
-		key.action = config.action_command("")
-	case "open":
-		key.action = config.action_open("https://")
-	case "hotkey":
-		key.action = config.action_hotkey("ctrl+alt+t")
-	case "volume":
-		key.action = config.action_volume("up")
-	case "media":
-		key.action = config.action_media("play_pause")
-	case "mute_mic":
-		key.action = config.action_mute("mic")
-	case "ptt":
-		key.action = config.action_ptt("mic")
-	case "mute":
-		key.action = config.action_mute("speaker")
-	case "page":
-		prof := app_profile(app)
-		target := ""
-		if prof != nil {
-			for page in prof.pages {
-				if page.id != app_page(app).id { target = page.id; break }
-			}
-		}
-		key.action = config.action_page(target)
-	case "back":
-		key.action = config.action_back()
-	case "multi":
-		key.action = config.action_multi()
-		app.selected_step = -1
-	case "set_var":
-		key.action = config.action_set_var("", "true", "set")
-	case "lock":
-		key.action = config.action_command(config.COMMAND_LOCK)
-	case "sleep":
-		key.action = config.action_command(config.COMMAND_SLEEP)
-	case "logout":
-		key.action = config.action_command(config.COMMAND_LOGOUT)
-	case "screensaver":
-		key.action = config.action_command(config.COMMAND_SCREENSAVER)
-	case "text":
-		key.action = config.action_text("")
-	case "profile":
-		target := ""
-		for prof in app.cfg.profiles {
-			if prof.id != app_profile(app).id {
-				target = prof.id
-				break
-			}
-		}
-		key.action = config.action_profile(target)
-	case "none":
-		key.action = config.empty_action()
-	}
-	// These assignments point at literals; the key no longer owns strings
-	// that an earlier clone or preset may have installed.
+	// Keep direct assignment and Multi Action step creation on one action
+	// mapping so a new built-in cannot diverge between the two paths.
+	key.action = config.clone_action(app_step_default(app, kind))
+	if kind == "multi" { app.selected_step = -1 }
+	// Clone every presentation string so an owned (pasted/imported) key can
+	// remain safely deletable instead of being downgraded to borrowed.
 	if info, ok := builtin_info(kind); ok {
-		key.label = info.label
-		key.icon = info.icon
+		key.label = strings.clone(info.label)
+		key.icon = strings.clone(info.icon)
 	}
-	config.key_mark_owned(key, false)
-	key.style = "icon_label"
+	key.style = strings.clone("icon_label")
 	key.steps = nil
 	app_finish_key_undo(app, key.index)
 }
@@ -403,12 +351,11 @@ app_assign_plugin :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin_Actio
 	key := app_selected_key(app)
 	if key == nil { return }
 	app_save_key_undo(app, key.index)
-	key.action = config.action_plugin(p.manifest.id, a.id)
-	key.label = a.name
-	key.icon = a.icon
-	key.style = config.normalize_style(a.default_style)
+	key.action = config.clone_action(config.action_plugin(p.manifest.id, a.id))
+	key.label = strings.clone(a.name)
+	key.icon = strings.clone(a.icon)
+	key.style = strings.clone(config.normalize_style(a.default_style))
 	key.steps = nil
-	config.key_mark_owned(key, false)
 	app_finish_key_undo(app, key.index)
 }
 
@@ -427,6 +374,9 @@ ui_env_row :: proc(app: ^App, x, y, w: f32, label, value: string, ok: bool) {
 
 
 app_reload_plugins :: proc(app: ^App) {
+	// Drain settings emitted immediately before the reload; destroying the
+	// host first would discard the plugin's last accepted update.
+	app_apply_plugin_settings(app)
 	if app.plugins != nil {
 		plugins.destroy_host(app.plugins)
 		app.plugins = nil
