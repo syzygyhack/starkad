@@ -1396,10 +1396,9 @@ class Bridge:
                 log("plugin dispatch failed:", exc)
 
     def handle_stdin(self, chunk):
-        if len(self.stdin_buf) + len(chunk) > MAX_STDIN_LINE:
-            log("stdin line exceeded protocol limit")
-            self.closed = True
-            return
+        # A read can contain several complete lines. Process those first and
+        # apply the line limit only to the unterminated remainder; rejecting
+        # the whole chunk would close the bridge on ordinary batched input.
         self.stdin_buf += chunk
         while b"\n" in self.stdin_buf:
             line, self.stdin_buf = self.stdin_buf.split(b"\n", 1)
@@ -1417,6 +1416,9 @@ class Bridge:
             except Exception as exc:
                 log("host dispatch failed:", exc)
             self.flush_outbox()
+        if len(self.stdin_buf) > MAX_STDIN_LINE:
+            log("stdin line exceeded protocol limit")
+            self.closed = True
 
     def run(self):
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
