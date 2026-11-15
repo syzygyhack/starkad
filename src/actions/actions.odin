@@ -52,9 +52,26 @@ spawn_argv :: proc(command: []string) -> bool {
 	return spawn(command)
 }
 
+@(private)
+Stdin_Writer :: struct {
+	fd:    os.File,
+	input: string,
+}
+
+@(private)
+stdin_writer :: proc(data: rawptr) {
+	writer := cast(^Stdin_Writer)data
+	if writer == nil { return }
+	if len(writer.input) > 0 { _, _ = os.write(&writer.fd, transmute([]u8)writer.input) }
+	_ = os.close(&writer.fd)
+	if len(writer.input) > 0 { delete(writer.input) }
+	free(writer)
+}
+
 // spawn_stdin starts a command with a private stdin payload. Use this for
 // credentials that must not appear in process arguments; the child reads the
-// value from its inherited pipe.
+// value from its inherited pipe. The payload is written on a worker so a slow
+// or non-reading child cannot block the UI thread.
 spawn_stdin :: proc(command: []string, input: string) -> bool {
 	r, w, perr := os.pipe()
 	if perr != nil { return false }
@@ -66,8 +83,16 @@ spawn_stdin :: proc(command: []string, input: string) -> bool {
 		return false
 	}
 	_ = os.close(r)
-	if len(input) > 0 { _, _ = os.write(w, transmute([]u8)input) }
-	_ = os.close(w)
+	writer := new(Stdin_Writer)
+	writer.fd = w^
+	writer.input = strings.clone(input)
+	if thread.create_and_start_with_data(rawptr(writer), stdin_writer, self_cleanup = true) == nil {
+		_ = os.close(w)
+		delete(writer.input)
+		free(writer)
+		_ = os.process_kill(process)
+		return false
+	}
 	p := new(os.Process)
 	p^ = process
 	thread.create_and_start_with_data(rawptr(p), waiter, self_cleanup = true)

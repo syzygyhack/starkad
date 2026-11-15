@@ -283,6 +283,9 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 	fd := posix.FD(os.fd(stdin_w))
 	flags := posix.fcntl(fd, .GETFL)
 	_ = posix.fcntl(fd, .SETFL, flags | i32(posix.O_NONBLOCK))
+	// Ask for a pipe large enough that a valid <=1 MiB host message is a
+	// single write; otherwise a short write looks like a dead plugin.
+	_ = posix.fcntl(fd, posix.FCNTL_Cmd(1031), 1024 * 1024) // F_SETPIPE_SZ
 	out_fd := posix.FD(os.fd(stdout_r))
 	out_flags := posix.fcntl(out_fd, .GETFL)
 	_ = posix.fcntl(out_fd, .SETFL, out_flags | i32(posix.O_NONBLOCK))

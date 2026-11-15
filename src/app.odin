@@ -4824,7 +4824,13 @@ app_apply_page_bundle :: proc(app: ^App, b: bundle.Page_Bundle) -> bool {
 	pages := make([]config.Page, len(prof.pages) + 1)
 	copy(pages, prof.pages)
 	pages[len(prof.pages)] = new_page
+	old_pages := prof.pages
 	prof.pages = pages
+	if !config.config_serialized_ok(app.cfg) {
+		prof.pages = old_pages
+		app_toast_error(app, "Import would make the configuration too large to save")
+		return false
+	}
 	app_clear_key_undo(app)
 	app_stop_state_commands(app)
 	app.page_idx = len(pages) - 1
@@ -4867,8 +4873,16 @@ app_apply_profile_bundle :: proc(app: ^App, b: bundle.Profile_Bundle) -> bool {
 	profiles := make([]config.Profile, len(app.cfg.profiles) + 1)
 	copy(profiles, app.cfg.profiles)
 	profiles[len(app.cfg.profiles)] = new_prof
+	old_profiles := app.cfg.profiles
+	old_active := app.cfg.active_profile
 	app.cfg.profiles = profiles
 	app.cfg.active_profile = strings.clone(new_prof.id)
+	if !config.config_serialized_ok(app.cfg) {
+		app.cfg.profiles = old_profiles
+		app.cfg.active_profile = old_active
+		app_toast_error(app, "Import would make the configuration too large to save")
+		return false
+	}
 	app.profile_idx = len(profiles) - 1
 	app.page_idx = 0
 	app_stop_state_commands(app)

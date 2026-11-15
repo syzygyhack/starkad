@@ -106,6 +106,15 @@ config_file_bounded :: proc(path: string) -> bool {
 	return err == nil && info.type == .Regular && info.size <= CONFIG_MAX_BYTES
 }
 
+// config_serialized_ok reports whether the live configuration can be saved
+// under the same size and nesting limits used by save_config.
+config_serialized_ok :: proc(cfg: Config) -> bool {
+	data, err := json.marshal(cfg, json.Marshal_Options{pretty = true, use_spaces = true})
+	if err != nil { return false }
+	defer delete(data)
+	return len(data) <= CONFIG_MAX_BYTES && config_nesting_ok(data, 128)
+}
+
 // restore_config validates a backup before replacing the live file. The caller
 // must restart Starkad: the in-memory Config is not mutated underneath the UI.
 restore_schema_ok :: proc(cfg: ^Config) -> bool {
