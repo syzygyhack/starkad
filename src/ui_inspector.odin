@@ -538,6 +538,9 @@ app_remove_step :: proc(app: ^App, owner: ^config.Action, idx: int) {
 		for selection in selections { if len(selection.path) > 0 { delete(selection.path) } }
 		delete(selections)
 	}
+	removed := owner.steps[idx]
+	app_action_clear_owner(app, &owner.steps[idx])
+	owned := app_action_is_owned(app, owner)
 	steps := make([]config.Action, len(owner.steps) - 1)
 	j := 0
 	for st, i in owner.steps {
@@ -548,6 +551,7 @@ app_remove_step :: proc(app: ^App, owner: ^config.Action, idx: int) {
 	app_step_clear_selections(app, owner)
 	app_step_remap_after_remove(&selections, idx)
 	owner.steps = steps
+	if owned { app_defer_action(app, removed) }
 	app_step_apply_selections(app, owner, "", selections[:])
 }
 
@@ -589,7 +593,10 @@ app_add_step :: proc(app: ^App, kind: string) {
 	if owner == nil { owner = app_multi_owner(app, key) }
 	app.multi_add_owner = nil
 	if owner == nil { return }
-	if owner.kind != "multi" { owner^ = config.clone_action(config.action_multi()) }
+	if owner.kind != "multi" {
+		if app_action_is_owned(app, owner) { app_defer_action(app, owner^) }
+		owner^ = config.clone_action(config.action_multi())
+	}
 	app_apply_plugin_settings(app)
 	app_append_step(app, owner, config.clone_action(app_step_default(app, kind)))
 	app_set_step_selection(app, owner, len(owner.steps) - 1)
@@ -690,6 +697,9 @@ app_remove_key_step :: proc(app: ^App, key: ^config.Key, idx: int) {
 	if key == nil || idx < 0 || idx >= len(key.steps) { return }
 	app_commit_field(app)
 	app_apply_plugin_settings(app)
+	removed := key.steps[idx]
+	app_action_clear_owner(app, &key.steps[idx].action)
+	owned := config.key_is_owned(key)
 	steps := make([]config.Key_Step, len(key.steps) - 1)
 	j := 0
 	for st, i in key.steps {
@@ -698,6 +708,7 @@ app_remove_key_step :: proc(app: ^App, key: ^config.Key, idx: int) {
 		j += 1
 	}
 	key.steps = steps
+	if owned { app_defer_step(app, removed) }
 	if app.selected_key_step >= idx { app.selected_key_step -= 1 }
 	if app.selected_key_step < 0 || app.selected_key_step >= len(key.steps) {
 		app.selected_key_step = len(key.steps) > 0 ? 0 : -1

@@ -122,6 +122,8 @@ App :: struct {
 	inspector_content_h: f32,
 	accent:         render.Color,
 	pending:        [dynamic]Pending_Action,
+	deferred_actions: [dynamic]config.Action,
+	deferred_steps:   [dynamic]config.Key_Step,
 	selected_step:  int,
 	step_selections: map[uintptr]int,
 	mute_worker:    ^thread.Thread,
@@ -839,6 +841,7 @@ app_drag_release :: proc(app: ^App) {
 			key := page != nil ? config.find_key(page, target) : nil
 			if key != nil {
 				app_save_key_undo(app, target)
+				app_discard_key_payload(app, key)
 				key.action = config.clone_action(app.drag_payload)
 				key.steps = nil
 				key.label = strings.clone(app.drag_label)
@@ -1158,6 +1161,64 @@ app_free_settings :: proc(settings: []config.Setting) {
 		if len(setting.value) > 0 { delete(setting.value) }
 	}
 	if settings != nil { delete(settings) }
+}
+
+// Actions and steps discarded during a draw are freed after the frame, when no
+// cached inspector slice or raster can still be reading them.
+app_defer_action :: proc(app: ^App, action: config.Action) {
+	append(&app.deferred_actions, action)
+}
+
+app_defer_step :: proc(app: ^App, step: config.Key_Step) {
+	append(&app.deferred_steps, step)
+}
+
+app_discard_key_payload :: proc(app: ^App, key: ^config.Key) {
+	if key == nil || !config.key_is_owned(key) { return }
+	if app.edit_action_owner == &key.action { app.edit_action_owner = nil }
+	if app.multi_add_owner == &key.action { app.multi_add_owner = nil }
+	for &st in key.steps {
+		if app.edit_action_owner == &st.action { app.edit_action_owner = nil }
+		if app.multi_add_owner == &st.action { app.multi_add_owner = nil }
+	}
+	app_defer_action(app, key.action)
+	for &st in key.steps { app_defer_step(app, st) }
+	// Do not free the old backing here: the drawing code may still hold it for
+	// the remainder of this frame. The elements are owned copies and are freed
+	// after the frame.
+	key.steps = nil
+}
+
+app_action_clear_owner :: proc(app: ^App, action: ^config.Action) {
+	if action == nil { return }
+	if app.edit_action_owner == action { app.edit_action_owner = nil }
+	if app.multi_add_owner == action { app.multi_add_owner = nil }
+	for &st in action.steps { app_action_clear_owner(app, &st) }
+}
+
+app_action_contains_ptr :: proc(action: ^config.Action, owner: ^config.Action) -> bool {
+	if action == nil || owner == nil { return false }
+	if action == owner { return true }
+	for &st in action.steps {
+		if app_action_contains_ptr(&st, owner) { return true }
+	}
+	return false
+}
+
+app_action_is_owned :: proc(app: ^App, owner: ^config.Action) -> bool {
+	if owner == nil { return false }
+	for &prof in app.cfg.profiles {
+		for &page in prof.pages {
+			for &key in page.keys {
+				if !config.key_is_owned(&key) { continue }
+				if app_action_contains_ptr(&key.action, owner) { return true }
+				for &st in key.steps {
+					if app_action_contains_ptr(&st.action, owner) { return true }
+				}
+			}
+		}
+	}
+	return false
 }
 
 app_release_plugin_keys :: proc(app: ^App) {
@@ -2605,6 +2666,10 @@ app_apply_plugin_settings :: proc(app: ^App) {
 
 app_collect_garbage :: proc(app: ^App) {
 	plugins.plugin_collect_garbage(app.plugins)
+	for &a in app.deferred_actions { config.free_action(&a) }
+	clear(&app.deferred_actions)
+	for &st in app.deferred_steps { config.free_step(&st) }
+	clear(&app.deferred_steps)
 }
 
 app_refresh :: proc(app: ^App, resync: bool = false) {
@@ -4809,6 +4874,19 @@ profile_name_exists :: proc(app: ^App, name: string) -> bool {
 }
 
 @(private)
+app_free_import_page :: proc(page: ^config.Page) {
+	if page == nil { return }
+	for &key in page.keys {
+		if config.key_is_owned(&key) { config.destroy_key(&key) }
+	}
+	if len(page.keys) > 0 { delete(page.keys) }
+	if len(page.id) > 0 { delete(page.id) }
+	if len(page.name) > 0 { delete(page.name) }
+	if len(page.app_match) > 0 { delete(page.app_match) }
+	page^ = config.Page{}
+}
+
+@(private)
 app_apply_page_bundle :: proc(app: ^App, b: bundle.Page_Bundle) -> bool {
 	prof := app_profile(app)
 	if prof == nil { app_toast(app, "No profile to import into"); return false }
@@ -4838,6 +4916,8 @@ app_apply_page_bundle :: proc(app: ^App, b: bundle.Page_Bundle) -> bool {
 	prof.pages = pages
 	if !config.config_serialized_ok(app.cfg) {
 		prof.pages = old_pages
+		app_free_import_page(&new_page)
+		delete(pages)
 		app_toast_error(app, "Import would make the configuration too large to save")
 		return false
 	}
@@ -4890,6 +4970,12 @@ app_apply_profile_bundle :: proc(app: ^App, b: bundle.Profile_Bundle) -> bool {
 	if !config.config_serialized_ok(app.cfg) {
 		app.cfg.profiles = old_profiles
 		app.cfg.active_profile = old_active
+		for &page in new_prof.pages { app_free_import_page(&page) }
+		if len(new_prof.pages) > 0 { delete(new_prof.pages) }
+		if len(new_prof.id) > 0 { delete(new_prof.id) }
+		if len(new_prof.name) > 0 { delete(new_prof.name) }
+		if len(new_prof.app_match) > 0 { delete(new_prof.app_match) }
+		delete(profiles)
 		app_toast_error(app, "Import would make the configuration too large to save")
 		return false
 	}

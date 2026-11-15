@@ -332,6 +332,7 @@ app_assign_builtin :: proc(app: ^App, kind: string) {
 	key := app_selected_key(app)
 	if key == nil { return }
 	app_save_key_undo(app, key.index)
+	app_discard_key_payload(app, key)
 	// Keep direct assignment and Multi Action step creation on one action
 	// mapping so a new built-in cannot diverge between the two paths.
 	key.action = config.clone_action(app_step_default(app, kind))
@@ -351,6 +352,7 @@ app_assign_plugin :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin_Actio
 	key := app_selected_key(app)
 	if key == nil { return }
 	app_save_key_undo(app, key.index)
+	app_discard_key_payload(app, key)
 	key.action = config.clone_action(config.action_plugin(p.manifest.id, a.id))
 	key.label = strings.clone(a.name)
 	key.icon = strings.clone(a.icon)
