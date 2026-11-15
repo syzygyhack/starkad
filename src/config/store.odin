@@ -352,11 +352,26 @@ reset_config :: proc() -> bool {
 	return true
 }
 
+@(private)
+own_loaded_keys :: proc(cfg: ^Config) {
+	for &profile in cfg.profiles {
+		for &page in profile.pages {
+			for i in 0 ..< len(page.keys) {
+				key := &page.keys[i]
+				idx := key.index
+				key^ = clone_key(key^)
+				key.index = idx
+			}
+		}
+	}
+}
+
 load_config :: proc() -> (Config, bool) {
 	path := config_path()
 	if !os.exists(path) {
 		cfg := default_config()
 		normalize_config(&cfg)
+		own_loaded_keys(&cfg)
 		_ = save_config(&cfg)
 		return cfg, true
 	}
@@ -412,16 +427,19 @@ load_config :: proc() -> (Config, bool) {
 			fmt.eprintln("starkad: migrated config path has an unresolved symlink chain; keeping it in memory")
 			cfg.version = 1
 			normalize_config(&cfg)
+			own_loaded_keys(&cfg)
 			return cfg, true
 		}
 		if !backup_file(path, fmt.tprintf("%s.v0.%d", backup_path(), time.time_to_unix_nano(time.now()))) {
 			fmt.eprintln("starkad: could not write the pre-migration backup; keeping the migrated config in memory")
 			cfg.version = 1
 			normalize_config(&cfg)
+			own_loaded_keys(&cfg)
 			return cfg, true
 		}
 		cfg.version = 1
 		normalize_config(&cfg)
+		own_loaded_keys(&cfg)
 		if !save_config(&cfg) {
 			fmt.eprintln("starkad: could not persist the migrated config; keeping it in memory")
 		}
@@ -435,6 +453,7 @@ load_config :: proc() -> (Config, bool) {
 		return cfg, false
 	}
 	normalize_config(&cfg)
+	own_loaded_keys(&cfg)
 	return cfg, true
 }
 
