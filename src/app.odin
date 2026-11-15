@@ -1160,8 +1160,9 @@ app_defer_step_slice :: proc(app: ^App, steps: []config.Key_Step) {
 }
 
 app_discard_key_payload :: proc(app: ^App, key: ^config.Key) {
-	if key == nil || !config.key_is_owned(key) { return }
+	if key == nil { return }
 	app_cancel_pending_key(app, key)
+	if !config.key_is_owned(key) { return }
 	if app.edit_action_owner == &key.action { app.edit_action_owner = nil }
 	if app.multi_add_owner == &key.action { app.multi_add_owner = nil }
 	for &st in key.steps {
@@ -4007,7 +4008,7 @@ app_cancel_pending_key :: proc(app: ^App, key: ^config.Key) {
 	prefix := app_context(app, key)
 	for i := len(app.pending) - 1; i >= 0; i -= 1 {
 		p := app.pending[i]
-		if !strings.has_prefix(p.ctx, prefix) { continue }
+		if p.ctx != prefix && !strings.has_prefix(p.ctx, fmt.tprintf("%s#", prefix)) { continue }
 		config.free_action(&p.action)
 		delete(p.ctx)
 		ordered_remove(&app.pending, i)

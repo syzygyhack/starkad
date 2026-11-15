@@ -337,7 +337,7 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 	p.pgid_valid = grouped
 	fd := posix.FD(os.fd(stdin_w))
 	flags := posix.fcntl(fd, .GETFL)
-	if posix.fcntl(fd, .SETFL, flags | i32(posix.O_NONBLOCK)) < 0 {
+	if flags < 0 || posix.fcntl(fd, .SETFL, flags | i32(posix.O_NONBLOCK)) < 0 {
 		_ = os.close(stdin_w); _ = os.close(stdout_r); _ = os.process_kill(process)
 		return false
 	}
@@ -346,7 +346,7 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 	_ = posix.fcntl(fd, posix.FCNTL_Cmd(1031), 1024 * 1024) // F_SETPIPE_SZ
 	out_fd := posix.FD(os.fd(stdout_r))
 	out_flags := posix.fcntl(out_fd, .GETFL)
-	if posix.fcntl(out_fd, .SETFL, out_flags | i32(posix.O_NONBLOCK)) < 0 {
+	if out_flags < 0 || posix.fcntl(out_fd, .SETFL, out_flags | i32(posix.O_NONBLOCK)) < 0 {
 		_ = os.close(p.stdin); p.stdin = nil
 		_ = os.close(p.stdout); p.stdout = nil
 		_ = os.process_kill(process)
