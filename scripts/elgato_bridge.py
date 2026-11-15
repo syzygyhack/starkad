@@ -82,8 +82,16 @@ LOG_PATH = os.path.join(CACHE_DIR, "elgato_bridge.log")
 DEBUG = bool(os.environ.get("STARKAD_BRIDGE_DEBUG"))
 
 
+def redact_inspector_secrets(text):
+    """Remove bearer tokens from query strings and inspector asset paths."""
+    text = re.sub(r"(token=)[^&\s]+", r"\1***", text)
+    text = re.sub(r"(/inspector/)[^/\s?]+", r"\1***", text)
+    return text
+
+
 def log(*args):
     line = "[elgato-bridge] " + " ".join(str(a) for a in args)
+    line = redact_inspector_secrets(line)
     if DEBUG:
         print(line, file=sys.stderr, flush=True)
     try:
@@ -304,11 +312,15 @@ class PI_Client:
 
 
 class InspectorHandler(http.server.BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        # Bound the HTTP request-line/header read as well as WebSocket auth;
+        # an idle socket must not pin a request thread.
+        self.connection.settimeout(INSPECTOR_AUTH_TIMEOUT)
+
     def log_message(self, fmt, *args):
         if DEBUG:
-            # Request paths can contain the inspector bearer token.
-            text = re.sub(r"(token=)[^&\s]+", r"\1***", fmt % args)
-            log("inspector:", text)
+            log("inspector:", fmt % args)
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -909,9 +921,15 @@ class Bridge:
         # An unregistered socket must not hold a request thread forever. Drop
         # it if it never presents the inspector ID; authenticated clients can
         # idle for as long as their window is open.
+        auth_deadline = time.monotonic() + INSPECTOR_AUTH_TIMEOUT
         conn.settimeout(INSPECTOR_AUTH_TIMEOUT)
         try:
             while client.alive and not self.closed:
+                if not client.registered:
+                    remaining = auth_deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    conn.settimeout(min(INSPECTOR_AUTH_TIMEOUT, remaining))
                 data = conn.recv(65536)
                 if not data:
                     break

@@ -599,7 +599,14 @@ store_context_pair :: proc(p: ^Plugin, ctx: string, settings: []config.Setting) 
 		if len(settings) > 0 {
 			p.ctx_pairs[ctx] = clone_settings(settings)
 		} else {
-			delete_key(&p.ctx_pairs, ctx)
+			stored_key := ""
+			for k, _ in p.ctx_pairs {
+				if k == ctx { stored_key = k; break }
+			}
+			if len(stored_key) > 0 {
+				delete_key(&p.ctx_pairs, stored_key)
+				delete(stored_key)
+			}
 		}
 		return
 	}
@@ -734,7 +741,14 @@ plugin_push_settings :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx, sett
 	}
 	if old, exists := p.ctx_pairs[ctx]; exists {
 		free_settings(old)
-		delete_key(&p.ctx_pairs, ctx)
+		stored_key := ""
+		for k, _ in p.ctx_pairs {
+			if k == ctx { stored_key = k; break }
+		}
+		if len(stored_key) > 0 {
+			delete_key(&p.ctx_pairs, stored_key)
+			delete(stored_key)
+		}
 	}
 	sync.mutex_unlock(&p.mutex)
 	_ = send_message(p, Host_Message{
