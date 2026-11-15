@@ -4,6 +4,12 @@ import "core:fmt"
 import "core:os"
 import "starkad:render"
 
+hash_pixels :: proc(px: []u8) -> u64 {
+	h: u64 = 1469598103934665603
+	for b in px { h = (h ~ u64(b)) * 1099511628211 }
+	return h
+}
+
 main :: proc() {
 	ok := render.load_fonts("assets")
 	fmt.println("fonts loaded:", ok)
@@ -73,16 +79,18 @@ main :: proc() {
 	defer render.canvas_destroy(&fallback)
 	render.canvas_clear(&fallback, render.Color{0, 0, 0, 255})
 	render.draw_icon(&fallback, "__definitely_unknown_icon__", 0, 0, 48, render.WHITE)
-	fallback_sum := 0
-	for px in fallback.px { fallback_sum += int(px) }
+	fallback_hash := hash_pixels(fallback.px)
+	clear := render.canvas_init(48, 48)
+	render.canvas_clear(&clear, render.Color{0, 0, 0, 255})
+	clear_hash := hash_pixels(clear.px)
+	render.canvas_destroy(&clear)
 	for name in check_icons {
 		icon_canvas := render.canvas_init(48, 48)
 		render.canvas_clear(&icon_canvas, render.Color{0, 0, 0, 255})
 		render.draw_icon(&icon_canvas, name, 0, 0, 48, render.WHITE)
-		sum := 0
-		for px in icon_canvas.px { sum += int(px) }
+		icon_hash := hash_pixels(icon_canvas.px)
 		render.canvas_destroy(&icon_canvas)
-		if sum == 0 || sum == fallback_sum || sum == 48 * 48 * 255 {
+		if icon_hash == clear_hash || icon_hash == fallback_hash {
 			fmt.eprintln("FAIL: icon has no unique visible output:", name)
 			os.exit(1)
 		}

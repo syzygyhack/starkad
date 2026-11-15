@@ -5266,13 +5266,13 @@ app_commit_field :: proc(app: ^App) {
 	case .Bundle_Path:
 		app.bundle_path = strings.clone(value)
 	case .Command:
-		if target != nil { target.command = strings.clone(value) }
+		if target != nil { app_set_owned_string(app, &target.command, value, key_owned) }
 	case .Hotkey:
-		if target != nil { target.hotkey = strings.clone(value) }
+		if target != nil { app_set_owned_string(app, &target.hotkey, value, key_owned) }
 	case .Target:
-		if target != nil { target.target = strings.clone(value) }
+		if target != nil { app_set_owned_string(app, &target.target, value, key_owned) }
 	case .Text:
-		if target != nil { target.text = strings.clone(value) }
+		if target != nil { app_set_owned_string(app, &target.text, value, key_owned) }
 	case .Page_Name:
 		if page != nil { page.name = strings.clone(value) }
 	case .Key_Image:

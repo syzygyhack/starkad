@@ -340,6 +340,8 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 	if flags < 0 || posix.fcntl(fd, .SETFL, flags | i32(posix.O_NONBLOCK)) < 0 {
 		p.stdin = nil
 		p.stdout = nil
+		p.process = os.Process{}
+		p.pgid_valid = false
 		_ = os.close(stdin_w); _ = os.close(stdout_r)
 		_ = os.process_kill(process)
 		_, _ = os.process_wait(process)
@@ -353,6 +355,8 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 	if out_flags < 0 || posix.fcntl(out_fd, .SETFL, out_flags | i32(posix.O_NONBLOCK)) < 0 {
 		_ = os.close(p.stdin); p.stdin = nil
 		_ = os.close(p.stdout); p.stdout = nil
+		p.process = os.Process{}
+		p.pgid_valid = false
 		_ = os.process_kill(process)
 		_, _ = os.process_wait(process)
 		return false
