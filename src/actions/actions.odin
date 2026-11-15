@@ -1111,8 +1111,9 @@ run_ptt :: proc(target: string, pressed: bool) -> bool {
 	if c.volume == "libpulse" || pulse.connected() {
 		return pulse.set_mute(target, !pressed)
 	}
-	// Serialize CLI fallbacks so a quick tap cannot let the unmute finish last.
-	return run_mute_set_wait(target, !pressed)
+	// Keep the UI responsive when libpulse is unavailable; the CLI helper runs
+	// asynchronously like the other mute paths.
+	return run_mute_set(target, !pressed)
 }
 
 @(private)
@@ -1168,10 +1169,23 @@ ptt_device :: proc(target: string) -> string {
 	return ""
 }
 
+@(private)
+run_named_cli :: proc(target, name: string, muted: bool) -> bool {
+	if len(name) == 0 { return false }
+	state := muted ? "1" : "0"
+	microphone := target == "mic" || target == "source" || target == "microphone"
+	if have_tool("pactl") {
+		if microphone { return spawn([]string{"pactl", "set-source-mute", name, state}) }
+		return spawn([]string{"pactl", "set-sink-mute", name, state})
+	}
+	if have_tool("wpctl") { return spawn([]string{"wpctl", "set-mute", name, state}) }
+	return false
+}
+
 run_ptt_device :: proc(target, name: string, pressed: bool) -> bool {
 	muted := !pressed
 	if len(name) > 0 && pulse.set_mute_by_name(target, name, muted) { return true }
-	if len(name) > 0 { return run_named_cli_wait(target, name, muted) }
+	if len(name) > 0 { return run_named_cli(target, name, muted) }
 	return run_ptt(target, pressed)
 }
 
