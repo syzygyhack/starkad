@@ -1195,6 +1195,11 @@ app_action_contains_ptr :: proc(action: ^config.Action, owner: ^config.Action) -
 
 app_action_is_owned :: proc(app: ^App, owner: ^config.Action) -> bool {
 	if owner == nil { return false }
+	for &t in app.cfg.triggers {
+		for &a in t.actions {
+			if app_action_contains_ptr(&a, owner) { return true }
+		}
+	}
 	for &prof in app.cfg.profiles {
 		for &page in prof.pages {
 			for &key in page.keys {
@@ -3004,9 +3009,7 @@ app_undo_preset :: proc(app: ^App) -> bool {
 			}
 		}
 		for idx, i in app.undo_group_indices {
-			if key := config.find_key(page, idx); key != nil && i < len(app.undo_group_keys) {
-				key^ = config.clone_key(app.undo_group_keys[i])
-			}
+			if i < len(app.undo_group_keys) { _ = app_replace_key(app, idx, app.undo_group_keys[i]) }
 		}
 		app_clear_key_undo(app)
 		app_mark_dirty(app)
@@ -5070,6 +5073,10 @@ app_update :: proc(app: ^App) {
 	// and property signals are dispatched here; no external playerctl/gdbus
 	// process is needed while the native layer is available.
 	actions.pump_backends()
+	if text_error := actions.text_take_error(); len(text_error) > 0 {
+		app_toast_error(app, text_error)
+		delete(text_error)
+	}
 	if actions.focus_events_poll() { app.app_poll_at = 0 }
 	app_sync_focus(app)
 	if app.device != nil && !device.device_connected(app.device) {

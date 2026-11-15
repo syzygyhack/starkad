@@ -750,13 +750,13 @@ app_add_trigger :: proc(app: ^App) {
 	}
 	t := config.Trigger{
 		id = app_unique_trigger_id(app),
-		name = "New trigger",
+		name = strings.clone("New trigger"),
 		enabled = true,
-		event = "interval",
+		event = strings.clone("interval"),
 		interval_ms = 60000,
 		actions = make([]config.Action, 1),
 	}
-	t.actions[0] = config.empty_action()
+	t.actions[0] = config.clone_action(config.empty_action())
 	triggers := make([]config.Trigger, len(app.cfg.triggers) + 1)
 	copy(triggers, app.cfg.triggers)
 	triggers[len(app.cfg.triggers)] = t
@@ -776,6 +776,7 @@ app_delete_trigger :: proc(app: ^App, idx: int) {
 		delete(app.pending[i].ctx)
 		ordered_remove(&app.pending, i)
 	}
+	removed := app.cfg.triggers[idx]
 	triggers := make([]config.Trigger, len(app.cfg.triggers) - 1)
 	j := 0
 	for t, i in app.cfg.triggers {
@@ -784,6 +785,7 @@ app_delete_trigger :: proc(app: ^App, idx: int) {
 		j += 1
 	}
 	app.cfg.triggers = triggers
+	config.free_trigger(&removed)
 	app.selected_trigger = len(triggers) > 0 ? min(idx, len(triggers) - 1) : -1
 	app.trigger_edit_scroll = 0
 	app_reset_trigger_runtime(app)
@@ -819,7 +821,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		ni := ui_segmented(app, x, yy + 84, w, 30, []string{"Set", "Toggle"}, mode_idx)
 		if ni != mode_idx {
 			// Clone so an owned key never ends up with a literal mode string.
-			act.mode = strings.clone(ni == 1 ? "toggle" : "set")
+			app_set_owned_string(app, &act.mode, ni == 1 ? "toggle" : "set", app_action_is_owned(app, act))
 			app_mark_dirty(app)
 		}
 		return 122
@@ -841,14 +843,14 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Down", "Mute", "Up"}, idx)
 		if ni != idx {
 			vol_modes := []string{"down", "mute", "up"}
-			act.mode = strings.clone(vol_modes[ni])
+			app_set_owned_string(app, &act.mode, vol_modes[ni], app_action_is_owned(app, act))
 			app_mark_dirty(app)
 		}
 	} else if kind == "mute" {
 		idx := act.target == "mic" ? 1 : 0
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Speaker", "Microphone"}, idx)
 		if ni != idx {
-			act.target = strings.clone(ni == 1 ? "mic" : "speaker")
+			app_set_owned_string(app, &act.target, ni == 1 ? "mic" : "speaker", app_action_is_owned(app, act))
 			app_mark_dirty(app)
 		}
 		draw_text(&app.cache, "Icon follows mute state; press toggles.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
@@ -857,7 +859,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		idx := act.target == "mic" ? 1 : 0
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Speaker", "Microphone"}, idx)
 		if ni != idx {
-			act.target = strings.clone(ni == 1 ? "mic" : "speaker")
+			app_set_owned_string(app, &act.target, ni == 1 ? "mic" : "speaker", app_action_is_owned(app, act))
 			app_mark_dirty(app)
 		}
 		draw_text(&app.cache, "Hold to unmute. Release to mute again.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
@@ -872,7 +874,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		}
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Prev", "Play", "Next", "Stop"}, idx)
 		if ni != idx {
-			act.mode = strings.clone(modes[ni])
+			app_set_owned_string(app, &act.mode, modes[ni], app_action_is_owned(app, act))
 			app_mark_dirty(app)
 		}
 		ui_text_field(app, .Target, x, yy + 36, w, 28, act.target, "preferred player, empty = auto")

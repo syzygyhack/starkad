@@ -909,15 +909,20 @@ Text_Job :: struct { text: string }
 text_worker_thread: ^thread.Thread
 text_worker_busy: bool
 text_worker_mutex: sync.Mutex
+text_worker_error: string
 
 @(private)
 text_xtest_worker :: proc(data: rawptr) {
 	job := cast(^Text_Job)data
 	if job == nil { return }
-	_ = run_text_xtest(job.text)
+	ok := run_text_xtest(job.text)
 	delete(job.text)
 	free(job)
 	sync.mutex_lock(&text_worker_mutex)
+	if !ok {
+		if len(text_worker_error) > 0 { delete(text_worker_error) }
+		text_worker_error = strings.clone("Text injection failed")
+	}
 	text_worker_busy = false
 	sync.mutex_unlock(&text_worker_mutex)
 }
@@ -926,10 +931,14 @@ text_xtest_worker :: proc(data: rawptr) {
 text_uinput_worker :: proc(data: rawptr) {
 	job := cast(^Text_Job)data
 	if job == nil { return }
-	_ = uinput.type_text(job.text)
+	ok := uinput.type_text(job.text)
 	delete(job.text)
 	free(job)
 	sync.mutex_lock(&text_worker_mutex)
+	if !ok {
+		if len(text_worker_error) > 0 { delete(text_worker_error) }
+		text_worker_error = strings.clone("Text injection failed")
+	}
 	text_worker_busy = false
 	sync.mutex_unlock(&text_worker_mutex)
 }
@@ -959,6 +968,14 @@ spawn_text_job :: proc(text: string, worker: proc(rawptr)) -> bool {
 	}
 	sync.mutex_unlock(&text_worker_mutex)
 	return true
+}
+
+text_take_error :: proc() -> string {
+	sync.mutex_lock(&text_worker_mutex)
+	result := text_worker_error
+	text_worker_error = ""
+	sync.mutex_unlock(&text_worker_mutex)
+	return result
 }
 
 @(private)
@@ -1836,6 +1853,9 @@ shutdown_backends :: proc() {
 	uinput.shutdown()
 	if len(input_error) > 0 { delete(input_error); input_error = "" }
 	if len(input_backend) > 0 { delete(input_backend); input_backend = "" }
+	sync.mutex_lock(&text_worker_mutex)
+	if len(text_worker_error) > 0 { delete(text_worker_error); text_worker_error = "" }
+	sync.mutex_unlock(&text_worker_mutex)
 }
 
 @(private)
