@@ -693,7 +693,7 @@ app_create_page :: proc(app: ^App) {
 	count := app_key_count(app)
 	if count < 15 { count = 15 }
 	keys := make([]config.Key, count)
-	for i in 0 ..< count { keys[i] = config.empty_key(i) }
+	for i in 0 ..< count { keys[i] = config.clone_key(config.empty_key(i)) }
 	id := fmt.tprintf("page-%d", time.time_to_unix_nano(time.now()))
 	pages[len(prof.pages)] = config.Page{id = strings.clone(id), name = strings.clone(name), keys = keys}
 	prof.pages = pages
@@ -712,7 +712,7 @@ app_add_profile :: proc(app: ^App) {
 	count := app_key_count(app)
 	if count < 15 { count = 15 }
 	keys := make([]config.Key, count)
-	for i in 0 ..< count { keys[i] = config.empty_key(i) }
+	for i in 0 ..< count { keys[i] = config.clone_key(config.empty_key(i)) }
 	page := config.Page{id = strings.clone("main"), name = strings.clone("Main"), keys = keys}
 	pages := make([]config.Page, 1)
 	pages[0] = page

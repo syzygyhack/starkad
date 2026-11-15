@@ -222,9 +222,9 @@ normalize_config :: proc(cfg: ^Config) {
 			pages := make([]Page, 1)
 			keys := make([]Key, 15)
 			for i in 0 ..< 15 {
-				keys[i] = empty_key(i)
+				keys[i] = clone_key(empty_key(i))
 			}
-			pages[0] = Page{id = "main", name = "Main", keys = keys}
+			pages[0] = Page{id = strings.clone("main"), name = strings.clone("Main"), keys = keys}
 			profile.pages = pages
 		}
 		for &page in profile.pages {
@@ -364,21 +364,21 @@ load_config :: proc() -> (Config, bool) {
 	if !config_file_bounded(path) {
 		fmt.eprintln("starkad: config is not a bounded regular file")
 		_ = backup_invalid_config(path)
-		cfg := default_config()
+		cfg := clone_config(default_config())
 		return cfg, false
 	}
 	data, err := os.read_entire_file_from_path(path, context.allocator)
 	if err != nil {
 		fmt.eprintln("starkad: could not read config:", err)
 		_ = backup_invalid_config(path)
-		cfg := default_config()
+		cfg := clone_config(default_config())
 		return cfg, false
 	}
 	defer delete(data)
 	if !config_nesting_ok(data) {
 		fmt.eprintln("starkad: config nesting is too deep")
 		_ = backup_invalid_config(path)
-		cfg := default_config()
+		cfg := clone_config(default_config())
 		return cfg, false
 	}
 	cfg: Config
@@ -391,6 +391,7 @@ load_config :: proc() -> (Config, bool) {
 		_ = backup_invalid_config(path)
 		cfg = default_config()
 		normalize_config(&cfg)
+		cfg = clone_config(cfg)
 		return cfg, false
 	}
 	if jerr != nil {
@@ -398,6 +399,7 @@ load_config :: proc() -> (Config, bool) {
 		_ = backup_invalid_config(path)
 		cfg = default_config()
 		normalize_config(&cfg)
+		cfg = clone_config(cfg)
 		return cfg, false
 	}
 	if len(cfg.profiles) == 0 {
@@ -405,6 +407,7 @@ load_config :: proc() -> (Config, bool) {
 		_ = backup_invalid_config(path)
 		cfg = default_config()
 		normalize_config(&cfg)
+		cfg = clone_config(cfg)
 		return cfg, false
 	}
 	if cfg.version == 0 {
@@ -439,6 +442,7 @@ load_config :: proc() -> (Config, bool) {
 		_ = backup_invalid_config(path)
 		cfg = default_config()
 		normalize_config(&cfg)
+		cfg = clone_config(cfg)
 		return cfg, false
 	}
 	normalize_config(&cfg)

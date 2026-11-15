@@ -129,7 +129,7 @@ keys_in_order :: proc(p: Page_Bundle) -> []config.Key {
 	for &k in p.keys { if k.index > max_index { max_index = k.index } }
 	n := max(max_index + 1, len(p.keys))
 	out := make([]config.Key, n)
-	for i in 0 ..< n { out[i] = config.empty_key(i) }
+	for i in 0 ..< n { out[i] = config.clone_key(config.empty_key(i)) }
 	for &k in p.keys {
 		if k.index < 0 || k.index >= n { continue }
 		out[k.index] = config.clone_key(k)

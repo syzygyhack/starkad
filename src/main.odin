@@ -57,6 +57,10 @@ remove_last_char :: proc(buf: ^[dynamic]u8) {
 // synthesized clicks computed from the live layout, then reports pass/fail.
 ui_selftest :: proc(app: ^App) -> bool {
 	app.debug = true
+	// The fixture assigns literal action fields directly; keep the selftest
+	// config borrowed rather than exercising owned-key destruction with them.
+	app.cfg = config.default_config()
+	config.normalize_config(&app.cfg)
 	tmp_base := os.get_env_alloc("TMPDIR", context.temp_allocator)
 	if len(tmp_base) == 0 { tmp_base = "/tmp" }
 	selftest_dir := ""

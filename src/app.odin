@@ -966,6 +966,7 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 		// migrate or write the daily config from a diagnostic process.
 		cfg = config.default_config()
 		config.normalize_config(&cfg)
+		cfg = config.clone_config(cfg)
 		app.config_read_ok = false
 	} else {
 		cfg, cfg_ok = config.load_config()

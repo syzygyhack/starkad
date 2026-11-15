@@ -601,6 +601,15 @@ send_key :: proc(display: ^xlib.Display, name: string, press: bool) -> bool {
 }
 
 run_hotkey :: proc(combo: string) -> bool {
+	trimmed := strings.trim_space(combo)
+	if len(trimmed) == 0 || strings.has_suffix(trimmed, "+") {
+		set_input_error("hotkey has no key")
+		return false
+	}
+	return spawn_text_job(combo, false, true)
+}
+
+run_hotkey_sync :: proc(combo: string) -> bool {
 	if len(input_error) > 0 { delete(input_error); input_error = "" }
 	if len(input_backend) > 0 { delete(input_backend); input_backend = "" }
 	parts := strings.split(combo, "+")
@@ -907,7 +916,7 @@ run_text_xtest :: proc(text: string) -> bool {
 	return ok
 }
 
-Text_Job :: struct { text: string, uinput: bool }
+Text_Job :: struct { text: string, uinput: bool, hotkey: bool }
 text_worker_thread: ^thread.Thread
 text_worker_busy: bool
 text_worker_mutex: sync.Mutex
@@ -919,9 +928,14 @@ uinput_mutex: sync.Mutex
 text_worker :: proc(data: rawptr) {
 	job := cast(^Text_Job)data
 	for job != nil {
-		if job.uinput { sync.mutex_lock(&uinput_mutex) }
-		ok := job.uinput ? uinput.type_text(job.text) : run_text_xtest(job.text)
-		if job.uinput { sync.mutex_unlock(&uinput_mutex) }
+		ok := false
+		if job.hotkey { ok = run_hotkey_sync(job.text) } else if job.uinput {
+			sync.mutex_lock(&uinput_mutex)
+			ok = uinput.type_text(job.text)
+			sync.mutex_unlock(&uinput_mutex)
+		} else {
+			ok = run_text_xtest(job.text)
+		}
 		if len(job.text) > 0 { delete(job.text) }
 		free(job)
 		sync.mutex_lock(&text_worker_mutex)
@@ -944,11 +958,11 @@ text_worker :: proc(data: rawptr) {
 }
 
 @(private)
-spawn_text_job :: proc(text: string, use_uinput: bool) -> bool {
+spawn_text_job :: proc(text: string, use_uinput: bool, hotkey := false) -> bool {
 	sync.mutex_lock(&text_worker_mutex)
 	if text_worker_busy {
 		if len(text_queue) < 64 {
-			append(&text_queue, Text_Job{text = strings.clone(text), uinput = use_uinput})
+			append(&text_queue, Text_Job{text = strings.clone(text), uinput = use_uinput, hotkey = hotkey})
 			sync.mutex_unlock(&text_worker_mutex)
 			return true
 		}
@@ -966,6 +980,7 @@ spawn_text_job :: proc(text: string, use_uinput: bool) -> bool {
 	job := new(Text_Job)
 	job.text = strings.clone(text)
 	job.uinput = use_uinput
+	job.hotkey = hotkey
 	text_worker_busy = true
 	text_worker_thread = thread.create_and_start_with_data(rawptr(job), text_worker, self_cleanup = false)
 	if text_worker_thread == nil {
