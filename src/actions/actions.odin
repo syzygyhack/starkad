@@ -52,6 +52,28 @@ spawn_argv :: proc(command: []string) -> bool {
 	return spawn(command)
 }
 
+// spawn_stdin starts a command with a private stdin payload. Use this for
+// credentials that must not appear in process arguments; the child reads the
+// value from its inherited pipe.
+spawn_stdin :: proc(command: []string, input: string) -> bool {
+	r, w, perr := os.pipe()
+	if perr != nil { return false }
+	desc := os.Process_Desc{command = command, stdin = r}
+	process, err := os.process_start(desc)
+	if err != nil {
+		_ = os.close(r)
+		_ = os.close(w)
+		return false
+	}
+	_ = os.close(r)
+	if len(input) > 0 { _, _ = os.write(w, transmute([]u8)input) }
+	_ = os.close(w)
+	p := new(os.Process)
+	p^ = process
+	thread.create_and_start_with_data(rawptr(p), waiter, self_cleanup = true)
+	return true
+}
+
 @(private)
 spawn_env :: proc(command, env_list: []string) -> bool {
 	desc := os.Process_Desc{command = command, env = env_list}

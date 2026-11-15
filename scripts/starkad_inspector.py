@@ -53,18 +53,35 @@ def fallback(url):
 
 
 def main(argv):
-    if len(argv) not in (2, 4) or (len(argv) == 4 and argv[2] != "--parent"):
-        return 2
-    url = argv[1]
+    args = argv[1:]
+    stdin_mode = bool(args and args[0] == "--stdin")
+    if stdin_mode:
+        args = args[1:]
+        if not args:
+            parent_pid = None
+        elif len(args) == 2 and args[0] == "--parent":
+            try:
+                parent_pid = int(args[1])
+            except ValueError:
+                return 2
+        else:
+            return 2
+        url = sys.stdin.readline().rstrip("\r\n")
+        if not url:
+            return 2
+    else:
+        if len(args) not in (1, 3) or (len(args) == 3 and args[1] != "--parent"):
+            return 2
+        url = args[0]
+        parent_pid = None
+        if len(args) == 3:
+            try:
+                parent_pid = int(args[2])
+            except ValueError:
+                return 2
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost"):
         return 2
-    parent_pid = None
-    if len(argv) == 4:
-        try:
-            parent_pid = int(argv[3])
-        except ValueError:
-            return 2
 
     log("start url=%s parent=%r" % (redact_url(url), parent_pid))
     try:

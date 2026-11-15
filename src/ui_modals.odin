@@ -845,6 +845,7 @@ app_delete_profile :: proc(app: ^App, idx: int) {
 		profiles[j] = p
 		j += 1
 	}
+	app_stop_state_commands(app)
 	app.cfg.profiles = profiles
 	for &p in app.cfg.profiles {
 		for &pg in p.pages {
@@ -880,6 +881,7 @@ app_delete_page :: proc(app: ^App, idx: int) {
 		pages[j] = page
 		j += 1
 	}
+	app_stop_state_commands(app)
 	prof.pages = pages
 	if app.page_idx >= len(pages) { app.page_idx = len(pages) - 1 }
 	app_clear_selection(app)
@@ -934,6 +936,7 @@ ui_icon_picker_modal :: proc(app: ^App) {
 		draw_icon(&app.cache, name, bx + 10, by + 10, 18, active ? WHITE : TEXT_MUTED)
 		if ui_click(app, bx, by, cell, cell) {
 			if app.icon_picker_step { step.icon = name } else if app.icon_picker_on { key.icon_on = name } else { key.icon = name }
+			if key != nil { config.key_mark_owned(key, false) }
 			app_mark_dirty(app)
 			app.modal = .None
 			app.icon_picker_step = false
@@ -941,6 +944,7 @@ ui_icon_picker_modal :: proc(app: ^App) {
 	}
 	if ui_button(app, px + 24, py + ph - 54, 98, 34, "Default", "dot") {
 		if app.icon_picker_step && step != nil { step.icon = "" } else if app.icon_picker_on { key.icon_on = "" } else { key.icon = "" }
+		if key != nil { config.key_mark_owned(key, false) }
 		app_mark_dirty(app)
 		app.modal = .None
 		app.icon_picker_step = false

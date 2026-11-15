@@ -378,7 +378,7 @@ ui_selftest :: proc(app: ^App) -> bool {
 
 	// Nested Multi Actions flatten into one deadline-ordered queue. The outer
 	// action after the nested sequence must not run before its delayed child.
-	for p in app.pending { if len(p.ctx) > 0 { delete(p.ctx) } }
+	for &p in app.pending { config.free_action(&p.action); if len(p.ctx) > 0 { delete(p.ctx) } }
 	clear(&app.pending)
 	inner := config.action_multi()
 	inner.steps = make([]config.Action, 2)
@@ -398,7 +398,7 @@ ui_selftest :: proc(app: ^App) -> bool {
 		app.pending[2].ctx == "nested-test#s1" &&
 		app.pending[2].at >= 100.99 && app.pending[2].at <= 101.01
 	check(nested_order_ok, "nested multi keeps deadline order", &pass, &fail)
-	for p in app.pending { if len(p.ctx) > 0 { delete(p.ctx) } }
+	for &p in app.pending { config.free_action(&p.action); if len(p.ctx) > 0 { delete(p.ctx) } }
 	clear(&app.pending)
 
 	// A stale undo snapshot must not overwrite a key changed after the edit.

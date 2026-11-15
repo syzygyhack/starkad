@@ -606,8 +606,9 @@ app_set_key_image :: proc(app: ^App, key: ^config.Key, path: string) -> bool {
 	if key == nil { return false }
 	app_forget_image(app, key.image)
 	app_forget_image(app, path)
-	if len(key.image) > 0 { delete(key.image) }
+	if config.key_is_owned(key) && len(key.image) > 0 { delete(key.image) }
 	key.image = strings.clone(path)
+	if !config.key_is_owned(key) { config.key_mark_owned(key, false) }
 	app_mark_dirty(app)
 	if len(path) == 0 {
 		app_toast(app, "Key image cleared")
@@ -836,6 +837,7 @@ app_drag_release :: proc(app: ^App) {
 				key.label = strings.clone(app.drag_label)
 				key.icon = strings.clone(app.drag_icon)
 				key.style = len(app.drag_style) > 0 ? strings.clone(app.drag_style) : "icon_label"
+				config.key_mark_owned(key, false)
 				app_finish_key_undo(app, target)
 				app_select_only(app, target)
 				app.selected_step = -1
@@ -862,6 +864,7 @@ app_drag_release :: proc(app: ^App) {
 					key.label = strings.clone(app.drag_label)
 					key.icon = strings.clone(app.drag_icon)
 					key.style = len(app.drag_style) > 0 ? strings.clone(app.drag_style) : "icon_label"
+					config.key_mark_owned(key, false)
 					app_finish_key_undo(app, key.index)
 					app_mark_dirty(app)
 					app_refresh(app, true)
@@ -1173,7 +1176,8 @@ app_shutdown :: proc(app: ^App) {
 	if app.config_read_ok && (app.config_dirty || size_changed) {
 		_ = config.save_config(&app.cfg)
 	}
-	for p in app.pending {
+	for &p in app.pending {
+		config.free_action(&p.action)
 		delete(p.ctx)
 	}
 	delete(app.pending)
@@ -1503,7 +1507,9 @@ app_open_inspector :: proc(app: ^App, url: string) {
 		if os.exists(help) {
 			python := os.exists("/usr/bin/python3") ? "/usr/bin/python3" : "python3"
 			app_log_inspector(app, fmt.tprintf("helper=%s spawn=start", help))
-			if actions.spawn_argv([]string{python, help, url, "--parent", fmt.tprintf("%d", os.get_pid())}) {
+			// Keep the bearer URL out of argv, where another local account can
+			// read it from /proc while the WebKit window is open.
+			if actions.spawn_stdin([]string{python, help, "--stdin", "--parent", fmt.tprintf("%d", os.get_pid())}, fmt.tprintf("%s\n", url)) {
 				app_log_inspector(app, "spawn=ok")
 				app_toast(app, "Opening plugin inspector…")
 				return
@@ -2443,6 +2449,10 @@ app_sync_plugins :: proc(app: ^App) {
 	if app.plugins == nil {
 		return
 	}
+	// A plugin can queue setSettings immediately before a page switch. Apply
+	// those updates while the old context still owns them; deactivation drops
+	// its queued updates.
+	app_apply_plugin_settings(app)
 	for i in 0 ..< len(app.active_ctx) {
 		plugins.plugin_deactivate(app.plugins, app.active_pid[i], app.active_ctx[i])
 		plugins.plugin_clear_display(app.plugins, app.active_ctx[i])
@@ -2469,6 +2479,7 @@ app_sync_plugins :: proc(app: ^App) {
 @(private)
 app_apply_plugin_update :: proc(app: ^App, action: ^config.Action, ctx: string, u: plugins.Setting_Update) {
 	if action.kind == "plugin" && action.plugin_id == u.plugin_id && ctx == u.ctx && action.settings_json != u.json {
+		if len(action.settings_json) > 0 { delete(action.settings_json) }
 		action.settings_json = strings.clone(u.json)
 		app_mark_dirty(app)
 		return
@@ -2500,6 +2511,9 @@ app_apply_plugin_settings :: proc(app: ^App) {
 					for &st, si in key.steps {
 						app_apply_plugin_update(app, &st.action, fmt.tprintf("%s#ks%d", base, si), u)
 					}
+					// Settings JSON is replaced in place; the key now mixes owned
+					// and borrowed fields, so never destroy its strings wholesale.
+					config.key_mark_owned(&key, false)
 				}
 			}
 		}
@@ -3651,10 +3665,10 @@ app_go_back :: proc(app: ^App) -> bool {
 	if prof == nil { return false }
 	for page, i in prof.pages {
 		if page.id == id {
+			app_stop_state_commands(app)
 			app.page_idx = i
 			app_clear_selection(app)
 			app_reset_key_steps(app)
-			clear(&app.key_states)
 			app.state_poll_at = 0
 			app_refresh(app, true)
 			return true
@@ -3699,7 +3713,7 @@ app_enqueue_multi :: proc(app: ^App, a: config.Action, ctx: string, key_index: i
 		} else {
 			append(&app.pending, Pending_Action{
 				at = offset,
-				action = step,
+				action = config.clone_action(step),
 				ctx = strings.clone(step_ctx),
 				key_index = key_index,
 			})
@@ -3819,6 +3833,7 @@ app_run_pending :: proc(app: ^App) {
 		e := app.pending[idx]
 		ordered_remove(&app.pending, idx)
 		app_execute_ctx(app, e.action, e.ctx, e.key_index)
+		config.free_action(&e.action)
 		delete(e.ctx)
 	}
 }
@@ -4661,9 +4676,11 @@ app_apply_page_bundle :: proc(app: ^App, b: bundle.Page_Bundle) -> bool {
 	pages[len(prof.pages)] = new_page
 	prof.pages = pages
 	app_clear_key_undo(app)
+	app_stop_state_commands(app)
 	app.page_idx = len(pages) - 1
 	app_clear_selection(app)
 	app_reset_key_steps(app)
+	app.state_poll_at = 0
 	app_mark_dirty(app)
 	app_refresh(app, true)
 	app_toast(app, fmt.tprintf("Imported %s", new_page.name))
@@ -4887,6 +4904,10 @@ app_commit_field :: proc(app: ^App) {
 	defer delete(value)
 	was_search := app.focus == .Search || app.focus == .Input_Test
 	key := app_selected_key(app)
+	// Direct field edits can install cloned or borrowed strings without
+	// maintaining per-field ownership. Treat the key as borrowed so clearing
+	// it never frees a literal; whole-key clones remain the owned path.
+	if key != nil { config.key_mark_owned(key, false) }
 	page := app_page(app)
 	target := key != nil ? &key.action : nil
 	if app.focus == .Command || app.focus == .Hotkey || app.focus == .Target || app.focus == .Text || app.focus == .Plugin_Settings {
@@ -5008,6 +5029,7 @@ app_commit_field :: proc(app: ^App) {
 		if key != nil { key.fg_on = strings.clone(value) }
 	case .Plugin_Settings:
 		if target != nil {
+			if len(target.settings_json) > 0 { delete(target.settings_json) }
 			target.settings_json = strings.clone(value)
 			if target.kind == "plugin" {
 				ctx := app_edit_action_context(app, key, target)

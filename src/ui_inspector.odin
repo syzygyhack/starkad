@@ -1,5 +1,6 @@
 package main
 import "core:os"
+import "core:strconv"
 
 import "core:fmt"
 import "core:strings"
@@ -174,6 +175,7 @@ ui_inspector :: proc(app: ^App) {
 	new_style := ui_style_picker(app, x, y, w, current_style, key.icon)
 	if new_style != current_style {
 		key.style = app_style_name(new_style)
+		config.key_mark_owned(key, false)
 		app_mark_dirty(app)
 	}
 	y += 64
@@ -192,6 +194,7 @@ ui_inspector :: proc(app: ^App) {
 		by := y + f32(row) * 34
 		if ui_button(app, bx, by, state_bw, 30, p.label, "", p.id == key.state_source) {
 			key.state_source = p.id
+			config.key_mark_owned(key, false)
 			app_stop_state_commands(app)
 			clear(&app.key_states)
 			app.state_poll_at = 0
@@ -231,6 +234,7 @@ ui_inspector :: proc(app: ^App) {
 		if len(key.icon_on) > 0 {
 			if ui_button(app, x, y, 78, 26, "Clear", "trash") {
 				key.icon_on = ""
+				config.key_mark_owned(key, false)
 				app_mark_dirty(app)
 			}
 			y += 32
@@ -335,7 +339,11 @@ ui_inspector :: proc(app: ^App) {
 			y += 8
 			step_style := app_parse_style(len(st.style) > 0 ? st.style : key.style)
 			new_step_style := ui_style_picker(app, x, y, w, step_style, len(st.icon) > 0 ? st.icon : key.icon)
-			if new_step_style != step_style { st.style = app_style_name(new_step_style); app_mark_dirty(app) }
+			if new_step_style != step_style {
+				st.style = app_style_name(new_step_style)
+				config.key_mark_owned(key, false)
+				app_mark_dirty(app)
+			}
 			y += 64
 			extra := ui_action_fields(app, key, x, y, w, &st.action, fmt.tprintf("%s#ks%d", app_context(app, key), app.selected_key_step))
 			y += 74 + extra
@@ -463,6 +471,43 @@ app_step_collect_selections :: proc(app: ^App, action: ^config.Action, path: str
 	}
 }
 
+app_step_clear_selections :: proc(app: ^App, action: ^config.Action) {
+	if action == nil { return }
+	app_clear_step_selection(app, action)
+	if action.kind == "multi" {
+		for &child in action.steps {
+			app_step_clear_selections(app, &child)
+		}
+	}
+}
+
+app_step_remap_after_remove :: proc(selections: ^[dynamic]Step_Selection, removed: int) {
+	kept := make([dynamic]Step_Selection, 0)
+	for i in 0 ..< len(selections^) {
+		selection := selections[i]
+		if len(selection.path) == 0 {
+			append(&kept, selection)
+			continue
+		}
+		slash := strings.index(selection.path, "/")
+		first := slash < 0 ? selection.path : selection.path[:slash]
+		index, ok := strconv.parse_int(first)
+		if !ok || index == removed {
+			if len(selection.path) > 0 { delete(selection.path) }
+			continue
+		}
+		if index > removed {
+			rest := slash < 0 ? "" : selection.path[slash:]
+			new_path := strings.clone(fmt.tprintf("%d%s", index - 1, rest))
+			delete(selection.path)
+			selection.path = new_path
+		}
+		append(&kept, selection)
+	}
+	delete(selections^)
+	selections^ = kept
+}
+
 app_step_apply_selections :: proc(app: ^App, action: ^config.Action, path: string, selections: []Step_Selection) {
 	if action == nil { return }
 	for selection in selections {
@@ -494,6 +539,8 @@ app_remove_step :: proc(app: ^App, owner: ^config.Action, idx: int) {
 		steps[j] = st
 		j += 1
 	}
+	app_step_clear_selections(app, owner)
+	app_step_remap_after_remove(&selections, idx)
 	owner.steps = steps
 	app_step_apply_selections(app, owner, "", selections[:])
 }
@@ -508,6 +555,7 @@ app_append_step :: proc(app: ^App, owner: ^config.Action, step: config.Action) {
 	steps := make([]config.Action, len(owner.steps) + 1)
 	copy(steps, owner.steps)
 	steps[len(owner.steps)] = step
+	app_step_clear_selections(app, owner)
 	owner.steps = steps
 	app_step_apply_selections(app, owner, "", selections[:])
 }
