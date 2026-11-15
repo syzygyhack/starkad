@@ -650,7 +650,7 @@ app_add_key_step :: proc(app: ^App, kind: string) {
 		return
 	}
 	st := config.Key_Step{style = strings.clone("icon_label"), action = config.clone_action(app_step_default(app, kind))}
-	if len(kind) > 0 && kind != "none" {
+	if len(kind) > 0 && kind != "none" && len(key.icon_on) == 0 {
 		st.label = ""
 		st.icon = strings.clone(app_action_icon(st.action))
 	}

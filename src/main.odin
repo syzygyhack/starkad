@@ -1569,10 +1569,12 @@ main :: proc() {
 				}
 				ctrl := .LCTRL in event.key.keysym.mod || .RCTRL in event.key.keysym.mod
 				if ctrl && event.key.keysym.sym == .S {
+					app_commit_field(&app)
 					app_save(&app)
 					continue
 				}
 				if ctrl && event.key.keysym.sym == .Q {
+					app_commit_field(&app)
 					app.running = false
 					continue
 				}

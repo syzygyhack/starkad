@@ -126,6 +126,7 @@ App :: struct {
 	deferred_steps:   [dynamic]config.Key_Step,
 	deferred_action_slices: [dynamic][]config.Action,
 	deferred_step_slices:   [dynamic][]config.Key_Step,
+	deferred_strings:       [dynamic]string,
 	selected_step:  int,
 	step_selections: map[uintptr]int,
 	mute_worker:    ^thread.Thread,
@@ -1168,6 +1169,15 @@ app_free_settings :: proc(settings: []config.Setting) {
 
 // Actions and steps discarded during a draw are freed after the frame, when no
 // cached inspector slice or raster can still be reading them.
+app_defer_string :: proc(app: ^App, value: string) {
+	if len(value) > 0 { append(&app.deferred_strings, value) }
+}
+
+app_set_owned_string :: proc(app: ^App, dst: ^string, value: string, owned: bool) {
+	if owned && len(dst^) > 0 { app_defer_string(app, dst^) }
+	dst^ = strings.clone(value)
+}
+
 app_defer_action :: proc(app: ^App, action: config.Action) {
 	append(&app.deferred_actions, action)
 }
@@ -1249,6 +1259,7 @@ app_release_plugin_keys :: proc(app: ^App) {
 }
 
 app_shutdown :: proc(app: ^App) {
+	if app.focus != .None { app_commit_field(app) }
 	if app.screensaver && app.device != nil {
 		_ = device.set_brightness(app.device, app.screen_brightness_saved)
 		app.screensaver = false
@@ -2626,7 +2637,7 @@ app_sync_plugins :: proc(app: ^App) {
 @(private)
 app_apply_plugin_update :: proc(app: ^App, action: ^config.Action, ctx: string, u: plugins.Setting_Update) {
 	if action.kind == "plugin" && action.plugin_id == u.plugin_id && ctx == u.ctx && action.settings_json != u.json {
-		if len(action.settings_json) > 0 && action._settings_json_owned { delete(action.settings_json) }
+		if len(action.settings_json) > 0 && action._settings_json_owned { app_defer_string(app, action.settings_json) }
 		action.settings_json = strings.clone(u.json)
 		action._settings_json_owned = true
 		app_mark_dirty(app)
@@ -2683,6 +2694,8 @@ app_collect_garbage :: proc(app: ^App) {
 	clear(&app.deferred_action_slices)
 	for steps in app.deferred_step_slices { delete(steps) }
 	clear(&app.deferred_step_slices)
+	for value in app.deferred_strings { delete(value) }
+	clear(&app.deferred_strings)
 }
 
 app_refresh :: proc(app: ^App, resync: bool = false) {
@@ -3094,6 +3107,7 @@ app_paste_at :: proc(app: ^App, target: int) {
 			idx := dr * cols + dc
 			key := config.find_key(page, idx)
 			if key == nil { continue }
+			app_reap_state_command(app, idx)
 			if config.key_is_owned(key) { config.destroy_key(key) }
 			key^ = config.clone_key(ck)
 			key.index = idx
@@ -4158,6 +4172,7 @@ app_sync_focus :: proc(app: ^App) {
 						}
 					}
 					if matched >= 0 && matched != app.profile_idx {
+						if app.focus != .None { app_commit_field(app) }
 						app.profile_idx = matched
 						app.page_idx = 0
 						app_clear_selection(app)
@@ -4309,7 +4324,6 @@ app_handle_device_events :: proc(app: ^App) {
 		if page == nil { continue }
 		key := config.find_key(page, e.index)
 		if key == nil { continue }
-		act := app_key_action(app, key)
 		if app.debug {
 			fmt.println("starkad: key", e.index, e.down ? "down" : "up")
 		}
@@ -4321,6 +4335,9 @@ app_handle_device_events :: proc(app: ^App) {
 				app_commit_field(app)
 				sdl2.StopTextInput()
 			}
+			// Commit first: the field edit may replace/free the action's owned
+			// settings JSON that this snapshot reads.
+			act := app_key_action(app, key)
 			app_select_only(app, e.index)
 			app.pressed_key = e.index
 			app.pressed_until = app_now() + 0.14
@@ -5189,13 +5206,13 @@ app_commit_field :: proc(app: ^App) {
 	step_target := app_key_step_ptr(app, key)
 	switch app.focus {
 	case .Label:
-		if key != nil { config.replace_owned(&key.label, value, key_owned) }
+		if key != nil { app_set_owned_string(app, &key.label, value, key_owned) }
 	case .Step_Label:
-		if step_target != nil { config.replace_owned(&step_target.label, value, key_owned) }
+		if step_target != nil { app_set_owned_string(app, &step_target.label, value, key_owned) }
 	case .Step_Icon:
-		if step_target != nil { config.replace_owned(&step_target.icon, value, key_owned) }
+		if step_target != nil { app_set_owned_string(app, &step_target.icon, value, key_owned) }
 	case .Step_Bg:
-		if step_target != nil { config.replace_owned(&step_target.bg, value, key_owned) }
+		if step_target != nil { app_set_owned_string(app, &step_target.bg, value, key_owned) }
 	case .Trigger_Name:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
 			app.cfg.triggers[app.selected_trigger].name = strings.clone(value)
@@ -5284,25 +5301,25 @@ app_commit_field :: proc(app: ^App) {
 		}
 	case .State_Command:
 		if key != nil {
-			config.replace_owned(&key.state_command, value, key_owned)
+			app_set_owned_string(app, &key.state_command, value, key_owned)
 			app_stop_state_commands(app)
 			app.state_poll_at = 0
 		}
 	case .State_Var:
-		if key != nil { config.replace_owned(&key.state_var, value, key_owned) }
+		if key != nil { app_set_owned_string(app, &key.state_var, value, key_owned) }
 	case .State_Value:
-		if key != nil { config.replace_owned(&key.state_value, value, key_owned) }
+		if key != nil { app_set_owned_string(app, &key.state_value, value, key_owned) }
 	case .Icon_On:
-		if key != nil { config.replace_owned(&key.icon_on, value, key_owned) }
+		if key != nil { app_set_owned_string(app, &key.icon_on, value, key_owned) }
 	case .Label_On:
-		if key != nil { config.replace_owned(&key.label_on, value, key_owned) }
+		if key != nil { app_set_owned_string(app, &key.label_on, value, key_owned) }
 	case .Bg_On:
-		if key != nil { config.replace_owned(&key.bg_on, value, key_owned) }
+		if key != nil { app_set_owned_string(app, &key.bg_on, value, key_owned) }
 	case .Fg_On:
-		if key != nil { config.replace_owned(&key.fg_on, value, key_owned) }
+		if key != nil { app_set_owned_string(app, &key.fg_on, value, key_owned) }
 	case .Plugin_Settings:
 		if target != nil {
-			if len(target.settings_json) > 0 && target._settings_json_owned { delete(target.settings_json) }
+			if len(target.settings_json) > 0 && target._settings_json_owned { app_defer_string(app, target.settings_json) }
 			target.settings_json = strings.clone(value)
 			target._settings_json_owned = true
 			if target.kind == "plugin" {
