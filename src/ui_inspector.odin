@@ -465,7 +465,7 @@ app_step_collect_selections :: proc(app: ^App, action: ^config.Action, path: str
 	}
 	if action.kind == "multi" {
 		for &child, i in action.steps {
-			child_path := fmt.tprintf("%s/%d", path, i)
+			child_path := len(path) == 0 ? fmt.tprintf("%d", i) : fmt.tprintf("%s/%d", path, i)
 			app_step_collect_selections(app, &child, child_path, out)
 		}
 	}
@@ -518,7 +518,7 @@ app_step_apply_selections :: proc(app: ^App, action: ^config.Action, path: strin
 	}
 	if action.kind == "multi" {
 		for &child, i in action.steps {
-			child_path := fmt.tprintf("%s/%d", path, i)
+			child_path := len(path) == 0 ? fmt.tprintf("%d", i) : fmt.tprintf("%s/%d", path, i)
 			app_step_apply_selections(app, &child, child_path, selections)
 		}
 	}
@@ -807,6 +807,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		if ni != idx {
 			vol_modes := []string{"down", "mute", "up"}
 			act.mode = vol_modes[ni]
+			if key != nil { config.key_mark_owned(key, false) }
 			app_mark_dirty(app)
 		}
 	} else if kind == "mute" {
@@ -814,6 +815,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Speaker", "Microphone"}, idx)
 		if ni != idx {
 			act.target = ni == 1 ? "mic" : "speaker"
+			if key != nil { config.key_mark_owned(key, false) }
 			app_mark_dirty(app)
 		}
 		draw_text(&app.cache, "Icon follows mute state; press toggles.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
@@ -823,6 +825,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Speaker", "Microphone"}, idx)
 		if ni != idx {
 			act.target = ni == 1 ? "mic" : "speaker"
+			if key != nil { config.key_mark_owned(key, false) }
 			app_mark_dirty(app)
 		}
 		draw_text(&app.cache, "Hold to unmute. Release to mute again.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
@@ -838,24 +841,28 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Prev", "Play", "Next", "Stop"}, idx)
 		if ni != idx {
 			act.mode = modes[ni]
+			if key != nil { config.key_mark_owned(key, false) }
 			app_mark_dirty(app)
 		}
 		ui_text_field(app, .Target, x, yy + 36, w, 28, act.target, "preferred player, empty = auto")
 		return 30
 	} else if kind == "page" {
 		prof := app_profile(app)
-		if prof != nil {
+		if prof != nil && len(prof.pages) > 0 {
+			cols := min(3, len(prof.pages))
 			for &page, i in prof.pages {
-				bw := w / f32(min(3, len(prof.pages)))
-				bx := x + f32(i) * bw
-				if i >= 3 {
-					break
-				}
-				if ui_button(app, bx, yy, bw - 6, 32, page.name, "layers", page.id == act.page_id) {
+				row := i / cols
+				col := i % cols
+				bw := w / f32(cols)
+				bx := x + f32(col) * bw
+				by := yy + f32(row) * 36
+				if ui_button(app, bx, by, bw - 6, 32, page.name, "layers", page.id == act.page_id) {
 					act.page_id = page.id
+					if key != nil { config.key_mark_owned(key, false) }
 					app_mark_dirty(app)
 				}
 			}
+			return f32((len(prof.pages) + cols - 1) / cols - 1) * 36
 		}
 	} else if kind == "text" {
 		ui_text_field(app, .Text, x, yy, w, 34, act.text, "Text to type into the focused window")
@@ -868,6 +875,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			by := yy + f32(row) * 40
 			if ui_button(app, bx, by, bw, 34, prof.name, "layers", prof.id == act.profile_id) {
 				act.profile_id = prof.id
+				if key != nil { config.key_mark_owned(key, false) }
 				app_mark_dirty(app)
 			}
 		}

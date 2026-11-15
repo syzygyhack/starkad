@@ -58,6 +58,36 @@ main :: proc() {
 	if os.write_entire_file("tests/icons.png", ipng) != nil { fmt.eprintln("FAIL: could not write icon sheet"); os.exit(1) }
 	fmt.println("icon sheet:", icon_sheet.w, icon_sheet.h, "png bytes:", len(ipng))
 
+	// Every supported icon must produce visible, distinct pixels. Compare each
+	// small icon canvas against a known-unknown fallback so a missing glyph
+	// cannot hide behind the sheet background or labels.
+	check_icons := []string{
+		"terminal", "globe", "folder", "calculator", "lock", "power", "volume", "volume_down",
+		"mute", "mic", "mic_off", "prev", "play", "pause", "next", "stop",
+		"record", "clock", "cpu", "music", "camera", "moon", "sun", "monitor",
+		"bolt", "layers", "puzzle", "settings", "grid", "plus", "back", "chevron_right",
+		"chevron_down", "search", "close", "check", "refresh", "trash", "external", "keyboard",
+		"type", "sliders", "info", "home", "star", "shield", "battery", "wifi", "dot",
+	}
+	fallback := render.canvas_init(48, 48)
+	defer render.canvas_destroy(&fallback)
+	render.canvas_clear(&fallback, render.Color{0, 0, 0, 255})
+	render.draw_icon(&fallback, "__definitely_unknown_icon__", 0, 0, 48, render.WHITE)
+	fallback_sum := 0
+	for px in fallback.px { fallback_sum += int(px) }
+	for name in check_icons {
+		icon_canvas := render.canvas_init(48, 48)
+		render.canvas_clear(&icon_canvas, render.Color{0, 0, 0, 255})
+		render.draw_icon(&icon_canvas, name, 0, 0, 48, render.WHITE)
+		sum := 0
+		for px in icon_canvas.px { sum += int(px) }
+		render.canvas_destroy(&icon_canvas)
+		if sum == 0 || sum == fallback_sum {
+			fmt.eprintln("FAIL: icon has no unique visible output:", name)
+			os.exit(1)
+		}
+	}
+
 	// JPEG for device
 	c := render.render_key(visuals[0], 72)
 	defer render.canvas_destroy(&c)

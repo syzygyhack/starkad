@@ -126,6 +126,9 @@ ensure_page_keys :: proc(page: ^Page, count: int) {
 	if len(page.keys) > target {
 		target = len(page.keys)
 	}
+	for k in page.keys {
+		if k.index >= target { target = k.index + 1 }
+	}
 	have := make([]bool, target)
 	defer delete(have)
 	for k in page.keys {

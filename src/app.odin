@@ -1133,6 +1133,25 @@ app_release_ptt :: proc(app: ^App) {
 	}
 }
 
+@(private)
+app_clone_settings :: proc(settings: []config.Setting) -> []config.Setting {
+	if len(settings) == 0 { return nil }
+	out := make([]config.Setting, len(settings))
+	for setting, i in settings {
+		out[i] = config.Setting{key = strings.clone(setting.key), value = strings.clone(setting.value)}
+	}
+	return out
+}
+
+@(private)
+app_free_settings :: proc(settings: []config.Setting) {
+	for setting in settings {
+		if len(setting.key) > 0 { delete(setting.key) }
+		if len(setting.value) > 0 { delete(setting.value) }
+	}
+	if settings != nil { delete(settings) }
+}
+
 app_release_plugin_keys :: proc(app: ^App) {
 	if app.plugins == nil { return }
 	for i in 0 ..< 32 {
@@ -1142,6 +1161,8 @@ app_release_plugin_keys :: proc(app: ^App) {
 		if len(app.down_pids[i]) > 0 { delete(app.down_pids[i]) }
 		if len(app.down_aids[i]) > 0 { delete(app.down_aids[i]) }
 		if len(app.down_jsons[i]) > 0 { delete(app.down_jsons[i]) }
+		app_free_settings(app.down_settings[i])
+		app.down_settings[i] = nil
 		app.down_ctxs[i] = ""
 		app.down_pids[i] = ""
 		app.down_aids[i] = ""
@@ -1501,6 +1522,26 @@ app_log_inspector :: proc(app: ^App, text: string) {
 	}
 }
 
+@(private)
+app_open_inspector_redirect :: proc(app: ^App, url: string) -> bool {
+	cache, cerr := os.user_cache_dir(context.temp_allocator)
+	if cerr != nil { return false }
+	dir := fmt.tprintf("%s/starkad", cache)
+	if err := os.make_directory_all(dir); err != nil && err != .Exist { return false }
+	path := fmt.tprintf("%s/inspector-redirect-%d.html", dir, os.get_pid())
+	f, oerr := os.open(path, {.Write, .Create, .Trunc}, os.perm_number(0o600))
+	if oerr != nil { return false }
+	doc := fmt.tprintf("<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url=%s\"><p>Opening plugin inspector…</p>", url)
+	written, werr := os.write(f, transmute([]u8)doc)
+	_ = os.close(f)
+	if werr != nil || written != len(doc) { _ = os.remove(path); return false }
+	_ = os.change_mode(path, os.perm_number(0o600))
+	if !actions.open_external(path) { _ = os.remove(path); return false }
+	// The shell's argument is the redirect path only; never the bearer URL.
+	_ = actions.spawn_argv([]string{"/bin/sh", "-c", "sleep 30; rm -f -- \"$1\"", "_", path})
+	return true
+}
+
 app_open_inspector :: proc(app: ^App, url: string) {
 	if app != nil && len(app.root) > 0 {
 		help := fmt.tprintf("%s/scripts/starkad_inspector.py", app.root)
@@ -1519,7 +1560,7 @@ app_open_inspector :: proc(app: ^App, url: string) {
 	}
 	app_log_inspector(app, "fallback=browser")
 	app_toast(app, "Opening plugin inspector in browser…")
-	_ = actions.open_external(url)
+	_ = app_open_inspector_redirect(app, url)
 }
 
 app_context :: proc(app: ^App, key: ^config.Key) -> string {
@@ -4129,12 +4170,13 @@ app_handle_device_events :: proc(app: ^App) {
 				if len(app.down_pids[i]) > 0 { delete(app.down_pids[i]) }
 				if len(app.down_aids[i]) > 0 { delete(app.down_aids[i]) }
 				if len(app.down_jsons[i]) > 0 { delete(app.down_jsons[i]) }
+				app_free_settings(app.down_settings[i])
 				ctx := app_context(app, key)
 				if len(key.steps) > 0 { ctx = fmt.tprintf("%s#ks%d", ctx, app_key_step_index(app, key)) }
 				app.down_ctxs[i] = strings.clone(ctx)
 				app.down_pids[i] = strings.clone(act.plugin_id)
 				app.down_aids[i] = strings.clone(act.plugin_action)
-				app.down_settings[i] = act.settings
+				app.down_settings[i] = app_clone_settings(act.settings)
 				app.down_jsons[i] = strings.clone(act.settings_json)
 			}
 			if act.kind == "ptt" && e.index >= 0 && e.index < 32 {
@@ -4161,6 +4203,8 @@ app_handle_device_events :: proc(app: ^App) {
 				delete(app.down_pids[i])
 				delete(app.down_aids[i])
 				if len(app.down_jsons[i]) > 0 { delete(app.down_jsons[i]) }
+				app_free_settings(app.down_settings[i])
+				app.down_settings[i] = nil
 				app.down_ctxs[i] = ""
 				app.down_pids[i] = ""
 				app.down_aids[i] = ""

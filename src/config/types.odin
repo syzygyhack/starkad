@@ -129,6 +129,7 @@ Config :: struct {
 
 normalize_style :: proc(style: string) -> string {
 	s := strings.to_lower(strings.trim_space(style))
+	defer delete(s)
 	if s == "icon" || s == "icon_only" || s == "icons" { return "icon" }
 	if s == "title" { return "title" }
 	if s == "value" { return "value" }

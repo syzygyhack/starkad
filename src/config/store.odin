@@ -78,6 +78,34 @@ backup_config :: proc(dest: string = "") -> bool {
 	return backup_file(config_path(), target)
 }
 
+CONFIG_MAX_BYTES :: 8 * 1024 * 1024
+
+config_nesting_ok :: proc(data: []u8, max_depth := 32) -> bool {
+	depth := 0
+	in_string := false
+	escaped := false
+	for c in data {
+		if in_string {
+			if escaped { escaped = false } else if c == '\\' { escaped = true } else if c == '"' { in_string = false }
+			continue
+		}
+		if c == '"' { in_string = true; continue }
+		if c == '{' || c == '[' {
+			depth += 1
+			if depth > max_depth { return false }
+		} else if c == '}' || c == ']' {
+			depth -= 1
+			if depth < 0 { return false }
+		}
+	}
+	return depth == 0
+}
+
+config_file_bounded :: proc(path: string) -> bool {
+	info, err := os.stat(path, context.temp_allocator)
+	return err == nil && info.type == .Regular && info.size <= CONFIG_MAX_BYTES
+}
+
 // restore_config validates a backup before replacing the live file. The caller
 // must restart Starkad: the in-memory Config is not mutated underneath the UI.
 restore_schema_ok :: proc(cfg: ^Config) -> bool {
@@ -92,10 +120,11 @@ restore_schema_ok :: proc(cfg: ^Config) -> bool {
 }
 
 restore_config :: proc(src: string) -> bool {
-	if len(src) == 0 || !os.exists(src) { return false }
+	if len(src) == 0 || !os.exists(src) || !config_file_bounded(src) { return false }
 	data, err := os.read_entire_file_from_path(src, context.allocator)
 	if err != nil { return false }
 	defer delete(data)
+	if !config_nesting_ok(data) { return false }
 	cfg: Config
 	if json.unmarshal(data, &cfg) != nil || !restore_schema_ok(&cfg) { return false }
 	if cfg.version == 0 {
@@ -148,7 +177,7 @@ normalize_config :: proc(cfg: ^Config) {
 		cfg^ = default_config()
 		return
 	}
-	if cfg.brightness <= 0 {
+	if cfg.brightness < 0 {
 		cfg.brightness = 75
 	}
 	cfg.brightness = clamp(cfg.brightness, 0, 100)
@@ -308,6 +337,12 @@ load_config :: proc() -> (Config, bool) {
 		_ = save_config(&cfg)
 		return cfg, true
 	}
+	if !config_file_bounded(path) {
+		fmt.eprintln("starkad: config is not a bounded regular file")
+		_ = backup_invalid_config(path)
+		cfg := default_config()
+		return cfg, false
+	}
 	data, err := os.read_entire_file_from_path(path, context.allocator)
 	if err != nil {
 		fmt.eprintln("starkad: could not read config:", err)
@@ -316,6 +351,12 @@ load_config :: proc() -> (Config, bool) {
 		return cfg, false
 	}
 	defer delete(data)
+	if !config_nesting_ok(data) {
+		fmt.eprintln("starkad: config nesting is too deep")
+		_ = backup_invalid_config(path)
+		cfg := default_config()
+		return cfg, false
+	}
 	cfg: Config
 	jerr := json.unmarshal(data, &cfg)
 	if jerr != nil {

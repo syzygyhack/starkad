@@ -1044,8 +1044,17 @@ run_mute_set :: proc(target: string, muted: bool) -> bool {
 run_wait :: proc(command: []string) -> bool {
 	process, err := os.process_start(os.Process_Desc{command = command})
 	if err != nil { return false }
-	state, _ := os.process_wait(process)
-	return state.success
+	start := time.tick_now()
+	for {
+		state, werr := os.process_wait(process, 0)
+		if werr == nil && state.exited { return state.success }
+		if f64(time.tick_since(start)) / f64(time.Second) > 1.0 {
+			_ = os.process_kill(process)
+			_, _ = os.process_wait(process)
+			return false
+		}
+		time.sleep(10 * time.Millisecond)
+	}
 }
 
 @(private)

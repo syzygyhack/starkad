@@ -6,10 +6,13 @@ import "core:strings"
 import "starkad:config"
 
 main :: proc() {
-	if len(os.get_env_alloc("XDG_CONFIG_HOME", context.temp_allocator)) == 0 {
-		_ = os.set_env("XDG_CONFIG_HOME", "/tmp/starkad-test-config")
-	}
-	_ = os.make_directory_all("/tmp/starkad-test-config")
+	// Always isolate this probe. Honouring the caller's XDG_CONFIG_HOME would
+	// overwrite the user's daily configuration when the test is run directly.
+	test_home := fmt.tprintf("/tmp/starkad-config-test-%d", os.get_pid())
+	_ = os.remove_all(test_home)
+	_ = os.set_env("XDG_CONFIG_HOME", test_home)
+	defer os.remove_all(test_home)
+	_ = os.make_directory_all(test_home)
 	cfg, ok := config.load_config()
 	fmt.println("loaded:", ok, "profiles:", len(cfg.profiles), "pages:", len(cfg.profiles[0].pages))
 	fmt.println("config path:", config.config_path())
