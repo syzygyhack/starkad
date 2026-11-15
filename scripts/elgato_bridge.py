@@ -391,6 +391,7 @@ class Bridge:
         self.settings = self._load_settings()
         self.settings_actions = self._load_settings_actions()
         self.globals = self._load_globals()
+        self.globals_lock = threading.Lock()
         self.closed = False
         self.stdin_buf = b""
         self.send_lock = threading.Lock()
@@ -463,6 +464,14 @@ class Bridge:
 
     def _save_globals(self):
         atomic_json(self._globals_path(), self.globals)
+
+    def _set_globals(self, data):
+        # Inspector and plugin threads can both write globals. Serialize the
+        # assignment with the snapshot that is persisted so an older writer
+        # cannot restore stale values.
+        with self.globals_lock:
+            self.globals = settings_object(data)
+            self._save_globals()
 
     # -- process ----------------------------------------------------------
     @staticmethod
@@ -1086,14 +1095,16 @@ class Bridge:
                          "isInMultiAction": False, "controller": "Keypad"}})
             return
         if event == "setGlobalSettings":
-            self.globals = settings_object(payload.get("settings", payload))
-            self._save_globals()
-            global_message = {"event": "didReceiveGlobalSettings", "payload": {"settings": self.globals}}
+            self._set_globals(payload.get("settings", payload))
+            with self.globals_lock:
+                global_message = {"event": "didReceiveGlobalSettings", "payload": {"settings": dict(self.globals)}}
             self.to_plugin(global_message)
             self._broadcast_pi(global_message)
             return
         if event == "getGlobalSettings":
-            client.send({"event": "didReceiveGlobalSettings", "payload": {"settings": self.globals}})
+            with self.globals_lock:
+                snapshot = dict(self.globals)
+            client.send({"event": "didReceiveGlobalSettings", "payload": {"settings": snapshot}})
             return
         if event == "sendToPlugin":
             self.to_plugin({"event": "sendToPlugin", "action": client.action, "context": context,
@@ -1217,11 +1228,12 @@ class Bridge:
             return
         if event == "setGlobalSettings":
             data = payload.get("settings") if isinstance(payload, dict) and isinstance(payload.get("settings"), dict) else payload
-            self.globals = settings_object(data)
-            self._save_globals()
+            self._set_globals(data)
             return
         if event == "getGlobalSettings":
-            message = {"event": "didReceiveGlobalSettings", "payload": {"settings": self.globals}}
+            with self.globals_lock:
+                snapshot = dict(self.globals)
+            message = {"event": "didReceiveGlobalSettings", "payload": {"settings": snapshot}}
             self.to_plugin(message)
             self._broadcast_pi(message)
             return
