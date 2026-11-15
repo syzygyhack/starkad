@@ -4757,6 +4757,7 @@ app_export_page_obj :: proc(app: ^App, page: ^config.Page) -> bool {
 	data, ok := bundle.encode(b)
 	if !ok { app_toast_error(app, "Could not encode page"); return false }
 	defer delete(data)
+	if len(data) > 4 * 1024 * 1024 { app_toast_error(app, "Exported page exceeds the import size limit"); return false }
 	if !app_write_bundle_atomic(path, data) {
 		app_toast_error(app, "Export failed; check the path and permissions")
 		return false
@@ -4783,6 +4784,7 @@ app_export_profile_obj :: proc(app: ^App, prof: ^config.Profile) -> bool {
 	data, ok := bundle.encode_profile(b)
 	if !ok { app_toast_error(app, "Could not encode profile"); return false }
 	defer delete(data)
+	if len(data) > 8 * 1024 * 1024 { app_toast_error(app, "Exported profile exceeds the import size limit"); return false }
 	if !app_write_bundle_atomic(path, data) {
 		app_toast_error(app, "Export failed; check the path and permissions")
 		return false
@@ -5266,13 +5268,13 @@ app_commit_field :: proc(app: ^App) {
 	case .Bundle_Path:
 		app.bundle_path = strings.clone(value)
 	case .Command:
-		if target != nil { app_set_owned_string(app, &target.command, value, key_owned) }
+		if target != nil { app_set_owned_string(app, &target.command, value, key_owned && app.selected_trigger < 0) }
 	case .Hotkey:
-		if target != nil { app_set_owned_string(app, &target.hotkey, value, key_owned) }
+		if target != nil { app_set_owned_string(app, &target.hotkey, value, key_owned && app.selected_trigger < 0) }
 	case .Target:
-		if target != nil { app_set_owned_string(app, &target.target, value, key_owned) }
+		if target != nil { app_set_owned_string(app, &target.target, value, key_owned && app.selected_trigger < 0) }
 	case .Text:
-		if target != nil { app_set_owned_string(app, &target.text, value, key_owned) }
+		if target != nil { app_set_owned_string(app, &target.text, value, key_owned && app.selected_trigger < 0) }
 	case .Page_Name:
 		if page != nil { page.name = strings.clone(value) }
 	case .Key_Image:

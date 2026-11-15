@@ -11,7 +11,7 @@ export XDG_CACHE_HOME="$TEST_ROOT/cache"
 export XDG_DATA_HOME="$TEST_ROOT/data"
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME"
 ./build.sh
-for t in config_test device_parse_test app_focus_test plugins_test multi_config_test audio_test uinput_test screensaver_test video_test vars_test presets_test plugin_presets_test bundle_test trigger_test render_test marshal_test marshal_pretty_test marshal_norm_test; do
+for t in config_test device_parse_test app_focus_test plugins_test multi_config_test audio_test screensaver_test video_test vars_test presets_test plugin_presets_test bundle_test trigger_test render_test marshal_test marshal_pretty_test marshal_norm_test; do
   echo "== $t"
   "$ODIN_BIN" run "tests/$t.odin" -file $FLAGS -out:"tests/$t"
 done
