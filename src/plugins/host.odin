@@ -338,7 +338,11 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 	fd := posix.FD(os.fd(stdin_w))
 	flags := posix.fcntl(fd, .GETFL)
 	if flags < 0 || posix.fcntl(fd, .SETFL, flags | i32(posix.O_NONBLOCK)) < 0 {
-		_ = os.close(stdin_w); _ = os.close(stdout_r); _ = os.process_kill(process)
+		p.stdin = nil
+		p.stdout = nil
+		_ = os.close(stdin_w); _ = os.close(stdout_r)
+		_ = os.process_kill(process)
+		_, _ = os.process_wait(process)
 		return false
 	}
 	// Ask for a pipe large enough that a valid <=1 MiB host message is a
@@ -350,6 +354,7 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 		_ = os.close(p.stdin); p.stdin = nil
 		_ = os.close(p.stdout); p.stdout = nil
 		_ = os.process_kill(process)
+		_, _ = os.process_wait(process)
 		return false
 	}
 	sync.mutex_lock(&p.mutex)
