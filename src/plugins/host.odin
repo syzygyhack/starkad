@@ -22,6 +22,11 @@ MAX_PLUGIN_DISPLAY :: 1024
 MAX_OUTBOX_MESSAGES :: 256
 MAX_OUTBOX_BYTES :: 4 * 1024 * 1024
 
+Outbox_Message :: struct {
+	data:   []u8,
+	offset: int,
+}
+
 Host_Message :: struct {
 	kind:     string           `json:"type"`,
 	host:     string           `json:"host,omitempty"`,
@@ -73,13 +78,13 @@ send_message :: proc(p: ^Plugin, msg: Host_Message) -> bool {
 	buf[len(data)] = '\n'
 	sync.mutex_lock(&p.outbox_mutex)
 	total := 0
-	for queued in p.outbox { total += len(queued) }
+	for queued in p.outbox { total += len(queued.data) - queued.offset }
 	if len(p.outbox) >= MAX_OUTBOX_MESSAGES || total + len(buf) > MAX_OUTBOX_BYTES {
 		sync.mutex_unlock(&p.outbox_mutex)
 		delete(buf)
 		return false
 	}
-	append(&p.outbox, buf)
+	append(&p.outbox, Outbox_Message{data = buf})
 	sync.mutex_unlock(&p.outbox_mutex)
 	return plugin_flush_one(p)
 }
@@ -91,7 +96,7 @@ plugin_flush_one :: proc(p: ^Plugin) -> bool {
 		sync.mutex_unlock(&p.outbox_mutex)
 		return true
 	}
-	data := p.outbox[0]
+	data := p.outbox[0].data[p.outbox[0].offset:]
 	sync.mutex_unlock(&p.outbox_mutex)
 	sync.mutex_lock(&p.mutex)
 	stdin := p.stdin
@@ -104,11 +109,12 @@ plugin_flush_one :: proc(p: ^Plugin) -> bool {
 	sync.mutex_unlock(&p.write_mutex)
 	if n > 0 {
 		sync.mutex_lock(&p.outbox_mutex)
-		if n >= len(data) {
-			delete(data)
-			if len(p.outbox) > 0 { ordered_remove(&p.outbox, 0) }
-		} else {
-			p.outbox[0] = data[n:]
+		if len(p.outbox) > 0 {
+			p.outbox[0].offset += n
+			if p.outbox[0].offset >= len(p.outbox[0].data) {
+				delete(p.outbox[0].data)
+				ordered_remove(&p.outbox, 0)
+			}
 		}
 		sync.mutex_unlock(&p.outbox_mutex)
 	}
@@ -257,6 +263,10 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 	}
 	if p.stdin != nil { _ = os.close(p.stdin); p.stdin = nil }
 	if p.stdout != nil { _ = os.close(p.stdout); p.stdout = nil }
+	sync.mutex_lock(&p.outbox_mutex)
+	for queued in p.outbox { delete(queued.data) }
+	clear(&p.outbox)
+	sync.mutex_unlock(&p.outbox_mutex)
 	plugin_finish_stop(p)
 	plugin_clear_inspector_url(p)
 	stdin_r, stdin_w, perr := os.pipe()
@@ -951,7 +961,7 @@ plugin_stop_all :: proc(host: ^Plugin_Host) {
 	for p in host.plugins {
 		sync.atomic_store(&p.running, 0)
 		sync.mutex_lock(&p.outbox_mutex)
-		for queued in p.outbox { delete(queued) }
+		for queued in p.outbox { delete(queued.data) }
 		clear(&p.outbox)
 		sync.mutex_unlock(&p.outbox_mutex)
 		if p.stdin != nil {

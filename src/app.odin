@@ -3078,6 +3078,7 @@ app_paste_at :: proc(app: ^App, target: int) {
 			idx := dr * cols + dc
 			key := config.find_key(page, idx)
 			if key == nil { continue }
+			app_cancel_pending_key(app, key)
 			app_reap_state_command(app, idx)
 			if config.key_is_owned(key) { config.destroy_key(key) }
 			key^ = config.clone_key(ck)
@@ -4006,7 +4007,7 @@ app_cancel_pending_key :: proc(app: ^App, key: ^config.Key) {
 	prefix := app_context(app, key)
 	for i := len(app.pending) - 1; i >= 0; i -= 1 {
 		p := app.pending[i]
-		if p.key_index != key.index && !strings.has_prefix(p.ctx, prefix) { continue }
+		if !strings.has_prefix(p.ctx, prefix) { continue }
 		config.free_action(&p.action)
 		delete(p.ctx)
 		ordered_remove(&app.pending, i)

@@ -530,8 +530,10 @@ app_step_apply_selections :: proc(app: ^App, action: ^config.Action, path: strin
 
 app_remove_step :: proc(app: ^App, owner: ^config.Action, idx: int) {
 	if owner == nil || idx < 0 || idx >= len(owner.steps) { return }
+	key := app_selected_key(app)
 	app_commit_field(app)
 	app_apply_plugin_settings(app)
+	if key != nil && app_action_is_owned(app, owner) { app_cancel_pending_key(app, key) }
 	selections: [dynamic]Step_Selection
 	app_step_collect_selections(app, owner, "", &selections)
 	defer {
