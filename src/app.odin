@@ -1161,6 +1161,7 @@ app_defer_step_slice :: proc(app: ^App, steps: []config.Key_Step) {
 
 app_discard_key_payload :: proc(app: ^App, key: ^config.Key) {
 	if key == nil || !config.key_is_owned(key) { return }
+	app_cancel_pending_key(app, key)
 	if app.edit_action_owner == &key.action { app.edit_action_owner = nil }
 	if app.multi_add_owner == &key.action { app.multi_add_owner = nil }
 	for &st in key.steps {
@@ -2603,6 +2604,8 @@ app_sync_plugins :: proc(app: ^App) {
 @(private)
 app_apply_plugin_update :: proc(app: ^App, action: ^config.Action, ctx: string, u: plugins.Setting_Update) {
 	if action.kind == "plugin" && action.plugin_id == u.plugin_id && ctx == u.ctx && action.settings_json != u.json {
+		// Keep one plugin's settings from making the whole config unsavable.
+		if len(u.json) > 64 * 1024 { return }
 		if len(action.settings_json) > 0 && action._settings_json_owned { app_defer_string(app, action.settings_json) }
 		action.settings_json = strings.clone(u.json)
 		action._settings_json_owned = true
@@ -2793,6 +2796,7 @@ app_copy_key :: proc(app: ^App, cut: bool) {
 
 app_clear_live_key :: proc(app: ^App, key: ^config.Key, index: int) {
 	if key == nil { return }
+	app_cancel_pending_key(app, key)
 	app_reap_state_command(app, index)
 	if config.key_is_owned(key) { config.destroy_key(key) }
 	key^ = config.empty_key(index)
@@ -2808,6 +2812,7 @@ app_replace_key :: proc(app: ^App, target: int, src: config.Key) -> bool {
 	key := config.find_key(page, target)
 	if key == nil { return false }
 	idx := key.index
+	app_cancel_pending_key(app, key)
 	app_reap_state_command(app, idx)
 	if config.key_is_owned(key) { config.destroy_key(key) }
 	key^ = config.clone_key(src)

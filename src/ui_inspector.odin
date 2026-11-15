@@ -532,7 +532,6 @@ app_remove_step :: proc(app: ^App, owner: ^config.Action, idx: int) {
 	if owner == nil || idx < 0 || idx >= len(owner.steps) { return }
 	app_commit_field(app)
 	app_apply_plugin_settings(app)
-	app_cancel_pending_key(app, app_selected_key(app))
 	selections: [dynamic]Step_Selection
 	app_step_collect_selections(app, owner, "", &selections)
 	defer {
@@ -643,6 +642,7 @@ app_append_key_step :: proc(app: ^App, key: ^config.Key, step: config.Key_Step) 
 	steps := make([]config.Key_Step, len(key.steps) + 1)
 	copy(steps, key.steps)
 	steps[len(key.steps)] = step
+	app_defer_step_slice(app, key.steps)
 	key.steps = steps
 }
 
