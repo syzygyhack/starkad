@@ -420,9 +420,20 @@ save_config :: proc(cfg: ^Config) -> bool {
 	}
 	sync_dir := write_path[:max(0, strings.last_index(write_path, "/"))]
 	if len(sync_dir) == 0 { sync_dir = "." }
-	if df, derr := os.open(sync_dir, {.Read}); derr == nil {
-		_ = os.sync(df)
-		_ = os.close(df)
+	df, derr := os.open(sync_dir, {.Read})
+	if derr != nil {
+		fmt.eprintln("starkad: could not open config directory for sync:", derr)
+		return false
+	}
+	sserr := os.sync(df)
+	cserr := os.close(df)
+	if sserr != nil {
+		fmt.eprintln("starkad: could not sync config directory:", sserr)
+		return false
+	}
+	if cserr != nil {
+		fmt.eprintln("starkad: could not close config directory:", cserr)
+		return false
 	}
 	return true
 }

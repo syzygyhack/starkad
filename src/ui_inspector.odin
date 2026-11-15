@@ -489,6 +489,7 @@ app_add_step :: proc(app: ^App, kind: string) {
 	if owner == nil { return }
 	if owner.kind != "multi" { owner^ = config.action_multi() }
 	app_append_step(owner, app_step_default(app, kind))
+	app_set_step_selection(app, owner, len(owner.steps) - 1)
 	app.selected_step = len(owner.steps) - 1
 	app_mark_dirty(app)
 	app_refresh(app, true)
@@ -502,6 +503,7 @@ app_add_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin_Act
 	if owner == nil { return }
 	if owner.kind != "multi" { owner^ = config.action_multi() }
 	app_append_step(owner, config.action_plugin(p.manifest.id, a.id))
+	app_set_step_selection(app, owner, len(owner.steps) - 1)
 	app.selected_step = len(owner.steps) - 1
 	app_mark_dirty(app)
 	app_refresh(app, true)
@@ -515,6 +517,9 @@ app_preserve_base_key_step :: proc(key: ^config.Key) {
 	if len(key.action.kind) == 0 || key.action.kind == "none" { return }
 	key.steps = make([]config.Key_Step, 1)
 	key.steps[0] = config.empty_step()
+	// An empty style inherits the key style. empty_step() defaults to
+	// icon_label, which would silently change the existing key's appearance.
+	key.steps[0].style = ""
 	key.steps[0].action = key.action
 	key.action = config.empty_action()
 }
@@ -763,9 +768,16 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 	} else if kind == "multi" {
 		steps := act.steps
 		row_h: f32 = 36
+		selected := app_step_selection(app, act)
+		// Top-level Multi edits retain the historical global selection; nested
+		// Multi owners use their own map entry so selecting a child cannot
+		// switch the parent's visible step.
+		if selected < 0 && !strings.contains(action_ctx, "#s") {
+			selected = app.selected_step
+		}
 		for &step, i in steps {
 			ry := yy + f32(i) * (row_h + 6)
-			sel := i == app.selected_step
+			sel := i == selected
 			draw_panel(&app.cache, x, ry, w, row_h, 8, sel ? accent_fill(app, 0.18) : PANEL_2, sel ? accent_fill(app, 0.10) : PANEL, sel ? app.accent : BORDER)
 			draw_icon(&app.cache, app_action_icon(step), x + 10, ry + 10, 16, sel ? WHITE : TEXT_MUTED)
 			draw_text(&app.cache, fmt.tprintf("%d. %s", i + 1, app_action_name(step)), x + 34, ry + 16, 11, .SemiBold, TEXT, w - 200)
@@ -782,13 +794,17 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			if ui_icon_button(app, x + w - 44, ry + 5, 26, "trash") {
 				app_commit_field(app)
 				app_remove_step(act, i)
-				if app.selected_step >= i { app.selected_step -= 1 }
+				if selected >= i { selected -= 1 }
+				app_set_step_selection(app, act, selected)
+				if !strings.contains(action_ctx, "#s") { app.selected_step = selected }
 				app_mark_dirty(app)
 				app_refresh(app, true)
 			}
 			if ui_click(app, x, ry, w - 140, row_h) {
 				app_commit_field(app)
-				app.selected_step = i
+				selected = i
+				app_set_step_selection(app, act, i)
+				if !strings.contains(action_ctx, "#s") { app.selected_step = i }
 			}
 		}
 		add_y := yy + f32(len(steps)) * (row_h + 6) + 2
@@ -805,7 +821,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			sdl2.StartTextInput()
 		}
 		extra := f32(len(steps)) * (row_h + 6) + 42
-		if app.selected_step >= 0 && app.selected_step < len(steps) {
+		if selected >= 0 && selected < len(steps) {
 			sub_y := add_y + 40
 			draw_text(&app.cache, "STEP SETTINGS", x, sub_y + 8, 10, .SemiBold, TEXT_DIM)
 			base_ctx := action_ctx
@@ -814,9 +830,9 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			}
 			sub_ctx := ""
 			if len(base_ctx) > 0 {
-				sub_ctx = fmt.tprintf("%s#s%d", base_ctx, app.selected_step)
+				sub_ctx = fmt.tprintf("%s#s%d", base_ctx, selected)
 			}
-			sub := ui_action_fields(app, key, x, sub_y + 14, w, &act.steps[app.selected_step], sub_ctx)
+			sub := ui_action_fields(app, key, x, sub_y + 14, w, &act.steps[selected], sub_ctx)
 			extra += 96 + sub
 		}
 		return extra

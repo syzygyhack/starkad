@@ -330,6 +330,7 @@ ui_selftest :: proc(app: ^App) -> bool {
 		app_add_key_step(app, "command")
 		check(len(sk.steps) == 2 && sk.steps[0].action.kind == "command", "first key step preserves base action", &pass, &fail)
 		check(len(sk.steps) > 1 && sk.steps[1].icon == "terminal", "key step takes builtin icon", &pass, &fail)
+		check(len(sk.steps) > 0 && sk.steps[0].style == "", "preserved key step inherits key style", &pass, &fail)
 		sk.steps = nil
 		sk.action = config.empty_action()
 		sk.steps = make([]config.Key_Step, 2)
@@ -374,6 +375,31 @@ ui_selftest :: proc(app: ^App) -> bool {
 	for c in icon_checks {
 		check(app_action_icon(c.action) == c.icon, fmt.tprintf("builtin icon %s", c.action.kind), &pass, &fail)
 	}
+
+	// Nested Multi Actions flatten into one deadline-ordered queue. The outer
+	// action after the nested sequence must not run before its delayed child.
+	for p in app.pending { if len(p.ctx) > 0 { delete(p.ctx) } }
+	clear(&app.pending)
+	inner := config.action_multi()
+	inner.steps = make([]config.Action, 2)
+	inner.steps[0] = config.action_command("inner-a")
+	inner.steps[0].delay_ms = 1000
+	inner.steps[1] = config.action_command("inner-b")
+	inner.steps[1].delay_ms = 0
+	outer := config.action_multi()
+	outer.steps = make([]config.Action, 2)
+	outer.steps[0] = inner
+	outer.steps[1] = config.action_command("outer-c")
+	outer.steps[1].delay_ms = 0
+	_ = app_enqueue_multi(app, outer, "nested-test", 0, 100.0, 0)
+	nested_order_ok := len(app.pending) == 3 &&
+		app.pending[0].ctx == "nested-test#s0#s0" &&
+		app.pending[1].ctx == "nested-test#s0#s1" &&
+		app.pending[2].ctx == "nested-test#s1" &&
+		app.pending[2].at >= 100.99 && app.pending[2].at <= 101.01
+	check(nested_order_ok, "nested multi keeps deadline order", &pass, &fail)
+	for p in app.pending { if len(p.ctx) > 0 { delete(p.ctx) } }
+	clear(&app.pending)
 
 	// A stale undo snapshot must not overwrite a key changed after the edit.
 	app_select_only(app, 6)

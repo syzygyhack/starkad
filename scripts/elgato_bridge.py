@@ -35,6 +35,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.parse
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -43,6 +44,8 @@ MAX_FRAME = 1024 * 1024
 MAX_RX_BUFFER = 2 * MAX_FRAME
 MAX_STDIN_LINE = 256 * 1024
 MAX_OUTBOX = 256
+MAX_INSPECTOR_CONNECTIONS = 16
+INSPECTOR_AUTH_TIMEOUT = 10.0
 SEND_TIMEOUT = 2.0
 
 def node_version_key(path):
@@ -303,7 +306,9 @@ class PI_Client:
 class InspectorHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         if DEBUG:
-            log("inspector:", fmt % args)
+            # Request paths can contain the inspector bearer token.
+            text = re.sub(r"(token=)[^&\s]+", r"\1***", fmt % args)
+            log("inspector:", text)
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -329,7 +334,24 @@ class InspectorServer(http.server.ThreadingHTTPServer):
 
     def __init__(self, address, bridge):
         self.bridge = bridge
+        self._active = 0
+        self._active_lock = threading.Lock()
         super().__init__(address, InspectorHandler)
+
+    def process_request(self, request, client_address):
+        with self._active_lock:
+            if self._active >= MAX_INSPECTOR_CONNECTIONS:
+                self.shutdown_request(request)
+                return
+            self._active += 1
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            with self._active_lock:
+                self._active = max(0, self._active - 1)
 
 
 class Bridge:
@@ -431,6 +453,100 @@ class Bridge:
         atomic_json(self._globals_path(), self.globals)
 
     # -- process ----------------------------------------------------------
+    @staticmethod
+    def _socket_inodes(pid):
+        """Return socket inode strings owned by a process, best effort."""
+        inodes = set()
+        try:
+            fds = os.listdir(f"/proc/{pid}/fd")
+        except OSError:
+            return inodes
+        for fd in fds:
+            try:
+                target = os.readlink(f"/proc/{pid}/fd/{fd}")
+            except OSError:
+                continue
+            if target.startswith("socket:[") and target.endswith("]"):
+                inodes.add(target[8:-1])
+        return inodes
+
+    @staticmethod
+    def _tcp_connection_inodes(local_port, remote_port):
+        """Find both endpoint inodes for a loopback TCP connection.
+
+        /proc/net/tcp lists the server and client sides separately. The plugin
+        owns the client-side socket, so match the port pair in either order.
+        """
+        inodes = set()
+        for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+            try:
+                with open(table, "r", encoding="ascii", errors="ignore") as f:
+                    lines = f.readlines()[1:]
+            except OSError:
+                continue
+            for line in lines:
+                fields = line.split()
+                if len(fields) < 10:
+                    continue
+                try:
+                    local = fields[1].rsplit(":", 1)
+                    remote = fields[2].rsplit(":", 1)
+                    if len(local) != 2 or len(remote) != 2:
+                        continue
+                    lp, rp = int(local[1], 16), int(remote[1], 16)
+                    if (lp == local_port and rp == remote_port) or (lp == remote_port and rp == local_port):
+                        inodes.add(fields[9])
+                except (ValueError, IndexError):
+                    continue
+        return inodes
+
+    @staticmethod
+    def _children_of(pid):
+        """Direct child PIDs from Linux /proc, without third-party modules."""
+        children = []
+        try:
+            tasks = os.listdir(f"/proc/{pid}/task")
+        except OSError:
+            return children
+        for task in tasks:
+            try:
+                with open(f"/proc/{pid}/task/{task}/children", "r", encoding="ascii") as f:
+                    children.extend(int(part) for part in f.read().split() if part.isdigit())
+            except (OSError, ValueError):
+                continue
+        return children
+
+    def _plugin_owns_connection(self, conn):
+        """Verify a loopback peer belongs to the plugin process tree.
+
+        Elgato plugins connect to a localhost port and do not have a way to
+        present a bearer token. Matching the accepted TCP socket to a socket
+        held by the child process prevents another local account from racing
+        the plugin connection and reading or changing its settings.
+        """
+        if self.proc is None:
+            return False
+        try:
+            peer = conn.getpeername()
+        except OSError:
+            return False
+        if not isinstance(peer, tuple) or len(peer) < 2:
+            return False
+        inodes = self._tcp_connection_inodes(self.port, peer[1])
+        if not inodes:
+            return False
+        pending = [self.proc.pid]
+        seen = set()
+        while pending:
+            pid = pending.pop()
+            if pid in seen:
+                continue
+            seen.add(pid)
+            if inodes & self._socket_inodes(pid):
+                return True
+            pending.extend(self._children_of(pid))
+        return False
+
     def start_plugin(self):
         code = self._code_path()
         if not os.path.exists(code):
@@ -661,7 +777,9 @@ class Bridge:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(self.inspector_url + "\n")
             os.chmod(path, 0o600)
-            log("property inspector:", self.inspector_url)
+            # The query token is a bearer credential for the inspector. Keep
+            # it in the private URL file, never in diagnostic logs.
+            log("property inspector listening on port", port)
         except Exception as exc:
             log("property inspector unavailable:", exc)
             self.inspector_url = ""
@@ -788,6 +906,10 @@ class Bridge:
         rx = bytearray()
         frag_opcode = None
         frag_payload = bytearray()
+        # An unregistered socket must not hold a request thread forever. Drop
+        # it if it never presents the inspector ID; authenticated clients can
+        # idle for as long as their window is open.
+        conn.settimeout(INSPECTOR_AUTH_TIMEOUT)
         try:
             while client.alive and not self.closed:
                 data = conn.recv(65536)
@@ -835,6 +957,8 @@ class Bridge:
                         continue
                     if isinstance(msg, dict):
                         self.handle_pi_message(client, msg)
+                        if client.registered:
+                            conn.settimeout(None)
         except OSError:
             pass
         finally:
@@ -985,9 +1109,18 @@ class Bridge:
             log("ignoring non-object plugin payload")
             return
         if event == self.register_event or event == "registerPlugin":
+            registered_uuid = msg.get("uuid") or payload.get("uuid") or ""
+            if registered_uuid != self.plugin_uuid:
+                log("rejected plugin registration with unexpected UUID")
+                return
             self.registered = True
             log("plugin registered")
             self.flush_outbox()
+            return
+        if not self.registered:
+            # The Elgato contract requires registerPlugin first. Ignoring
+            # pre-registration traffic also blocks a local client from using
+            # the plugin socket before its identity is established.
             return
         if event == "setTitle":
             title = " ".join(str(payload.get("title", "")).split())
@@ -1255,8 +1388,26 @@ class Bridge:
             self.clear_inspector_url()
             if not self.start_plugin():
                 return 1
-            srv.settimeout(20)
-            conn, _ = srv.accept()
+            srv.listen(4)
+            deadline = time.monotonic() + 20.0
+            while time.monotonic() < deadline:
+                srv.settimeout(max(0.1, deadline - time.monotonic()))
+                try:
+                    candidate, _ = srv.accept()
+                except socket.timeout:
+                    break
+                if self._plugin_owns_connection(candidate):
+                    conn = candidate
+                    break
+                log("rejected unauthenticated plugin connection")
+                try:
+                    candidate.close()
+                except OSError:
+                    pass
+            if conn is None:
+                log("plugin did not connect from the expected process")
+                return 1
+            srv.close()
             conn.settimeout(10)
             ws_handshake(conn)
             conn.settimeout(None)

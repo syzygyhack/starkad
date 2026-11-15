@@ -121,6 +121,7 @@ App :: struct {
 	accent:         render.Color,
 	pending:        [dynamic]Pending_Action,
 	selected_step:  int,
+	step_selections: map[uintptr]int,
 	nav_region:     Nav_Region,
 	palette_focus:  int,
 	palette_row_count: int,
@@ -265,6 +266,7 @@ App :: struct {
 	drag_plugin_preset: int,
 	undo_valid:      bool,
 	undo_group_keys: [dynamic]config.Key,
+	undo_group_post_keys: [dynamic]config.Key,
 	undo_group_indices: [dynamic]int,
 	undo_group_valid: bool,
 	undo_key:        config.Key,
@@ -919,6 +921,7 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 	app.active_pid = make([dynamic]string, 0)
 	app.active_aid = make([dynamic]string, 0)
 	app.pending = make([dynamic]Pending_Action, 0)
+	app.step_selections = make(map[uintptr]int)
 	app.selected_step = -1
 	app.selected_key_step = -1
 	app.selected_trigger = -1
@@ -932,6 +935,7 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 	app.drag_preset = -1
 	app.drag_plugin_preset = -1
 	app.undo_group_keys = make([dynamic]config.Key, 0)
+	app.undo_group_post_keys = make([dynamic]config.Key, 0)
 	app.undo_group_indices = make([dynamic]int, 0)
 	app.undo_index = -1
 	app.undo_profile = -1
@@ -1682,6 +1686,26 @@ app_key_step_ptr :: proc(app: ^App, key: ^config.Key) -> ^config.Key_Step {
 	return &key.steps[app.selected_key_step]
 }
 
+// Each Multi Action keeps its own selected child. A single global index lets
+// selecting a nested child silently change the parent's selected step.
+app_step_selection :: proc(app: ^App, owner: ^config.Action) -> int {
+	if app == nil || owner == nil { return -1 }
+	if index, ok := app.step_selections[uintptr(owner)]; ok { return index }
+	return -1
+}
+
+app_set_step_selection :: proc(app: ^App, owner: ^config.Action, index: int) {
+	if app == nil || owner == nil { return }
+	app.step_selections[uintptr(owner)] = index
+}
+
+app_clear_step_selection :: proc(app: ^App, owner: ^config.Action) {
+	if app == nil || owner == nil { return }
+	if _, ok := app.step_selections[uintptr(owner)]; ok {
+		delete_key(&app.step_selections, uintptr(owner))
+	}
+}
+
 // app_edit_action_ptr resolves the action being edited. Trigger editor takes
 // precedence, then an explicitly selected key step, then a step-backed key's
 // current step, then a selected Multi Action child, then the base action.
@@ -1691,15 +1715,17 @@ app_edit_action_ptr :: proc(app: ^App, key: ^config.Key) -> ^config.Action {
 		t := &app.cfg.triggers[app.selected_trigger]
 		if len(t.actions) == 0 { t.actions = make([]config.Action, 1); t.actions[0] = config.empty_action() }
 		a := &t.actions[0]
-		if a.kind == "multi" && app.selected_step >= 0 && app.selected_step < len(a.steps) {
-			return &a.steps[app.selected_step]
+		if a.kind == "multi" {
+			idx := app_step_selection(app, a)
+			if idx >= 0 && idx < len(a.steps) { return &a.steps[idx] }
 		}
 		return a
 	}
 	if key == nil { return nil }
 	if st := app_key_step_ptr(app, key); st != nil {
-		if st.action.kind == "multi" && app.selected_step >= 0 && app.selected_step < len(st.action.steps) {
-			return &st.action.steps[app.selected_step]
+		if st.action.kind == "multi" {
+			idx := app_step_selection(app, &st.action)
+			if idx >= 0 && idx < len(st.action.steps) { return &st.action.steps[idx] }
 		}
 		return &st.action
 	}
@@ -1707,16 +1733,33 @@ app_edit_action_ptr :: proc(app: ^App, key: ^config.Key) -> ^config.Action {
 		idx := app_key_step_index(app, key)
 		if idx >= 0 {
 			a := &key.steps[idx].action
-			if a.kind == "multi" && app.selected_step >= 0 && app.selected_step < len(a.steps) {
-				return &a.steps[app.selected_step]
+			if a.kind == "multi" {
+				sel := app_step_selection(app, a)
+				if sel >= 0 && sel < len(a.steps) { return &a.steps[sel] }
 			}
 			return a
 		}
 	}
-	if key.action.kind == "multi" && app.selected_step >= 0 && app.selected_step < len(key.action.steps) {
-		return &key.action.steps[app.selected_step]
+	if key.action.kind == "multi" {
+		idx := app_step_selection(app, &key.action)
+		if idx >= 0 && idx < len(key.action.steps) { return &key.action.steps[idx] }
 	}
 	return &key.action
+}
+
+// app_action_context_path finds the live context for a target inside a nested
+// Multi Action tree. Pointers are only used for identity here; the returned
+// path always matches the #sN suffixes used during activation.
+app_action_context_path :: proc(action: ^config.Action, target: ^config.Action, ctx: string) -> string {
+	if action == nil || target == nil { return "" }
+	if action == target { return ctx }
+	if action.kind == "multi" {
+		for &child, i in action.steps {
+			path := app_action_context_path(&child, target, fmt.tprintf("%s#s%d", ctx, i))
+			if len(path) > 0 { return path }
+		}
+	}
+	return ""
 }
 
 // app_edit_action_context returns the plugin context for the action currently
@@ -1726,20 +1769,13 @@ app_edit_action_context :: proc(app: ^App, key: ^config.Key, target: ^config.Act
 	if app == nil || key == nil || target == nil { return "" }
 	base := app_context(app, key)
 	if len(base) == 0 { return "" }
-	if app.selected_key_step >= 0 && app.selected_key_step < len(key.steps) {
-		st := &key.steps[app.selected_key_step]
-		if target == &st.action { return fmt.tprintf("%s#ks%d", base, app.selected_key_step) }
-		if st.action.kind == "multi" &&
-		   app.selected_step >= 0 && app.selected_step < len(st.action.steps) &&
-		   target == &st.action.steps[app.selected_step] {
-			return fmt.tprintf("%s#ks%d#s%d", base, app.selected_key_step, app.selected_step)
+	for &step, i in key.steps {
+		if path := app_action_context_path(&step.action, target, fmt.tprintf("%s#ks%d", base, i)); len(path) > 0 {
+			return path
 		}
 	}
-	if target == &key.action { return base }
-	if key.action.kind == "multi" &&
-	   app.selected_step >= 0 && app.selected_step < len(key.action.steps) &&
-	   target == &key.action.steps[app.selected_step] {
-		return fmt.tprintf("%s#s%d", base, app.selected_step)
+	if path := app_action_context_path(&key.action, target, base); len(path) > 0 {
+		return path
 	}
 	return base
 }
@@ -2389,6 +2425,7 @@ app_sync_plugins :: proc(app: ^App) {
 	for i in 0 ..< len(app.active_ctx) {
 		plugins.plugin_deactivate(app.plugins, app.active_pid[i], app.active_ctx[i])
 		plugins.plugin_clear_display(app.plugins, app.active_ctx[i])
+		delete(app.active_ctx[i])
 		delete(app.active_pid[i])
 		delete(app.active_aid[i])
 	}
@@ -2466,12 +2503,16 @@ app_clear_selection :: proc(app: ^App) {
 	for i in 0 ..< 32 { app.selected_flags[i] = false }
 	app.selected_key = -1
 	app.selected_key_step = -1
+	clear(&app.step_selections)
 }
 
 app_select_only :: proc(app: ^App, index: int) {
 	if app.recording { app.recording = false }
 	if app.modal == .Action_Palette { app_cancel_palette_modes(app) }
-	if app.selected_key != index { app.selected_key_step = -1 }
+	if app.selected_key != index {
+		app.selected_key_step = -1
+		clear(&app.step_selections)
+	}
 	for i in 0 ..< 32 { app.selected_flags[i] = index >= 0 && i == index }
 	app.selected_key = index
 }
@@ -2529,7 +2570,11 @@ app_delete_selected :: proc(app: ^App) {
 		}
 	}
 	if n == 0 { return }
-	if selected_count == 1 && one_target >= 0 { app_finish_key_undo(app, one_target) }
+	if selected_count == 1 && one_target >= 0 {
+		app_finish_key_undo(app, one_target)
+	} else if selected_count > 1 {
+		app_finish_group_undo(app)
+	}
 	app_clear_selection(app)
 	app_mark_dirty(app)
 	app_refresh(app, true)
@@ -2590,7 +2635,9 @@ app_clear_key_undo :: proc(app: ^App) {
 	if app.undo_valid { config.destroy_key(&app.undo_key) }
 	if app.undo_post_valid { config.destroy_key(&app.undo_post) }
 	for &k in app.undo_group_keys { config.destroy_key(&k) }
+	for &k in app.undo_group_post_keys { config.destroy_key(&k) }
 	clear(&app.undo_group_keys)
+	clear(&app.undo_group_post_keys)
 	clear(&app.undo_group_indices)
 	app.undo_group_valid = false
 	app.undo_valid = false
@@ -2645,6 +2692,19 @@ app_save_group_undo :: proc(app: ^App) -> bool {
 	return true
 }
 
+app_finish_group_undo :: proc(app: ^App) {
+	if !app.undo_group_valid { return }
+	page := app_page(app)
+	if page == nil { return }
+	for &k in app.undo_group_post_keys { config.destroy_key(&k) }
+	clear(&app.undo_group_post_keys)
+	for idx in app.undo_group_indices {
+		if key := config.find_key(page, idx); key != nil {
+			append(&app.undo_group_post_keys, config.clone_key(key^))
+		}
+	}
+}
+
 app_save_key_undo :: proc(app: ^App, target: int) -> bool {
 	page := app_page(app)
 	if page == nil { return false }
@@ -2654,7 +2714,9 @@ app_save_key_undo :: proc(app: ^App, target: int) -> bool {
 	if app.undo_post_valid { config.destroy_key(&app.undo_post) }
 	app.undo_post_valid = false
 	for &k in app.undo_group_keys { config.destroy_key(&k) }
+	for &k in app.undo_group_post_keys { config.destroy_key(&k) }
 	clear(&app.undo_group_keys)
+	clear(&app.undo_group_post_keys)
 	clear(&app.undo_group_indices)
 	app.undo_group_valid = false
 	app.undo_key = config.clone_key(key^)
@@ -2738,6 +2800,16 @@ app_undo_preset :: proc(app: ^App) -> bool {
 		}
 		page := app_page(app)
 		if page == nil { return false }
+		if len(app.undo_group_post_keys) == len(app.undo_group_indices) {
+			for idx, i in app.undo_group_indices {
+				key := config.find_key(page, idx)
+				if key == nil || !app_key_equal(key^, app.undo_group_post_keys[i]) {
+					app_clear_key_undo(app)
+					app_toast(app, "Those keys changed since the deletion; undo skipped")
+					return false
+				}
+			}
+		}
 		for idx, i in app.undo_group_indices {
 			if key := config.find_key(page, idx); key != nil && i < len(app.undo_group_keys) {
 				key^ = config.clone_key(app.undo_group_keys[i])
@@ -3576,6 +3648,36 @@ app_execute_action :: proc(app: ^App, key: ^config.Key) {
 	app_execute_ctx(app, key.action, base_ctx, key.index)
 }
 
+// Flatten a Multi Action into one deadline-ordered queue. A nested Multi
+// contributes its own sequence and its total duration to the following outer
+// step, so siblings cannot overtake delayed nested children.
+app_enqueue_multi :: proc(app: ^App, a: config.Action, ctx: string, key_index: int, start_at: f64, depth: int) -> f64 {
+	if depth > 16 {
+		app_toast_error(app, "Multi actions are nested too deeply")
+		return start_at
+	}
+	offset := start_at
+	for step, si in a.steps {
+		if step.kind == "ptt" {
+			app_toast_error(app, "Push-to-talk cannot run inside a Multi Action")
+			continue
+		}
+		offset += f64(step.delay_ms) / 1000.0
+		step_ctx := fmt.tprintf("%s#s%d", ctx, si)
+		if step.kind == "multi" {
+			offset = app_enqueue_multi(app, step, step_ctx, key_index, offset, depth + 1)
+		} else {
+			append(&app.pending, Pending_Action{
+				at = offset,
+				action = step,
+				ctx = strings.clone(step_ctx),
+				key_index = key_index,
+			})
+		}
+	}
+	return offset
+}
+
 // Executes one action. Multi actions enqueue their steps with cumulative
 // delays; everything else runs immediately. Page/profile/plugin transitions
 // stay on the UI thread, while external actions spawn asynchronously.
@@ -3585,21 +3687,7 @@ app_execute_ctx :: proc(app: ^App, a: config.Action, ctx: string, key_index: int
 			app_toast(app, "Multi action has no steps")
 			return
 		}
-		cum := 0
-		for step, si in a.steps {
-			if step.kind == "ptt" {
-				app_toast_error(app, "Push-to-talk cannot run inside a Multi Action")
-				continue
-			}
-			cum += step.delay_ms
-			step_ctx := fmt.tprintf("%s#s%d", ctx, si)
-			append(&app.pending, Pending_Action{
-				at = app_now() + f64(cum) / 1000.0,
-				action = step,
-				ctx = strings.clone(step_ctx),
-				key_index = key_index,
-			})
-		}
+		_ = app_enqueue_multi(app, a, ctx, key_index, app_now(), 0)
 		return
 	}
 	if a.kind == "set_var" {
@@ -3688,10 +3776,11 @@ app_run_pending :: proc(app: ^App) {
 	for {
 		idx := -1
 		now := app_now()
+		best_at := 0.0
 		for p, i in app.pending {
-			if now >= p.at {
+			if now >= p.at && (idx < 0 || p.at < best_at) {
 				idx = i
-				break
+				best_at = p.at
 			}
 		}
 		if idx < 0 {

@@ -824,6 +824,29 @@ ui_delete_profile_modal :: proc(app: ^App) {
 	}
 }
 
+app_clear_navigation_action :: proc(a: ^config.Action, kind, deleted_id: string) {
+	if a == nil { return }
+	if a.kind == kind {
+		if (kind == "page" && a.page_id == deleted_id) || (kind == "profile" && a.profile_id == deleted_id) {
+			a^ = config.empty_action()
+			return
+		}
+	}
+	if a.kind == "multi" {
+		for &step in a.steps {
+			app_clear_navigation_action(&step, kind, deleted_id)
+		}
+	}
+}
+
+app_clear_navigation_key :: proc(k: ^config.Key, kind, deleted_id: string) {
+	if k == nil { return }
+	app_clear_navigation_action(&k.action, kind, deleted_id)
+	for &step in k.steps {
+		app_clear_navigation_action(&step.action, kind, deleted_id)
+	}
+}
+
 app_delete_profile :: proc(app: ^App, idx: int) {
 	app_clear_key_undo(app)
 	if len(app.cfg.profiles) <= 1 || idx < 0 || idx >= len(app.cfg.profiles) { return }
@@ -839,16 +862,7 @@ app_delete_profile :: proc(app: ^App, idx: int) {
 	for &p in app.cfg.profiles {
 		for &pg in p.pages {
 			for &k in pg.keys {
-				if k.action.kind == "profile" && k.action.profile_id == deleted_id {
-					k.action = config.empty_action()
-				}
-				if k.action.kind == "multi" {
-					for &st in k.action.steps {
-						if st.kind == "profile" && st.profile_id == deleted_id {
-							st = config.empty_action()
-						}
-					}
-				}
+				app_clear_navigation_key(&k, "profile", deleted_id)
 			}
 		}
 	}
@@ -868,16 +882,7 @@ app_delete_page :: proc(app: ^App, idx: int) {
 	deleted_id := prof.pages[idx].id
 	for &pg in prof.pages {
 		for &k in pg.keys {
-			if k.action.kind == "page" && k.action.page_id == deleted_id {
-				k.action = config.empty_action()
-			}
-			if k.action.kind == "multi" {
-				for &st in k.action.steps {
-					if st.kind == "page" && st.page_id == deleted_id {
-						st = config.empty_action()
-					}
-				}
-			}
+			app_clear_navigation_key(&k, "page", deleted_id)
 		}
 	}
 	app_clear_key_undo(app)

@@ -6,6 +6,7 @@ import "core:os"
 import "core:strings"
 import "core:sync"
 import "core:thread"
+import "starkad:config"
 
 Plugin_Action_Info :: struct {
 	id:            string `json:"id"`,
@@ -57,6 +58,7 @@ Plugin :: struct {
 	garbage:  [dynamic]Display_Garbage,
 	ctx_settings: map[string]string,
 	ctx_settings_saved: map[string]string,
+	ctx_pairs: map[string][]config.Setting,
 	last_error: string,
 	failures:   i32,
 	retry_at:   f64,
@@ -338,6 +340,7 @@ load_plugins :: proc(dir: string) -> ^Plugin_Host {
 		p.display = make(map[string]Plugin_Display)
 		p.ctx_settings = make(map[string]string)
 		p.ctx_settings_saved = make(map[string]string)
+		p.ctx_pairs = make(map[string][]config.Setting)
 		p.garbage = make([dynamic]Display_Garbage, 0)
 		append(&host.plugins, p)
 	}
@@ -428,6 +431,15 @@ destroy_host :: proc(host: ^Plugin_Host) {
 			delete(js)
 		}
 		delete(p.ctx_settings_saved)
+		for ctx, settings in p.ctx_pairs {
+			delete(ctx)
+			for setting in settings {
+				delete(setting.key)
+				delete(setting.value)
+			}
+			delete(settings)
+		}
+		delete(p.ctx_pairs)
 		for g in p.garbage {
 			if len(g.title) > 0 { delete(g.title) }
 			if len(g.subtitle) > 0 { delete(g.subtitle) }

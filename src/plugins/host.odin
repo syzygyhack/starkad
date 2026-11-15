@@ -386,6 +386,10 @@ handle_plugin_line :: proc(p: ^Plugin, line: string) {
 			new_image, new_image_w, new_image_h, image_loaded = render.load_image(path)
 		}
 		sync.mutex_lock(&p.mutex)
+		if _, owned := p.contexts[msg.ctx]; !owned {
+			sync.mutex_unlock(&p.mutex)
+			return
+		}
 		d, ok := p.display[msg.ctx]
 		if !ok && len(p.display) >= 128 {
 			sync.mutex_unlock(&p.mutex)
@@ -569,6 +573,41 @@ plugin_start :: proc(host: ^Plugin_Host, plugin_id: string) -> bool {
 	return false
 }
 
+@(private)
+clone_settings :: proc(settings: []config.Setting) -> []config.Setting {
+	if len(settings) == 0 { return nil }
+	out := make([]config.Setting, len(settings))
+	for setting, i in settings {
+		out[i] = config.Setting{key = strings.clone(setting.key), value = strings.clone(setting.value)}
+	}
+	return out
+}
+
+@(private)
+free_settings :: proc(settings: []config.Setting) {
+	for setting in settings {
+		if len(setting.key) > 0 { delete(setting.key) }
+		if len(setting.value) > 0 { delete(setting.value) }
+	}
+	if settings != nil { delete(settings) }
+}
+
+@(private)
+store_context_pair :: proc(p: ^Plugin, ctx: string, settings: []config.Setting) {
+	if old, exists := p.ctx_pairs[ctx]; exists {
+		free_settings(old)
+		if len(settings) > 0 {
+			p.ctx_pairs[ctx] = clone_settings(settings)
+		} else {
+			delete_key(&p.ctx_pairs, ctx)
+		}
+		return
+	}
+	if len(settings) > 0 {
+		p.ctx_pairs[strings.clone(ctx)] = clone_settings(settings)
+	}
+}
+
 plugin_activate :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, settings: []config.Setting, settings_json: string = "") -> bool {
 	p := find_plugin(host, plugin_id)
 	if p == nil {
@@ -589,6 +628,7 @@ plugin_activate :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, s
 	} else if len(settings_json) > 0 {
 		p.ctx_settings_saved[strings.clone(ctx)] = strings.clone(settings_json)
 	}
+	store_context_pair(p, ctx, settings)
 	sync.mutex_unlock(&p.mutex)
 	if plugin_backoff_active(p) { return true }
 	if !start_plugin(p) {
@@ -610,6 +650,7 @@ plugin_activate :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, s
 	} else if len(settings_json) > 0 {
 		p.ctx_settings_saved[strings.clone(ctx)] = strings.clone(settings_json)
 	}
+	store_context_pair(p, ctx, settings)
 	sync.mutex_unlock(&p.mutex)
 	_ = send_message(p, Host_Message {
 		kind = "will_appear",
@@ -631,12 +672,36 @@ plugin_deactivate :: proc(host: ^Plugin_Host, plugin_id, ctx: string) {
 	sync.mutex_lock(&p.mutex)
 	stored_key := ""
 	stored_action := ""
+	stored_value := ""
 	for k, v in p.contexts {
-		if k == ctx { stored_key = k; stored_action = strings.clone(v); break }
+		if k == ctx { stored_key = k; stored_action = strings.clone(v); stored_value = v; break }
 	}
 	if len(stored_key) > 0 {
 		delete_key(&p.contexts, stored_key)
 		delete(stored_key)
+		if len(stored_value) > 0 { delete(stored_value) }
+	}
+	saved_key := ""
+	saved_value := ""
+	for k, v in p.ctx_settings_saved {
+		if k == ctx { saved_key = k; saved_value = v; break }
+	}
+	if len(saved_key) > 0 {
+		delete_key(&p.ctx_settings_saved, saved_key)
+		delete(saved_key)
+		if len(saved_value) > 0 { delete(saved_value) }
+	}
+	pairs_key := ""
+	for k, settings in p.ctx_pairs {
+		if k == ctx {
+			pairs_key = k
+			free_settings(settings)
+			break
+		}
+	}
+	if len(pairs_key) > 0 {
+		delete_key(&p.ctx_pairs, pairs_key)
+		delete(pairs_key)
 	}
 	// Drop queued updates for this context too; otherwise a reordered step
 	// could apply the previous action's settings by positional context.
@@ -666,6 +731,10 @@ plugin_push_settings :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx, sett
 		p.ctx_settings_saved[ctx] = strings.clone(settings_json)
 	} else {
 		p.ctx_settings_saved[strings.clone(ctx)] = strings.clone(settings_json)
+	}
+	if old, exists := p.ctx_pairs[ctx]; exists {
+		free_settings(old)
+		delete_key(&p.ctx_pairs, ctx)
 	}
 	sync.mutex_unlock(&p.mutex)
 	_ = send_message(p, Host_Message{
@@ -746,6 +815,7 @@ Context_Action :: struct {
 	ctx: string,
 	aid: string,
 	settings_json: string,
+	settings: []config.Setting,
 }
 
 // Restart a plugin that exited and replay will_appear for its live contexts.
@@ -768,16 +838,18 @@ plugin_revive :: proc(p: ^Plugin) -> bool {
 	entries: [dynamic]Context_Action
 	for ctx, aid in p.contexts {
 		js := p.ctx_settings_saved[ctx]
-		append(&entries, Context_Action{ctx = strings.clone(ctx), aid = strings.clone(aid), settings_json = len(js) > 0 ? strings.clone(js) : ""})
+		pairs := p.ctx_pairs[ctx]
+		append(&entries, Context_Action{ctx = strings.clone(ctx), aid = strings.clone(aid), settings_json = len(js) > 0 ? strings.clone(js) : "", settings = clone_settings(pairs)})
 	}
 	sync.mutex_unlock(&p.mutex)
 	for e in entries {
-		_ = send_message(p, Host_Message{kind = "will_appear", ctx = e.ctx, action = e.aid, settings_json = e.settings_json})
+		_ = send_message(p, Host_Message{kind = "will_appear", ctx = e.ctx, action = e.aid, settings_json = e.settings_json, settings = e.settings})
 	}
 	for i in 0 ..< len(entries) {
 		delete(entries[i].ctx)
 		delete(entries[i].aid)
 		if len(entries[i].settings_json) > 0 { delete(entries[i].settings_json) }
+		free_settings(entries[i].settings)
 	}
 	delete(entries)
 	if p.host != nil {
