@@ -723,6 +723,8 @@ app_key_at :: proc(app: ^App, x, y: f32) -> int {
 
 app_swap_keys :: proc(app: ^App, a, b: int) {
 	app_clear_key_undo(app)
+	if ka := config.find_key(app_page(app), a); ka != nil { app_cancel_pending_key(app, ka) }
+	if kb := config.find_key(app_page(app), b); kb != nil { app_cancel_pending_key(app, kb) }
 	app_reap_state_command(app, a)
 	app_reap_state_command(app, b)
 	page := app_page(app)
@@ -2611,7 +2613,7 @@ app_sync_plugins :: proc(app: ^App) {
 app_apply_plugin_update :: proc(app: ^App, action: ^config.Action, ctx: string, u: plugins.Setting_Update) {
 	if action.kind == "plugin" && action.plugin_id == u.plugin_id && ctx == u.ctx && action.settings_json != u.json {
 		// Keep one plugin's settings from making the whole config unsavable.
-		if len(u.json) > 64 * 1024 { return }
+		if len(u.json) > 8 * 1024 { return }
 		if len(action.settings_json) > 0 && action._settings_json_owned { app_defer_string(app, action.settings_json) }
 		action.settings_json = strings.clone(u.json)
 		action._settings_json_owned = true

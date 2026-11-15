@@ -905,60 +905,64 @@ run_text_xtest :: proc(text: string) -> bool {
 	return ok
 }
 
-Text_Job :: struct { text: string }
+Text_Job :: struct { text: string, uinput: bool }
 text_worker_thread: ^thread.Thread
 text_worker_busy: bool
 text_worker_mutex: sync.Mutex
 text_worker_error: string
+text_queue: [dynamic]Text_Job
 
 @(private)
-text_xtest_worker :: proc(data: rawptr) {
+text_worker :: proc(data: rawptr) {
 	job := cast(^Text_Job)data
-	if job == nil { return }
-	ok := run_text_xtest(job.text)
-	delete(job.text)
-	free(job)
-	sync.mutex_lock(&text_worker_mutex)
-	if !ok {
-		if len(text_worker_error) > 0 { delete(text_worker_error) }
-		text_worker_error = strings.clone("Text injection failed")
+	for job != nil {
+		ok := job.uinput ? uinput.type_text(job.text) : run_text_xtest(job.text)
+		if len(job.text) > 0 { delete(job.text) }
+		free(job)
+		sync.mutex_lock(&text_worker_mutex)
+		if !ok {
+			if len(text_worker_error) > 0 { delete(text_worker_error) }
+			text_worker_error = strings.clone("Text injection failed")
+		}
+		if len(text_queue) == 0 {
+			text_worker_busy = false
+			sync.mutex_unlock(&text_worker_mutex)
+			job = nil
+			break
+		}
+		next := text_queue[0]
+		ordered_remove(&text_queue, 0)
+		sync.mutex_unlock(&text_worker_mutex)
+		job = new(Text_Job)
+		job^ = next
 	}
-	text_worker_busy = false
-	sync.mutex_unlock(&text_worker_mutex)
 }
 
 @(private)
-text_uinput_worker :: proc(data: rawptr) {
-	job := cast(^Text_Job)data
-	if job == nil { return }
-	ok := uinput.type_text(job.text)
-	delete(job.text)
-	free(job)
-	sync.mutex_lock(&text_worker_mutex)
-	if !ok {
-		if len(text_worker_error) > 0 { delete(text_worker_error) }
-		text_worker_error = strings.clone("Text injection failed")
-	}
-	text_worker_busy = false
-	sync.mutex_unlock(&text_worker_mutex)
-}
-
-@(private)
-spawn_text_job :: proc(text: string, worker: proc(rawptr)) -> bool {
+spawn_text_job :: proc(text: string, use_uinput: bool) -> bool {
 	sync.mutex_lock(&text_worker_mutex)
 	if text_worker_busy {
+		if len(text_queue) < 64 {
+			append(&text_queue, Text_Job{text = strings.clone(text), uinput = use_uinput})
+			sync.mutex_unlock(&text_worker_mutex)
+			return true
+		}
 		sync.mutex_unlock(&text_worker_mutex)
 		return false
 	}
-	if text_worker_thread != nil {
-		thread.join(text_worker_thread)
-		thread.destroy(text_worker_thread)
-		text_worker_thread = nil
+	previous := text_worker_thread
+	text_worker_thread = nil
+	sync.mutex_unlock(&text_worker_mutex)
+	if previous != nil {
+		thread.join(previous)
+		thread.destroy(previous)
 	}
+	sync.mutex_lock(&text_worker_mutex)
 	job := new(Text_Job)
 	job.text = strings.clone(text)
+	job.uinput = use_uinput
 	text_worker_busy = true
-	text_worker_thread = thread.create_and_start_with_data(rawptr(job), worker, self_cleanup = false)
+	text_worker_thread = thread.create_and_start_with_data(rawptr(job), text_worker, self_cleanup = false)
 	if text_worker_thread == nil {
 		text_worker_busy = false
 		delete(job.text)
@@ -981,14 +985,20 @@ text_take_error :: proc() -> string {
 @(private)
 text_worker_join :: proc() {
 	sync.mutex_lock(&text_worker_mutex)
-	if text_worker_thread != nil {
-		thread.join(text_worker_thread)
-		thread.destroy(text_worker_thread)
-		text_worker_thread = nil
+	worker := text_worker_thread
+	text_worker_thread = nil
+	sync.mutex_unlock(&text_worker_mutex)
+	if worker != nil {
+		thread.join(worker)
+		thread.destroy(worker)
 	}
+	sync.mutex_lock(&text_worker_mutex)
 	text_worker_busy = false
+	for queued in text_queue { if len(queued.text) > 0 { delete(queued.text) } }
+	clear(&text_queue)
 	sync.mutex_unlock(&text_worker_mutex)
 }
+
 
 run_text :: proc(text: string) -> bool {
 	if len(text) == 0 {
@@ -1007,7 +1017,7 @@ run_text :: proc(text: string) -> bool {
 	if c.text == "xtest" {
 		// XTest is the preferred X11 backend; uinput is never used there.
 		input_backend = strings.clone("xtest")
-		ok = spawn_text_job(text, text_xtest_worker)
+		ok = spawn_text_job(text, false)
 	} else if c.text == "wtype" {
 		input_backend = strings.clone("wtype")
 		// Text can contain passwords; never put it in the child's argv.
@@ -1022,7 +1032,7 @@ run_text :: proc(text: string) -> bool {
 		input_backend = strings.clone("uinput")
 		uinput.clear_error()
 		attempted_uinput = true
-		ok = spawn_text_job(text, text_uinput_worker)
+		ok = spawn_text_job(text, true)
 	}
 	// On Wayland, an absent or unstartable CLI tool falls through to the
 	// opt-in virtual keyboard. Never retry an already-attempted uinput
@@ -1032,7 +1042,7 @@ run_text :: proc(text: string) -> bool {
 		input_backend = strings.clone("uinput")
 		uinput.clear_error()
 		attempted_uinput = true
-		ok = spawn_text_job(text, text_uinput_worker)
+		ok = spawn_text_job(text, true)
 	}
 	if !ok && len(input_error) == 0 {
 		if attempted_uinput {
