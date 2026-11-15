@@ -635,7 +635,7 @@ app_preserve_base_key_step :: proc(key: ^config.Key) {
 	key.action = config.clone_action(config.empty_action())
 }
 
-app_append_key_step :: proc(key: ^config.Key, step: config.Key_Step) {
+app_append_key_step :: proc(app: ^App, key: ^config.Key, step: config.Key_Step) {
 	steps := make([]config.Key_Step, len(key.steps) + 1)
 	copy(steps, key.steps)
 	steps[len(key.steps)] = step
@@ -656,7 +656,7 @@ app_add_key_step :: proc(app: ^App, kind: string) {
 	}
 	app_apply_plugin_settings(app)
 	app_preserve_base_key_step(key)
-	app_append_key_step(key, st)
+	app_append_key_step(app, key, st)
 	app.selected_key_step = len(key.steps) - 1
 	if key.index >= 0 && key.index < 32 { app.key_step_idx[key.index] = 0 }
 	app_mark_dirty(app)
@@ -674,7 +674,7 @@ app_add_key_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin
 	st.icon = strings.clone(len(a.icon) > 0 ? a.icon : "puzzle")
 	app_apply_plugin_settings(app)
 	app_preserve_base_key_step(key)
-	app_append_key_step(key, st)
+	app_append_key_step(app, key, st)
 	app.selected_key_step = len(key.steps) - 1
 	if key.index >= 0 && key.index < 32 { app.key_step_idx[key.index] = 0 }
 	app_mark_dirty(app)

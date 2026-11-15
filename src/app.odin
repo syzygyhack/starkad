@@ -2576,6 +2576,7 @@ app_render_all_device :: proc(app: ^App) {
 @(private)
 app_activate_plugin_action :: proc(app: ^App, action: ^config.Action, ctx: string) {
 	if action.kind == "plugin" {
+		for active in app.active_ctx { if active == ctx { return } }
 		if plugins.plugin_activate(app.plugins, action.plugin_id, action.plugin_action, ctx, action.settings, action.settings_json) {
 			append(&app.active_ctx, strings.clone(ctx))
 			append(&app.active_pid, strings.clone(action.plugin_id))

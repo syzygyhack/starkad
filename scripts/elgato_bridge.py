@@ -1192,6 +1192,8 @@ class Bridge:
             print(json.dumps({"type": "set_title", "context": ctx, "title": title}), flush=True)
             return
         if event == "setState":
+            if ctx not in self.contexts:
+                return
             try:
                 state = int(payload.get("state", 0) or 0)
             except Exception:
