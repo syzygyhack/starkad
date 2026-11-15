@@ -713,7 +713,7 @@ app_add_profile :: proc(app: ^App) {
 	if count < 15 { count = 15 }
 	keys := make([]config.Key, count)
 	for i in 0 ..< count { keys[i] = config.empty_key(i) }
-	page := config.Page{id = "main", name = "Main", keys = keys}
+	page := config.Page{id = strings.clone("main"), name = strings.clone("Main"), keys = keys}
 	pages := make([]config.Page, 1)
 	pages[0] = page
 	id := fmt.tprintf("profile-%d", time.time_to_unix_nano(time.now()))
@@ -794,7 +794,8 @@ app_clear_navigation_key :: proc(k: ^config.Key, kind, deleted_id: string) {
 app_delete_profile :: proc(app: ^App, idx: int) {
 	app_clear_key_undo(app)
 	if len(app.cfg.profiles) <= 1 || idx < 0 || idx >= len(app.cfg.profiles) { return }
-	deleted_id := app.cfg.profiles[idx].id
+	deleted_id := strings.clone(app.cfg.profiles[idx].id)
+	defer delete(deleted_id)
 	removed_profile := app.cfg.profiles[idx]
 	app_cancel_pending_prefix(app, fmt.tprintf("%s/", deleted_id))
 	profiles := make([]config.Profile, len(app.cfg.profiles) - 1)
@@ -806,7 +807,6 @@ app_delete_profile :: proc(app: ^App, idx: int) {
 	}
 	app_stop_state_commands(app)
 	app.cfg.profiles = profiles
-	app_free_profile_tree(&removed_profile)
 	for &p in app.cfg.profiles {
 		for &pg in p.pages {
 			for &k in pg.keys {
@@ -819,6 +819,7 @@ app_delete_profile :: proc(app: ^App, idx: int) {
 	app_reset_key_steps(app)
 	app_clear_selection(app)
 	app_remember_profile(app)
+	app_free_profile_tree(&removed_profile)
 	app_refresh(app, true)
 	app_mark_dirty(app)
 	app_toast(app, "Profile deleted")

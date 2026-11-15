@@ -5,6 +5,7 @@ import "core:fmt"
 import "core:os"
 import "core:strconv"
 import "core:strings"
+import "core:sync"
 import "core:thread"
 import "core:time"
 import "core:unicode/utf8"
@@ -905,6 +906,9 @@ run_text_xtest :: proc(text: string) -> bool {
 }
 
 Text_Job :: struct { text: string }
+text_worker_thread: ^thread.Thread
+text_worker_busy: bool
+text_worker_mutex: sync.Mutex
 
 @(private)
 text_xtest_worker :: proc(data: rawptr) {
@@ -913,6 +917,9 @@ text_xtest_worker :: proc(data: rawptr) {
 	_ = run_text_xtest(job.text)
 	delete(job.text)
 	free(job)
+	sync.mutex_lock(&text_worker_mutex)
+	text_worker_busy = false
+	sync.mutex_unlock(&text_worker_mutex)
 }
 
 @(private)
@@ -922,18 +929,48 @@ text_uinput_worker :: proc(data: rawptr) {
 	_ = uinput.type_text(job.text)
 	delete(job.text)
 	free(job)
+	sync.mutex_lock(&text_worker_mutex)
+	text_worker_busy = false
+	sync.mutex_unlock(&text_worker_mutex)
 }
 
 @(private)
 spawn_text_job :: proc(text: string, worker: proc(rawptr)) -> bool {
-	job := new(Text_Job)
-	job.text = strings.clone(text)
-	if thread.create_and_start_with_data(rawptr(job), worker, self_cleanup = true) == nil {
-		delete(job.text)
-		free(job)
+	sync.mutex_lock(&text_worker_mutex)
+	if text_worker_busy {
+		sync.mutex_unlock(&text_worker_mutex)
 		return false
 	}
+	if text_worker_thread != nil {
+		thread.join(text_worker_thread)
+		thread.destroy(text_worker_thread)
+		text_worker_thread = nil
+	}
+	job := new(Text_Job)
+	job.text = strings.clone(text)
+	text_worker_busy = true
+	text_worker_thread = thread.create_and_start_with_data(rawptr(job), worker, self_cleanup = false)
+	if text_worker_thread == nil {
+		text_worker_busy = false
+		delete(job.text)
+		free(job)
+		sync.mutex_unlock(&text_worker_mutex)
+		return false
+	}
+	sync.mutex_unlock(&text_worker_mutex)
 	return true
+}
+
+@(private)
+text_worker_join :: proc() {
+	sync.mutex_lock(&text_worker_mutex)
+	if text_worker_thread != nil {
+		thread.join(text_worker_thread)
+		thread.destroy(text_worker_thread)
+		text_worker_thread = nil
+	}
+	text_worker_busy = false
+	sync.mutex_unlock(&text_worker_mutex)
 }
 
 run_text :: proc(text: string) -> bool {
@@ -1792,6 +1829,7 @@ pump_backends :: proc() {
 // Release the shared audio context, session-bus connection, player state and
 // the opt-in virtual keyboard.
 shutdown_backends :: proc() {
+	text_worker_join()
 	pulse.shutdown()
 	mpris.shutdown()
 	dbus.shutdown()
