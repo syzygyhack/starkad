@@ -904,6 +904,38 @@ run_text_xtest :: proc(text: string) -> bool {
 	return ok
 }
 
+Text_Job :: struct { text: string }
+
+@(private)
+text_xtest_worker :: proc(data: rawptr) {
+	job := cast(^Text_Job)data
+	if job == nil { return }
+	_ = run_text_xtest(job.text)
+	delete(job.text)
+	free(job)
+}
+
+@(private)
+text_uinput_worker :: proc(data: rawptr) {
+	job := cast(^Text_Job)data
+	if job == nil { return }
+	_ = uinput.type_text(job.text)
+	delete(job.text)
+	free(job)
+}
+
+@(private)
+spawn_text_job :: proc(text: string, worker: proc(rawptr)) -> bool {
+	job := new(Text_Job)
+	job.text = strings.clone(text)
+	if thread.create_and_start_with_data(rawptr(job), worker, self_cleanup = true) == nil {
+		delete(job.text)
+		free(job)
+		return false
+	}
+	return true
+}
+
 run_text :: proc(text: string) -> bool {
 	if len(text) == 0 {
 		set_input_error("empty text")
@@ -921,7 +953,7 @@ run_text :: proc(text: string) -> bool {
 	if c.text == "xtest" {
 		// XTest is the preferred X11 backend; uinput is never used there.
 		input_backend = strings.clone("xtest")
-		ok = run_text_xtest(text)
+		ok = spawn_text_job(text, text_xtest_worker)
 	} else if c.text == "wtype" {
 		input_backend = strings.clone("wtype")
 		// Text can contain passwords; never put it in the child's argv.
@@ -936,7 +968,7 @@ run_text :: proc(text: string) -> bool {
 		input_backend = strings.clone("uinput")
 		uinput.clear_error()
 		attempted_uinput = true
-		ok = uinput.type_text(text)
+		ok = spawn_text_job(text, text_uinput_worker)
 	}
 	// On Wayland, an absent or unstartable CLI tool falls through to the
 	// opt-in virtual keyboard. Never retry an already-attempted uinput
@@ -946,7 +978,7 @@ run_text :: proc(text: string) -> bool {
 		input_backend = strings.clone("uinput")
 		uinput.clear_error()
 		attempted_uinput = true
-		ok = uinput.type_text(text)
+		ok = spawn_text_job(text, text_uinput_worker)
 	}
 	if !ok && len(input_error) == 0 {
 		if attempted_uinput {
