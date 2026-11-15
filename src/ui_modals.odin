@@ -84,7 +84,7 @@ ui_action_palette :: proc(app: ^App) {
 	if is_presets {
 		cat := presets.catalog()
 		for p, i in cat {
-			if len(query) > 0 && !strings.contains(strings.to_lower(p.name), query) && !strings.contains(strings.to_lower(p.description), query) && !strings.contains(strings.to_lower(presets.category_name(p.category)), query) {
+			if len(query) > 0 && !strings.contains(strings.to_lower(p.name, context.temp_allocator), query) && !strings.contains(strings.to_lower(p.description, context.temp_allocator), query) && !strings.contains(strings.to_lower(presets.category_name(p.category), context.temp_allocator), query) {
 				continue
 			}
 			row_slot := app.palette_row_count
@@ -133,7 +133,7 @@ ui_action_palette :: proc(app: ^App) {
 			pi := 0
 			for p in app.plugins.plugins {
 				for &pr in p.manifest.presets {
-					if len(query) > 0 && !strings.contains(strings.to_lower(pr.name), query) && !strings.contains(strings.to_lower(pr.description), query) && !strings.contains(strings.to_lower(p.manifest.name), query) {
+					if len(query) > 0 && !strings.contains(strings.to_lower(pr.name, context.temp_allocator), query) && !strings.contains(strings.to_lower(pr.description, context.temp_allocator), query) && !strings.contains(strings.to_lower(p.manifest.name, context.temp_allocator), query) {
 						pi += 1
 						continue
 					}
@@ -252,7 +252,7 @@ ui_action_palette :: proc(app: ^App) {
 		y += 26
 		for p, pidx in app.plugins.plugins {
 			for a, aidx in p.manifest.actions {
-				if len(query) > 0 && !strings.contains(strings.to_lower(a.name), query) && !strings.contains(strings.to_lower(p.manifest.name), query) {
+				if len(query) > 0 && !strings.contains(strings.to_lower(a.name), query) && !strings.contains(strings.to_lower(p.manifest.name, context.temp_allocator), query) {
 					continue
 				}
 					row_slot := app.palette_row_count
