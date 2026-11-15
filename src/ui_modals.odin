@@ -795,6 +795,7 @@ app_delete_profile :: proc(app: ^App, idx: int) {
 	app_clear_key_undo(app)
 	if len(app.cfg.profiles) <= 1 || idx < 0 || idx >= len(app.cfg.profiles) { return }
 	deleted_id := app.cfg.profiles[idx].id
+	removed_profile := app.cfg.profiles[idx]
 	app_cancel_pending_prefix(app, fmt.tprintf("%s/", deleted_id))
 	profiles := make([]config.Profile, len(app.cfg.profiles) - 1)
 	j := 0
@@ -805,6 +806,7 @@ app_delete_profile :: proc(app: ^App, idx: int) {
 	}
 	app_stop_state_commands(app)
 	app.cfg.profiles = profiles
+	app_free_profile_tree(&removed_profile)
 	for &p in app.cfg.profiles {
 		for &pg in p.pages {
 			for &k in pg.keys {
@@ -827,6 +829,7 @@ app_delete_page :: proc(app: ^App, idx: int) {
 	prof := app_profile(app)
 	if prof == nil || len(prof.pages) <= 1 || idx < 0 || idx >= len(prof.pages) { return }
 	deleted_id := prof.pages[idx].id
+	removed_page := prof.pages[idx]
 	for &pg in prof.pages {
 		for &k in pg.keys {
 			app_clear_navigation_key(&k, "page", deleted_id)
@@ -843,6 +846,7 @@ app_delete_page :: proc(app: ^App, idx: int) {
 	app_stop_state_commands(app)
 	app_cancel_pending_prefix(app, fmt.tprintf("%s/%s/", prof.id, deleted_id))
 	prof.pages = pages
+	app_free_import_page(&removed_page)
 	if app.page_idx >= len(pages) { app.page_idx = len(pages) - 1 }
 	app_reset_key_steps(app)
 	app_clear_selection(app)

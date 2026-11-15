@@ -415,6 +415,7 @@ plugin_reader :: proc(data: rawptr) {
 		if err != nil && n == 0 {
 			break
 		}
+		free_all(context.temp_allocator)
 	}
 	clear(&line)
 	sync.atomic_store(&p.running, 0)

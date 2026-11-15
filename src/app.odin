@@ -4004,9 +4004,10 @@ app_prune_active_contexts :: proc(app: ^App) {
 }
 
 app_cancel_pending_prefix :: proc(app: ^App, prefix: string) {
+	base := strings.trim_suffix(prefix, "/")
 	for i := len(app.pending) - 1; i >= 0; i -= 1 {
 		p := app.pending[i]
-		if p.ctx != prefix && !strings.has_prefix(p.ctx, fmt.tprintf("%s#", prefix)) && !strings.has_prefix(p.ctx, fmt.tprintf("%s/", prefix)) { continue }
+		if p.ctx != base && !strings.has_prefix(p.ctx, fmt.tprintf("%s#", base)) && !strings.has_prefix(p.ctx, fmt.tprintf("%s/", base)) { continue }
 		config.free_action(&p.action)
 		delete(p.ctx)
 		ordered_remove(&app.pending, i)
@@ -4905,6 +4906,17 @@ app_free_import_page :: proc(page: ^config.Page) {
 	if len(page.name) > 0 { delete(page.name) }
 	if len(page.app_match) > 0 { delete(page.app_match) }
 	page^ = config.Page{}
+}
+
+@(private)
+app_free_profile_tree :: proc(profile: ^config.Profile) {
+	if profile == nil { return }
+	for &page in profile.pages { app_free_import_page(&page) }
+	if len(profile.pages) > 0 { delete(profile.pages) }
+	if len(profile.id) > 0 { delete(profile.id) }
+	if len(profile.name) > 0 { delete(profile.name) }
+	if len(profile.app_match) > 0 { delete(profile.app_match) }
+	profile^ = config.Profile{}
 }
 
 @(private)
