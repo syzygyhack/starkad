@@ -3873,7 +3873,7 @@ app_enqueue_multi :: proc(app: ^App, a: config.Action, ctx: string, key_index: i
 		step_ctx := fmt.tprintf("%s#s%d", ctx, si)
 		if step.kind == "multi" {
 			offset = app_enqueue_multi(app, step, step_ctx, key_index, offset, depth + 1)
-		} else {
+		} else if len(app.pending) < 1024 {
 			append(&app.pending, Pending_Action{
 				at = offset,
 				action = config.clone_action(step),
