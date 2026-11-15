@@ -636,7 +636,9 @@ run_hotkey :: proc(combo: string) -> bool {
 		input_backend = strings.clone("uinput")
 		uinput.clear_error()
 		attempted_uinput = true
+		sync.mutex_lock(&uinput_mutex)
 		ok = uinput.hotkey(combo)
+		sync.mutex_unlock(&uinput_mutex)
 	} else if c.hotkey == "wtype" {
 		input_backend = strings.clone("wtype")
 		ok = run_hotkey_wtype(mods[:], key)
@@ -911,12 +913,15 @@ text_worker_busy: bool
 text_worker_mutex: sync.Mutex
 text_worker_error: string
 text_queue: [dynamic]Text_Job
+uinput_mutex: sync.Mutex
 
 @(private)
 text_worker :: proc(data: rawptr) {
 	job := cast(^Text_Job)data
 	for job != nil {
+		if job.uinput { sync.mutex_lock(&uinput_mutex) }
 		ok := job.uinput ? uinput.type_text(job.text) : run_text_xtest(job.text)
+		if job.uinput { sync.mutex_unlock(&uinput_mutex) }
 		if len(job.text) > 0 { delete(job.text) }
 		free(job)
 		sync.mutex_lock(&text_worker_mutex)

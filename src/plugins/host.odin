@@ -437,22 +437,16 @@ handle_plugin_line :: proc(p: ^Plugin, line: string) {
 	if len(line) == 0 {
 		return
 	}
+	old_allocator := context.allocator
+	context.allocator = context.temp_allocator
 	msg: Plugin_Message
 	err := json.unmarshal(transmute([]u8)line, &msg)
+	context.allocator = old_allocator
+	defer free_all(context.temp_allocator)
 	if err != nil {
 		// Never echo the protocol line: plugin settings can contain credentials.
 		fmt.eprintln("starkad: plugin", p.manifest.id, "sent invalid JSON:", err)
 		return
-	}
-	defer {
-		if len(msg.kind) > 0 { delete(msg.kind) }
-		if len(msg.ctx) > 0 { delete(msg.ctx) }
-		if len(msg.title) > 0 { delete(msg.title) }
-		if len(msg.subtitle) > 0 { delete(msg.subtitle) }
-		if len(msg.icon) > 0 { delete(msg.icon) }
-		if len(msg.image) > 0 { delete(msg.image) }
-		if len(msg.message) > 0 { delete(msg.message) }
-		if len(msg.settings_json) > 0 { delete(msg.settings_json) }
 	}
 	kind := msg.kind
 	if kind == "log" {
