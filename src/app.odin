@@ -5066,6 +5066,7 @@ app_update :: proc(app: ^App) {
 	app_handle_device_events(app)
 	app_run_pending(app)
 	app_apply_plugin_settings(app)
+	if app.plugins != nil { plugins.plugin_flush_outbox(app.plugins) }
 
 	if app_now() >= app.mute_poll_at {
 		app.mute_poll_at = app_now() + 2.0

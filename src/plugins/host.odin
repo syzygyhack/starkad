@@ -19,6 +19,8 @@ MAX_PLUGIN_LINE :: 1024 * 1024
 // the display cache must hold every validated context (nine keys with sixteen
 // Multi Action steps already produce 144).
 MAX_PLUGIN_DISPLAY :: 1024
+MAX_OUTBOX_MESSAGES :: 256
+MAX_OUTBOX_BYTES :: 4 * 1024 * 1024
 
 Host_Message :: struct {
 	kind:     string           `json:"type"`,
@@ -64,49 +66,64 @@ send_message :: proc(p: ^Plugin, msg: Host_Message) -> bool {
 	if m.cols == 0 { m.cols = device_cols }
 	if m.rows == 0 { m.rows = device_rows }
 	data, err := json.marshal(m)
-	if err != nil {
-		return false
-	}
+	if err != nil { return false }
 	defer delete(data)
 	buf := make([]u8, len(data) + 1)
-	defer delete(buf)
 	copy(buf, data)
 	buf[len(data)] = '\n'
+	sync.mutex_lock(&p.outbox_mutex)
+	total := 0
+	for queued in p.outbox { total += len(queued) }
+	if len(p.outbox) >= MAX_OUTBOX_MESSAGES || total + len(buf) > MAX_OUTBOX_BYTES {
+		sync.mutex_unlock(&p.outbox_mutex)
+		delete(buf)
+		return false
+	}
+	append(&p.outbox, buf)
+	sync.mutex_unlock(&p.outbox_mutex)
+	return plugin_flush_one(p)
+}
+
+@(private)
+plugin_flush_one :: proc(p: ^Plugin) -> bool {
+	sync.mutex_lock(&p.outbox_mutex)
+	if len(p.outbox) == 0 {
+		sync.mutex_unlock(&p.outbox_mutex)
+		return true
+	}
+	data := p.outbox[0]
+	sync.mutex_unlock(&p.outbox_mutex)
 	sync.mutex_lock(&p.mutex)
 	stdin := p.stdin
 	process := p.process
 	running := sync.atomic_load(&p.running) != 0
 	sync.mutex_unlock(&p.mutex)
-	if stdin == nil || !running {
+	if stdin == nil || !running { return false }
+	sync.mutex_lock(&p.write_mutex)
+	n, werr := os.write(stdin, data)
+	sync.mutex_unlock(&p.write_mutex)
+	if n > 0 {
+		sync.mutex_lock(&p.outbox_mutex)
+		if n >= len(data) {
+			delete(data)
+			if len(p.outbox) > 0 { ordered_remove(&p.outbox, 0) }
+		} else {
+			p.outbox[0] = data[n:]
+		}
+		sync.mutex_unlock(&p.outbox_mutex)
+	}
+	if werr != nil {
+		if pe, ok := werr.(os.Platform_Error); ok && (pe == .EAGAIN || pe == .EINTR) { return true }
+		sync.atomic_store(&p.running, 0)
+		_ = os.process_kill(process)
 		return false
 	}
-	sync.mutex_lock(&p.write_mutex)
-	defer sync.mutex_unlock(&p.write_mutex)
-	// The pipe is nonblocking. Resume a short write while the plugin drains it;
-	// only retire the process after a bounded delivery deadline, so ordinary
-	// backpressure or a burst of large settings does not kill a healthy plugin.
-	remaining := buf
-	deadline := time.tick_now()
-	for len(remaining) > 0 {
-		n, werr := os.write(stdin, remaining)
-		if n > 0 {
-			remaining = remaining[n:]
-			if len(remaining) == 0 { return true }
-		}
-		if werr != nil {
-			if pe, ok := werr.(os.Platform_Error); ok && (pe == .EAGAIN || pe == .EINTR) {
-				// Transient pipe backpressure; fall through to the poll wait.
-			} else {
-				break
-			}
-		}
-		if time.tick_since(deadline) > time.Second { break }
-		pfd := posix.pollfd{fd = posix.FD(os.fd(stdin)), events = {.OUT}}
-		_ = posix.poll(&pfd, 1, 50)
-	}
-	sync.atomic_store(&p.running, 0)
-	_ = os.process_kill(process)
-	return false
+	return true
+}
+
+plugin_flush_outbox :: proc(host: ^Plugin_Host) {
+	if host == nil { return }
+	for p in host.plugins { _ = plugin_flush_one(p) }
 }
 
 @(private)
@@ -933,6 +950,10 @@ plugin_stop_all :: proc(host: ^Plugin_Host) {
 	// Ask every plugin to exit first, then give the whole set one grace period.
 	for p in host.plugins {
 		sync.atomic_store(&p.running, 0)
+		sync.mutex_lock(&p.outbox_mutex)
+		for queued in p.outbox { delete(queued) }
+		clear(&p.outbox)
+		sync.mutex_unlock(&p.outbox_mutex)
 		if p.stdin != nil {
 			_ = os.close(p.stdin)
 			p.stdin = nil

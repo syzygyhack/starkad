@@ -54,6 +54,8 @@ Plugin :: struct {
 	running:  i32,
 	mutex:    sync.Mutex,
 	write_mutex: sync.Mutex,
+	outbox:   [dynamic][]u8,
+	outbox_mutex: sync.Mutex,
 	contexts: map[string]string,
 	display:  map[string]Plugin_Display,
 	garbage:  [dynamic]Display_Garbage,
