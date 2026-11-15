@@ -80,7 +80,7 @@ backup_config :: proc(dest: string = "") -> bool {
 
 CONFIG_MAX_BYTES :: 8 * 1024 * 1024
 
-config_nesting_ok :: proc(data: []u8, max_depth := 32) -> bool {
+config_nesting_ok :: proc(data: []u8, max_depth := 128) -> bool {
 	depth := 0
 	in_string := false
 	escaped := false
@@ -114,6 +114,11 @@ restore_schema_ok :: proc(cfg: ^Config) -> bool {
 		if len(profile.id) == 0 || len(profile.pages) == 0 { return false }
 		for page in profile.pages {
 			if len(page.id) == 0 { return false }
+			if len(page.keys) > 32 { return false }
+			for key in page.keys {
+				if key.index < 0 || key.index >= 32 { return false }
+				if len(key.steps) > 16 { return false }
+			}
 		}
 	}
 	return true
@@ -420,6 +425,10 @@ save_config :: proc(cfg: ^Config) -> bool {
 		return false
 	}
 	defer delete(data)
+	if len(data) > CONFIG_MAX_BYTES || !config_nesting_ok(data, 128) {
+		fmt.eprintln("starkad: config is too large or too deeply nested to save")
+		return false
+	}
 	path := config_path()
 	write_path, path_ok := resolve_write_path(path, true)
 	if !path_ok { fmt.eprintln("starkad: config path has an unresolved symlink chain"); return false }

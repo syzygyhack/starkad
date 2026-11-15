@@ -130,6 +130,11 @@ App :: struct {
 	mute_cache_mic: bool,
 	mute_cache_speaker: bool,
 	mute_cache_valid: bool,
+	caps_worker: ^thread.Thread,
+	caps_worker_stop: i32,
+	caps_cache_mutex: sync.Mutex,
+	caps_cache: bool,
+	caps_cache_valid: bool,
 	nav_region:     Nav_Region,
 	palette_focus:  int,
 	palette_row_count: int,
@@ -960,6 +965,9 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 	if !app.diagnostic && !actions.native_audio_available() {
 		app.mute_worker = thread.create_and_start_with_data(rawptr(app), app_mute_worker, self_cleanup = false)
 	}
+	if !app.diagnostic {
+		app.caps_worker = thread.create_and_start_with_data(rawptr(app), app_caps_worker, self_cleanup = false)
+	}
 
 	if sdl2.Init(sdl2.INIT_VIDEO) != 0 {
 		fmt.eprintln("starkad: SDL init failed:", sdl2.GetError())
@@ -1230,6 +1238,12 @@ app_shutdown :: proc(app: ^App) {
 		thread.join(app.mute_worker)
 		thread.destroy(app.mute_worker)
 		app.mute_worker = nil
+	}
+	if app.caps_worker != nil {
+		sync.atomic_store(&app.caps_worker_stop, 1)
+		thread.join(app.caps_worker)
+		thread.destroy(app.caps_worker)
+		app.caps_worker = nil
 	}
 	actions.shutdown_backends()
 	vars.destroy(&app.var_registry)
@@ -1705,7 +1719,16 @@ app_poll_state_command :: proc(app: ^App, key: ^config.Key) -> bool {
 app_poll_key_states :: proc(app: ^App) {
 	page := app_page(app)
 	if page == nil { return }
-	caps := actions.capslock_state()
+	caps := app.capslock_on
+	if app.caps_worker != nil {
+		valid := false
+		sync.mutex_lock(&app.caps_cache_mutex)
+		caps, valid = app.caps_cache, app.caps_cache_valid
+		sync.mutex_unlock(&app.caps_cache_mutex)
+		if !valid { caps = app.capslock_on }
+	} else {
+		caps = actions.capslock_state()
+	}
 	changed := caps != app.capslock_on
 	app.capslock_on = caps
 	busy := false
@@ -3092,24 +3115,26 @@ find_manifests :: proc(dir: string, depth: int, out: ^[dynamic]string) {
 }
 
 @(private)
-ensure_code_built :: proc(work: string) {
+ensure_code_built :: proc(work: string) -> bool {
 	found: [dynamic]string
 	defer delete(found)
 	find_manifests(work, 4, &found)
+	if len(found) == 0 { return false }
+	ok := true
 	for mf in found {
-		ensure_code_built_for(mf)
+		if !ensure_code_built_for(mf) { ok = false }
 	}
+	return ok
 }
 
 @(private)
-ensure_code_built_for :: proc(mf: string) {
-	if !tool_exists("npm") { return }
+ensure_code_built_for :: proc(mf: string) -> bool {
 	data, _ := os.read_entire_file_from_path(mf, context.allocator)
-	if data == nil { return }
+	if data == nil { return false }
 	defer delete(data)
 	em: plugins.Elgato_Manifest
 	if json.unmarshal(data, &em) != nil {
-		return
+		return false
 	}
 	code_lin := em.CodePathLin
 	code := em.CodePath
@@ -3133,10 +3158,12 @@ ensure_code_built_for :: proc(mf: string) {
 	effective := code_lin
 	if len(effective) == 0 { effective = code }
 	if len(effective) == 0 {
-		return
+		// Native/custom plugins may declare a command instead of a Node entry
+		// point; there is nothing to build, so leave validation to the runtime.
+		return true
 	}
 	if os.exists(fmt.tprintf("%s/%s", dir, effective)) {
-		return
+		return true
 	}
 	// Node/TS plugins are built from the package that contains the .sdPlugin
 	// directory (repo root or one level above).
@@ -3147,11 +3174,13 @@ ensure_code_built_for :: proc(mf: string) {
 		}
 	}
 	if !os.exists(fmt.tprintf("%s/package.json", build_dir)) {
-		return
+		return false
 	}
+	if !tool_exists("npm") { return false }
 	fmt.println("starkad: building plugin in", build_dir)
-	_ = run_sync([]string{"npm", "install", "--no-audit", "--no-fund"}, build_dir)
-	_ = run_sync([]string{"npm", "run", "build"}, build_dir)
+	if !run_sync([]string{"npm", "install", "--no-audit", "--no-fund"}, build_dir) { return false }
+	if !run_sync([]string{"npm", "run", "build"}, build_dir) { return false }
+	return os.exists(fmt.tprintf("%s/%s", dir, effective))
 }
 
 @(private)
@@ -3404,7 +3433,9 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 	if len(tmp_root) == 0 { tmp_root = "/tmp" }
 	cleanup_install_temps(tmp_root)
 	tmp := fmt.tprintf("%s/starkad-install-%d", tmp_root, time.time_to_unix_nano(time.now()))
-	_ = os.make_directory_all(tmp)
+	if err := os.make_directory_all(tmp, os.perm_number(0o700)); err != nil && err != .Exist {
+		return false, "Could not create install workspace"
+	}
 	defer remove_tree_nofollow(tmp)
 
 	work := ""
@@ -3422,7 +3453,8 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 		}
 		unpack := fmt.tprintf("%s/unpacked", tmp)
 		_ = os.make_directory_all(unpack)
-		if !run_sync([]string{"python3", "-c", "import sys,zipfile;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])", archive, unpack}) {
+		extract := "import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);infos=z.infolist();total=0;count=0\nfor i in infos:\n if i.is_dir(): continue\n count+=1;total+=i.file_size\n if count>2000 or total>256*1024*1024: raise SystemExit('bundle too large')\nz.extractall(sys.argv[2])"
+		if !run_sync([]string{"python3", "-c", extract, archive, unpack}) {
 			return false, "Unzip failed"
 		}
 		work = unpack
@@ -3436,7 +3468,9 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 		work = repo
 	}
 
-	ensure_code_built(work)
+	if !ensure_code_built(work) {
+		return false, "Plugin build failed or entry point is missing"
+	}
 	found: [dynamic]string
 	defer delete(found)
 	find_manifests(work, 4, &found)
@@ -4254,6 +4288,19 @@ app_mute_worker :: proc(data: rawptr) {
 	}
 }
 
+@(private)
+app_caps_worker :: proc(data: rawptr) {
+	app := (^App)(data)
+	for sync.atomic_load(&app.caps_worker_stop) == 0 {
+		caps := actions.capslock_state()
+		sync.mutex_lock(&app.caps_cache_mutex)
+		app.caps_cache = caps
+		app.caps_cache_valid = true
+		sync.mutex_unlock(&app.caps_cache_mutex)
+		time.sleep(2 * time.Second)
+	}
+}
+
 app_poll_mute :: proc(app: ^App) {
 	if app.mute_worker != nil {
 		m: bool
@@ -4288,13 +4335,33 @@ app_trigger_condition :: proc(app: ^App, t: ^config.Trigger) -> bool {
 	return triggers.condition_met(value, ok, t.value)
 }
 
+@(private)
+app_release_active_prefix :: proc(app: ^App, prefix: string) {
+	if app.plugins == nil { return }
+	for i := len(app.active_ctx) - 1; i >= 0; i -= 1 {
+		if app.active_ctx[i] != prefix && !strings.has_prefix(app.active_ctx[i], fmt.tprintf("%s#", prefix)) { continue }
+		plugins.plugin_deactivate(app.plugins, app.active_pid[i], app.active_ctx[i])
+		plugins.plugin_clear_display(app.plugins, app.active_ctx[i])
+		delete(app.active_ctx[i])
+		delete(app.active_pid[i])
+		delete(app.active_aid[i])
+		ordered_remove(&app.active_ctx, i)
+		ordered_remove(&app.active_pid, i)
+		ordered_remove(&app.active_aid, i)
+	}
+}
+
 app_fire_trigger :: proc(app: ^App, t: ^config.Trigger, index: int) {
 	ctx := fmt.tprintf("trigger/%d/%s", index, t.id)
-	for a in t.actions {
+	// Trigger actions are not page keys: activate their plugin contexts first
+	// so willAppear/context registration exists before key_down is sent.
+	app_release_active_prefix(app, ctx)
+	for &a in t.actions {
 		if a.kind == "ptt" {
 			app_toast_error(app, "Push-to-talk cannot run from a trigger")
 			continue
 		}
+		app_activate_plugin_action(app, &a, ctx)
 		app_execute_ctx(app, a, ctx, -1)
 	}
 }

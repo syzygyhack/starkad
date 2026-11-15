@@ -1061,12 +1061,14 @@ class Bridge:
                     else:
                         valid = self.contexts.get(context, client.action) == client.action
                     if valid:
+                        host_msg = self._settings_host_message(context, settings)
+                        if host_msg is None:
+                            return
                         self.settings[context] = settings
                         self.settings_actions[context] = client.action
                         self._save_settings()
                         self._save_settings_actions()
-                        self._emit_host({"type": "set_settings", "context": context,
-                                         "settings_json": json.dumps(settings, separators=(",", ":"))})
+                        self._emit_host(host_msg)
                         settings_message = {"event": "didReceiveSettings", "action": client.action, "context": context,
                                             "device": "starkad", "payload": {"settings": settings,
                                             "coordinates": self._coords(context), "state": self.states.get(context, 0),
@@ -1105,6 +1107,14 @@ class Bridge:
             return
         if event == "logMessage":
             self._emit_host({"type": "log", "message": f"[{self.plugin_uuid}] {payload.get('message', '')}"})
+
+    def _settings_host_message(self, ctx, settings):
+        msg = {"type": "set_settings", "context": ctx,
+               "settings_json": json.dumps(settings, separators=(",", ":"))}
+        if len(json.dumps(msg, separators=(",", ":"))) + 1 > MAX_STDIN_LINE:
+            log("rejected settings exceeding the host protocol line limit", ctx)
+            return None
+        return msg
 
     def _emit_host(self, message):
         print(json.dumps(message, separators=(",", ":")), flush=True)
@@ -1186,17 +1196,16 @@ class Bridge:
         if event == "setSettings":
             settings = settings_object(payload.get("settings", payload))
             if ctx:
+                host_msg = self._settings_host_message(ctx, settings)
+                if host_msg is None:
+                    return
                 self.settings[ctx] = settings
                 self.settings_actions[ctx] = self.contexts.get(ctx, "")
                 self._save_settings()
                 self._save_settings_actions()
                 # Keep the host's key settings in sync so a later will_appear
                 # cannot overwrite the plugin's persisted values with stale JSON.
-                self._emit_host({
-                    "type": "set_settings",
-                    "context": ctx,
-                    "settings_json": json.dumps(settings, separators=(",", ":")),
-                })
+                self._emit_host(host_msg)
                 self._broadcast_pi({"event": "didReceiveSettings", "action": self.contexts.get(ctx, ""),
                                     "context": ctx, "device": "starkad",
                                     "payload": {"settings": settings, "coordinates": self._coords(ctx),
@@ -1263,12 +1272,13 @@ class Bridge:
                     self.settings[ctx] = parsed
                     self.settings_actions[ctx] = action
                     self._save_settings()
+        in_multi = "#ks" in ctx or "#s" in ctx
         base = {
             "action": action,
             "context": ctx,
             "device": "starkad",
             "payload": {"settings": settings, "coordinates": self._coords(ctx),
-                        "state": self.states.get(ctx, 0), "isInMultiAction": False, "controller": "Keypad"},
+                        "state": self.states.get(ctx, 0), "isInMultiAction": in_multi, "controller": "Keypad"},
         }
         if kind in ("key_down", "key_up") and not settings and ctx in self.settings:
             base["payload"]["settings"] = self.settings[ctx]
@@ -1305,6 +1315,9 @@ class Bridge:
             # settings written by the action that just disappeared.
             self.settings.pop(ctx, None)
             self.settings_actions.pop(ctx, None)
+            # A later action reusing this positional context must start at
+            # state 0 rather than inheriting the disappearing action's state.
+            self.states.pop(ctx, None)
             self._save_settings_actions()
         elif kind == "set_settings":
             if ctx and isinstance(settings, dict):

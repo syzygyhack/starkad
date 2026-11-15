@@ -269,6 +269,7 @@ ui_inspector :: proc(app: ^App) {
 		draw_panel(&app.cache, bx, by, 33, 22, 6, top, bottom, key.bg == name ? WHITE : render.Color{255, 255, 255, 36})
 		if ui_click(app, bx, by, 33, 22) {
 			key.bg = name
+			config.key_mark_owned(key, false)
 			app_mark_dirty(app)
 		}
 	}
@@ -366,10 +367,18 @@ ui_inspector :: proc(app: ^App) {
 
 	if ui_button(app, x, y, (w - 10) * 0.5, 36, "Test action", "play", true) {
 		test_act := app_key_action(app, key)
+		// Capture the step being tested: executing a multi action advances the
+		// key's step index, so reading it afterwards releases a different step.
+		test_step := len(key.steps) > 0 ? app_key_step_index(app, key) : -1
 		if test_act.kind == "ptt" {
 			app_toast(app, "Push-to-talk requires a physical press and release")
 		} else {
 			app_execute_action(app, key)
+			if test_act.kind == "plugin" && app.plugins != nil {
+				ctx := app_context(app, key)
+				if test_step >= 0 { ctx = fmt.tprintf("%s#ks%d", ctx, test_step) }
+				plugins.plugin_key_event(app.plugins, test_act.plugin_id, test_act.plugin_action, ctx, false, test_act.settings, test_act.settings_json)
+			}
 		}
 	}
 	if ui_button(app, x + (w + 10) * 0.5, y, (w - 10) * 0.5, 36, "Clear key", "trash") {
@@ -623,6 +632,8 @@ app_preserve_base_key_step :: proc(key: ^config.Key) {
 	key.steps[0].style = ""
 	key.steps[0].action = key.action
 	key.action = config.empty_action()
+	// The moved action now owns the strings; the base action holds literals.
+	config.key_mark_owned(key, false)
 }
 
 app_append_key_step :: proc(key: ^config.Key, step: config.Key_Step) {

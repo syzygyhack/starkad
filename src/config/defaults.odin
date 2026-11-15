@@ -53,7 +53,7 @@ default_config :: proc() -> Config {
 	main_keys[1] = mk(1, "Browser", "globe", "ocean", "icon_label", action_open("https://github.com"))
 	main_keys[2] = mk(2, "Files", "folder", "amber", "icon_label", action_open("~"))
 	main_keys[3] = mk(3, "Calc", "calculator", "violet", "icon_label", action_command(detect_calculator()))
-	main_keys[4] = mk(4, "Lock", "lock", "rose", "icon_label", action_command("loginctl lock-session"))
+	main_keys[4] = mk(4, "Lock", "lock", "rose", "icon_label", action_command(COMMAND_LOCK))
 	main_keys[5] = mk(5, "Vol -", "volume_down", "slate", "icon_label", action_volume("down"))
 	main_keys[6] = mk(6, "Mute", "mute", "graphite", "icon_label", action_volume("mute"))
 	main_keys[7] = mk(7, "Vol +", "volume", "slate", "icon_label", action_volume("up"))
@@ -127,7 +127,7 @@ ensure_page_keys :: proc(page: ^Page, count: int) {
 		target = len(page.keys)
 	}
 	for k in page.keys {
-		if k.index >= target { target = k.index + 1 }
+		if k.index >= 0 && k.index < 32 && k.index >= target { target = k.index + 1 }
 	}
 	have := make([]bool, target)
 	defer delete(have)

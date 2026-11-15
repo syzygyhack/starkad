@@ -61,7 +61,15 @@ ui_center :: proc(app: ^App) {
 			ky := fy + f32(row) * (key_size + gap)
 			visual := app_build_visual(app, key)
 			version := 0
-			if key.action.kind == "plugin" && app.plugins != nil {
+			if len(key.steps) > 0 {
+				step_index := app_key_step_index(app, key)
+				if step_index >= 0 {
+					version = step_index + 1
+					if key.steps[step_index].action.kind == "plugin" && app.plugins != nil {
+						version = version * 1000000 + plugins.plugin_display_version(app.plugins, fmt.tprintf("%s#ks%d", app_context(app, key), step_index))
+					}
+				}
+			} else if key.action.kind == "plugin" && app.plugins != nil {
 				version = plugins.plugin_display_version(app.plugins, app_context(app, key))
 			}
 			tex := draw_key_preview(&app.cache, index, int(key_size * 2), app.pressed_key == index, visual, version)

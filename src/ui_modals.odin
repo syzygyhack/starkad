@@ -811,27 +811,33 @@ ui_delete_profile_modal :: proc(app: ^App) {
 	}
 }
 
-app_clear_navigation_action :: proc(a: ^config.Action, kind, deleted_id: string) {
-	if a == nil { return }
+app_clear_navigation_action :: proc(a: ^config.Action, kind, deleted_id: string) -> bool {
+	if a == nil { return false }
 	if a.kind == kind {
 		if (kind == "page" && a.page_id == deleted_id) || (kind == "profile" && a.profile_id == deleted_id) {
 			a^ = config.empty_action()
-			return
+			return true
 		}
 	}
+	changed := false
 	if a.kind == "multi" {
 		for &step in a.steps {
-			app_clear_navigation_action(&step, kind, deleted_id)
+			if app_clear_navigation_action(&step, kind, deleted_id) { changed = true }
 		}
 	}
+	return changed
 }
 
 app_clear_navigation_key :: proc(k: ^config.Key, kind, deleted_id: string) {
 	if k == nil { return }
-	app_clear_navigation_action(&k.action, kind, deleted_id)
+	changed := app_clear_navigation_action(&k.action, kind, deleted_id)
 	for &step in k.steps {
-		app_clear_navigation_action(&step.action, kind, deleted_id)
+		if app_clear_navigation_action(&step.action, kind, deleted_id) { changed = true }
 	}
+	// Navigation cleanup installs literal actions. Once any action in this
+	// key was replaced, the key must stop owning its strings so a later clear
+	// or paste cannot free a literal.
+	if changed { config.key_mark_owned(k, false) }
 }
 
 app_delete_profile :: proc(app: ^App, idx: int) {

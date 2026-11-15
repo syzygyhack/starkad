@@ -766,7 +766,9 @@ plugin_key_event :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, 
 		return false
 	}
 	if plugin_backoff_active(p) { return false }
-	if !start_plugin(p) {
+	if !plugin_alive(p) {
+		if !plugin_revive(p) { return false }
+	} else if !start_plugin(p) {
 		return false
 	}
 	return send_message(p, Host_Message {

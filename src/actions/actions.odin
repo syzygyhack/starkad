@@ -895,13 +895,14 @@ run_text :: proc(text: string) -> bool {
 		ok = run_text_xtest(text)
 	} else if c.text == "wtype" {
 		input_backend = strings.clone("wtype")
-		ok = spawn([]string{"wtype", "--", text})
+		// Text can contain passwords; never put it in the child's argv.
+		ok = spawn_stdin([]string{"wtype", "-"}, text)
 	} else if c.text == "ydotool" {
 		input_backend = strings.clone("ydotool")
-		ok = spawn([]string{"ydotool", "type", "--", text})
+		ok = spawn_stdin([]string{"ydotool", "type", "--file", "-"}, text)
 	} else if c.text == "xdotool" {
 		input_backend = strings.clone("xdotool")
-		ok = spawn([]string{"xdotool", "type", "--clearmodifiers", "--delay", "12", "--", text})
+		ok = spawn_stdin([]string{"xdotool", "type", "--clearmodifiers", "--delay", "12", "--file", "-"}, text)
 	} else if c.text == "uinput" {
 		input_backend = strings.clone("uinput")
 		uinput.clear_error()
@@ -1558,7 +1559,9 @@ wl_owner_changed :: proc(message: dbus.DBus_Message, user_data: rawptr) -> bool 
 
 @(private)
 wayland_focus_query :: proc(dest, path, iface, source: string) {
-	reply, ok := dbus.call(dest, path, iface, "GetFocus", nil, 2000)
+	// Keep focus probing off the critical path: a missing compositor helper
+	// must not stall the UI for seconds. The signal listener fills the cache.
+	reply, ok := dbus.call(dest, path, iface, "GetFocus", nil, 50)
 	if !ok { return }
 	defer dbus.message_unref(reply)
 	if dbus.message_type(reply) == c.int(dbus.DBus_Message_Type.ERROR) { return }
