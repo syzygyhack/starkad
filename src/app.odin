@@ -812,9 +812,10 @@ app_drag_release :: proc(app: ^App) {
 				app_discard_key_payload(app, key)
 				key.action = config.clone_action(app.drag_payload)
 				key.steps = nil
-				app_set_owned_string(app, &key.label, app.drag_label, true)
-				app_set_owned_string(app, &key.icon, app.drag_icon, true)
-				app_set_owned_string(app, &key.style, len(app.drag_style) > 0 ? app.drag_style : "icon_label", true)
+				owned := config.key_is_owned(key)
+				app_set_owned_string(app, &key.label, app.drag_label, owned)
+				app_set_owned_string(app, &key.icon, app.drag_icon, owned)
+				app_set_owned_string(app, &key.style, len(app.drag_style) > 0 ? app.drag_style : "icon_label", owned)
 				app_finish_key_undo(app, target)
 				app_select_only(app, target)
 				app.selected_step = -1
@@ -839,9 +840,10 @@ app_drag_release :: proc(app: ^App) {
 					app_discard_key_payload(app, key)
 					key.action = config.clone_action(app.drag_payload)
 					key.steps = nil
-					app_set_owned_string(app, &key.label, app.drag_label, true)
-					app_set_owned_string(app, &key.icon, app.drag_icon, true)
-					app_set_owned_string(app, &key.style, len(app.drag_style) > 0 ? app.drag_style : "icon_label", true)
+					owned := config.key_is_owned(key)
+					app_set_owned_string(app, &key.label, app.drag_label, owned)
+					app_set_owned_string(app, &key.icon, app.drag_icon, owned)
+					app_set_owned_string(app, &key.style, len(app.drag_style) > 0 ? app.drag_style : "icon_label", owned)
 					app_finish_key_undo(app, key.index)
 					app_mark_dirty(app)
 					app_refresh(app, true)
@@ -1162,13 +1164,7 @@ app_defer_step_slice :: proc(app: ^App, steps: []config.Key_Step) {
 app_discard_key_payload :: proc(app: ^App, key: ^config.Key) {
 	if key == nil { return }
 	app_cancel_pending_key(app, key)
-	if !config.key_is_owned(key) {
-		// Promote a borrowed loaded key on its first mutation so later edits
-		// and cleanup can safely release the newly allocated payload.
-		key^ = config.clone_key(key^)
-		app.edit_action_owner = nil
-		app.multi_add_owner = nil
-	}
+	if !config.key_is_owned(key) { return }
 	if app.edit_action_owner == &key.action { app.edit_action_owner = nil }
 	if app.multi_add_owner == &key.action { app.multi_add_owner = nil }
 	for &st in key.steps {
