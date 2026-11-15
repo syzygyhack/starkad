@@ -84,6 +84,9 @@ main :: proc() {
 		} else {
 			failures += 1
 		}
+	} else {
+		fmt.println("elgato activation failed")
+		failures += 1
 	}
 	if len(host.plugins) > 0 {
 		path := plugins.plugin_log_path(host.plugins[0])

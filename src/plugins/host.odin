@@ -82,6 +82,13 @@ send_message :: proc(p: ^Plugin, msg: Host_Message) -> bool {
 	if len(p.outbox) >= MAX_OUTBOX_MESSAGES || total + len(buf) > MAX_OUTBOX_BYTES {
 		sync.mutex_unlock(&p.outbox_mutex)
 		delete(buf)
+		// A full queue is a broken delivery path, not a reason to silently lose
+		// lifecycle events. Retire the process so recovery replays contexts.
+		sync.mutex_lock(&p.mutex)
+		process := p.process
+		sync.mutex_unlock(&p.mutex)
+		sync.atomic_store(&p.running, 0)
+		_ = os.process_kill(process)
 		return false
 	}
 	append(&p.outbox, Outbox_Message{data = buf})
@@ -502,6 +509,7 @@ handle_plugin_line :: proc(p: ^Plugin, line: string) {
 			sync.atomic_store(&p.host.dirty, 1)
 		}
 	} else if kind == "set_settings" {
+		if len(msg.settings_json) > 64 * 1024 { return }
 		sync.mutex_lock(&p.mutex)
 		if _, owned := p.contexts[msg.ctx]; !owned {
 			sync.mutex_unlock(&p.mutex)

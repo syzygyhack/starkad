@@ -339,11 +339,12 @@ app_assign_builtin :: proc(app: ^App, kind: string) {
 	if kind == "multi" { app.selected_step = -1 }
 	// Clone every presentation string so an owned (pasted/imported) key can
 	// remain safely deletable instead of being downgraded to borrowed.
+	own := config.key_is_owned(key)
 	if info, ok := builtin_info(kind); ok {
-		key.label = strings.clone(info.label)
-		key.icon = strings.clone(info.icon)
+		app_set_owned_string(app, &key.label, info.label, own)
+		app_set_owned_string(app, &key.icon, info.icon, own)
 	}
-	key.style = strings.clone("icon_label")
+	app_set_owned_string(app, &key.style, "icon_label", own)
 	key.steps = nil
 	app_finish_key_undo(app, key.index)
 }
@@ -354,9 +355,10 @@ app_assign_plugin :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin_Actio
 	app_save_key_undo(app, key.index)
 	app_discard_key_payload(app, key)
 	key.action = config.clone_action(config.action_plugin(p.manifest.id, a.id))
-	key.label = strings.clone(a.name)
-	key.icon = strings.clone(a.icon)
-	key.style = strings.clone(config.normalize_style(a.default_style))
+	own := config.key_is_owned(key)
+	app_set_owned_string(app, &key.label, a.name, own)
+	app_set_owned_string(app, &key.icon, a.icon, own)
+	app_set_owned_string(app, &key.style, config.normalize_style(a.default_style), own)
 	key.steps = nil
 	app_finish_key_undo(app, key.index)
 }
@@ -763,18 +765,18 @@ ui_delete_profile_modal :: proc(app: ^App) {
 	}
 }
 
-app_clear_navigation_action :: proc(a: ^config.Action, kind, deleted_id: string) -> bool {
+app_clear_navigation_action :: proc(a: ^config.Action, kind, deleted_id: string, owned: bool) -> bool {
 	if a == nil { return false }
 	if a.kind == kind {
 		if (kind == "page" && a.page_id == deleted_id) || (kind == "profile" && a.profile_id == deleted_id) {
-			a^ = config.empty_action()
+			a^ = owned ? config.clone_action(config.empty_action()) : config.empty_action()
 			return true
 		}
 	}
 	changed := false
 	if a.kind == "multi" {
 		for &step in a.steps {
-			if app_clear_navigation_action(&step, kind, deleted_id) { changed = true }
+			if app_clear_navigation_action(&step, kind, deleted_id, owned) { changed = true }
 		}
 	}
 	return changed
@@ -782,14 +784,11 @@ app_clear_navigation_action :: proc(a: ^config.Action, kind, deleted_id: string)
 
 app_clear_navigation_key :: proc(k: ^config.Key, kind, deleted_id: string) {
 	if k == nil { return }
-	changed := app_clear_navigation_action(&k.action, kind, deleted_id)
+	owned := config.key_is_owned(k)
+	changed := app_clear_navigation_action(&k.action, kind, deleted_id, owned)
 	for &step in k.steps {
-		if app_clear_navigation_action(&step.action, kind, deleted_id) { changed = true }
+		if app_clear_navigation_action(&step.action, kind, deleted_id, owned) { changed = true }
 	}
-	// Navigation cleanup installs literal actions. Once any action in this
-	// key was replaced, the key must stop owning its strings so a later clear
-	// or paste cannot free a literal.
-	if changed { config.key_mark_owned(k, false) }
 }
 
 app_delete_profile :: proc(app: ^App, idx: int) {
