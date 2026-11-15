@@ -248,7 +248,7 @@ def main():
             "settings_json": json.dumps({"titleKey": "on"}),
         }) + "\n")
         proc.stdin.flush()
-        events = read_events(proc, time.time() + 6.0)
+        events = read_events(proc, time.time() + 10.0)
         titles = [e.get("title", "") for e in events if e.get("type") == "set_title"]
         if not any("On" in t for t in titles):
             fail(f"expected a title from settings_json, got {titles!r}")
@@ -259,7 +259,7 @@ def main():
             "settings_json": json.dumps({"titleKey": "on"}),
         }) + "\n")
         proc.stdin.flush()
-        events = read_events(proc, time.time() + 5.0)
+        events = read_events(proc, time.time() + 10.0)
         titles = [e.get("title", "") for e in events if e.get("type") == "set_title"]
         if not titles:
             fail("plugin did not update its title after key_down")

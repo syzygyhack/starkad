@@ -393,6 +393,7 @@ class Bridge:
         self.settings_actions = self._load_settings_actions()
         self.globals = self._load_globals()
         self.globals_lock = threading.Lock()
+        self.settings_lock = threading.RLock()
         self.closed = False
         self.stdin_buf = b""
         self.send_lock = threading.Lock()
@@ -404,6 +405,7 @@ class Bridge:
         self.inspector_token = secrets.token_urlsafe(18)
         self.inspector_sessions = {}
         self.context_generation = {}
+        self.state_images = {}
 
     # -- manifest ---------------------------------------------------------
     def _load_manifest(self):
@@ -443,7 +445,8 @@ class Bridge:
             return {}
 
     def _save_settings(self):
-        atomic_json(self._settings_path(), self.settings)
+        with self.settings_lock:
+            atomic_json(self._settings_path(), self.settings)
 
     def _load_settings_actions(self):
         try:
@@ -611,7 +614,8 @@ class Bridge:
         if not self.proc:
             return
         # Plugins may spawn helper workers. They inherit the dedicated session
-        # created by start_new_session, so terminate and then kill the group.
+        # created by start_new_session; terminate, then unconditionally kill the
+        # group so a helper that ignores SIGTERM cannot outlive its parent.
         pid = self.proc.pid
         try:
             os.killpg(pid, signal.SIGTERM)
@@ -623,17 +627,19 @@ class Bridge:
         try:
             self.proc.wait(timeout=2)
         except Exception:
+            pass
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except Exception:
             try:
-                os.killpg(pid, signal.SIGKILL)
-            except Exception:
-                try:
+                if self.proc.poll() is None:
                     self.proc.kill()
-                except Exception:
-                    pass
-            try:
-                self.proc.wait(timeout=2)
             except Exception:
                 pass
+        try:
+            self.proc.wait(timeout=2)
+        except Exception:
+            pass
 
     # -- protocol translation --------------------------------------------
     def _send_raw(self, data):
@@ -1089,14 +1095,15 @@ class Bridge:
                     else:
                         valid = self.contexts.get(context) == client.action
                     if valid:
-                        host_msg = self._settings_host_message(context, settings)
-                        if host_msg is None:
-                            return
-                        self.settings[context] = settings
-                        self.settings_actions[context] = client.action
-                        self._save_settings()
-                        self._save_settings_actions()
-                        self._emit_host(host_msg)
+                        with self.settings_lock:
+                            host_msg = self._settings_host_message(context, settings)
+                            if host_msg is None:
+                                return
+                            self.settings[context] = settings
+                            self.settings_actions[context] = client.action
+                            self._save_settings()
+                            self._save_settings_actions()
+                            self._emit_host(host_msg)
                         settings_message = {"event": "didReceiveSettings", "action": client.action, "context": context,
                                             "device": "starkad", "payload": {"settings": settings,
                                             "coordinates": self._coords(context), "state": self.states.get(context, 0),
@@ -1190,12 +1197,17 @@ class Bridge:
             except Exception:
                 state = 0
             self.states[ctx] = state
-            path = self._state_image(ctx, state)
-            if path:
+            path = self.state_images.get(ctx, {}).get(state) or self._state_image(ctx, state)
+            if path is not None:
                 print(json.dumps({"type": "set_image", "context": ctx, "image": path}), flush=True)
             return
         if event == "setImage":
             image = payload.get("image", "")
+            try:
+                state = int(payload.get("state", 0) or 0)
+            except Exception:
+                state = 0
+            path = ""
             if isinstance(image, str) and image.startswith("data:"):
                 try:
                     head, b64 = image.split(",", 1)
@@ -1206,7 +1218,7 @@ class Bridge:
                     else:
                         ext = ".png"
                     os.makedirs(IMAGE_CACHE, exist_ok=True)
-                    digest = hashlib.sha1(f"{self.plugin_uuid}|{ctx}|{payload.get('state', 0)}".encode()).hexdigest()[:16]
+                    digest = hashlib.sha1(f"{self.plugin_uuid}|{ctx}|{state}".encode()).hexdigest()[:16]
                     path = os.path.join(IMAGE_CACHE, f"{digest}{ext}")
                     tmp = path + ".tmp"
                     with open(tmp, "wb") as f:
@@ -1214,14 +1226,16 @@ class Bridge:
                     os.replace(tmp, path)
                     if ext == ".svg":
                         path = self._rasterize_svg(path) or ""
-                    if path:
-                        print(json.dumps({"type": "set_image", "context": ctx, "image": path}), flush=True)
                 except Exception as e:
                     log("bad image:", e)
-            elif image:
-                print(json.dumps({"type": "set_image", "context": ctx, "image": image}), flush=True)
-            else:
-                print(json.dumps({"type": "set_image", "context": ctx, "image": ""}), flush=True)
+                    return
+            elif isinstance(image, str):
+                path = image
+            # Cache by state so a later setState restores the right image; only
+            # emit now when this is the state the key is currently showing.
+            self.state_images.setdefault(ctx, {})[state] = path
+            if state == self.states.get(ctx, 0):
+                print(json.dumps({"type": "set_image", "context": ctx, "image": path}), flush=True)
             return
         if event == "setSettings":
             settings = settings_object(payload.get("settings", payload))
@@ -1229,13 +1243,14 @@ class Bridge:
                 host_msg = self._settings_host_message(ctx, settings)
                 if host_msg is None:
                     return
-                self.settings[ctx] = settings
-                self.settings_actions[ctx] = self.contexts.get(ctx, "")
-                self._save_settings()
-                self._save_settings_actions()
-                # Keep the host's key settings in sync so a later will_appear
-                # cannot overwrite the plugin's persisted values with stale JSON.
-                self._emit_host(host_msg)
+                with self.settings_lock:
+                    self.settings[ctx] = settings
+                    self.settings_actions[ctx] = self.contexts.get(ctx, "")
+                    self._save_settings()
+                    self._save_settings_actions()
+                    # Keep the host's key settings in sync so a later will_appear
+                    # cannot overwrite the plugin's persisted values with stale JSON.
+                    self._emit_host(host_msg)
                 self._broadcast_pi({"event": "didReceiveSettings", "action": self.contexts.get(ctx, ""),
                                     "context": ctx, "device": "starkad",
                                     "payload": {"settings": settings, "coordinates": self._coords(ctx),
@@ -1300,9 +1315,10 @@ class Bridge:
             if isinstance(parsed, dict):
                 settings = parsed
                 if ctx:
-                    self.settings[ctx] = parsed
-                    self.settings_actions[ctx] = action
-                    self._save_settings()
+                    with self.settings_lock:
+                        self.settings[ctx] = parsed
+                        self.settings_actions[ctx] = action
+                        self._save_settings()
         in_multi = "#ks" in ctx or "#s" in ctx
         base = {
             "action": action,
@@ -1349,6 +1365,7 @@ class Bridge:
             # A later action reusing this positional context must start at
             # state 0 rather than inheriting the disappearing action's state.
             self.states.pop(ctx, None)
+            self.state_images.pop(ctx, None)
             self._save_settings_actions()
         elif kind == "set_settings":
             if ctx and isinstance(settings, dict):
@@ -1443,7 +1460,14 @@ class Bridge:
             log("stdin line exceeded protocol limit")
             self.closed = True
 
+    def _on_signal(self, signum, frame):
+        # The host terminates the bridge's process group. Exit the loop so the
+        # finally block can run plugin cleanup and group SIGKILL.
+        self.closed = True
+
     def run(self):
+        signal.signal(signal.SIGTERM, self._on_signal)
+        signal.signal(signal.SIGINT, self._on_signal)
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         srv.bind(("127.0.0.1", 0))

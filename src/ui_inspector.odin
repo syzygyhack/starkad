@@ -174,8 +174,7 @@ ui_inspector :: proc(app: ^App) {
 	current_style := app_parse_style(key.style)
 	new_style := ui_style_picker(app, x, y, w, current_style, key.icon)
 	if new_style != current_style {
-		key.style = app_style_name(new_style)
-		config.key_mark_owned(key, false)
+		key.style = strings.clone(app_style_name(new_style))
 		app_mark_dirty(app)
 	}
 	y += 64
@@ -193,8 +192,7 @@ ui_inspector :: proc(app: ^App) {
 		bx := x + f32(col) * (state_bw + 6)
 		by := y + f32(row) * 34
 		if ui_button(app, bx, by, state_bw, 30, p.label, "", p.id == key.state_source) {
-			key.state_source = p.id
-			config.key_mark_owned(key, false)
+			key.state_source = strings.clone(p.id)
 			app_stop_state_commands(app)
 			clear(&app.key_states)
 			app.state_poll_at = 0
@@ -233,8 +231,7 @@ ui_inspector :: proc(app: ^App) {
 		y += 42
 		if len(key.icon_on) > 0 {
 			if ui_button(app, x, y, 78, 26, "Clear", "trash") {
-				key.icon_on = ""
-				config.key_mark_owned(key, false)
+				config.replace_owned(&key.icon_on, "", config.key_is_owned(key))
 				app_mark_dirty(app)
 			}
 			y += 32
@@ -268,8 +265,7 @@ ui_inspector :: proc(app: ^App) {
 		top, bottom := render.preset_gradient(name)
 		draw_panel(&app.cache, bx, by, 33, 22, 6, top, bottom, key.bg == name ? WHITE : render.Color{255, 255, 255, 36})
 		if ui_click(app, bx, by, 33, 22) {
-			key.bg = name
-			config.key_mark_owned(key, false)
+			key.bg = strings.clone(name)
 			app_mark_dirty(app)
 		}
 	}
@@ -341,8 +337,7 @@ ui_inspector :: proc(app: ^App) {
 			step_style := app_parse_style(len(st.style) > 0 ? st.style : key.style)
 			new_step_style := ui_style_picker(app, x, y, w, step_style, len(st.icon) > 0 ? st.icon : key.icon)
 			if new_step_style != step_style {
-				st.style = app_style_name(new_step_style)
-				config.key_mark_owned(key, false)
+				st.style = strings.clone(app_style_name(new_step_style))
 				app_mark_dirty(app)
 			}
 			y += 64
@@ -552,9 +547,7 @@ app_remove_step :: proc(app: ^App, owner: ^config.Action, idx: int) {
 	}
 	app_step_clear_selections(app, owner)
 	app_step_remap_after_remove(&selections, idx)
-	old := owner.steps
 	owner.steps = steps
-	delete(old)
 	app_step_apply_selections(app, owner, "", selections[:])
 }
 
@@ -569,9 +562,7 @@ app_append_step :: proc(app: ^App, owner: ^config.Action, step: config.Action) {
 	copy(steps, owner.steps)
 	steps[len(owner.steps)] = step
 	app_step_clear_selections(app, owner)
-	old := owner.steps
 	owner.steps = steps
-	delete(old)
 	app_step_apply_selections(app, owner, "", selections[:])
 }
 
@@ -639,9 +630,7 @@ app_append_key_step :: proc(key: ^config.Key, step: config.Key_Step) {
 	steps := make([]config.Key_Step, len(key.steps) + 1)
 	copy(steps, key.steps)
 	steps[len(key.steps)] = step
-	old := key.steps
 	key.steps = steps
-	delete(old)
 }
 
 app_add_key_step :: proc(app: ^App, kind: string) {
@@ -708,12 +697,7 @@ app_remove_key_step :: proc(app: ^App, key: ^config.Key, idx: int) {
 		steps[j] = st
 		j += 1
 	}
-	removed := key.steps[idx]
-	owned := config.key_is_owned(key)
-	old := key.steps
 	key.steps = steps
-	delete(old)
-	if owned { config.free_step(&removed) }
 	if app.selected_key_step >= idx { app.selected_key_step -= 1 }
 	if app.selected_key_step < 0 || app.selected_key_step >= len(key.steps) {
 		app.selected_key_step = len(key.steps) > 0 ? 0 : -1
@@ -801,7 +785,8 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		mode_idx := act.mode == "toggle" ? 1 : 0
 		ni := ui_segmented(app, x, yy + 84, w, 30, []string{"Set", "Toggle"}, mode_idx)
 		if ni != mode_idx {
-			act.mode = ni == 1 ? "toggle" : "set"
+			// Clone so an owned key never ends up with a literal mode string.
+			act.mode = strings.clone(ni == 1 ? "toggle" : "set")
 			app_mark_dirty(app)
 		}
 		return 122
@@ -823,16 +808,14 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Down", "Mute", "Up"}, idx)
 		if ni != idx {
 			vol_modes := []string{"down", "mute", "up"}
-			act.mode = vol_modes[ni]
-			if key != nil { config.key_mark_owned(key, false) }
+			act.mode = strings.clone(vol_modes[ni])
 			app_mark_dirty(app)
 		}
 	} else if kind == "mute" {
 		idx := act.target == "mic" ? 1 : 0
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Speaker", "Microphone"}, idx)
 		if ni != idx {
-			act.target = ni == 1 ? "mic" : "speaker"
-			if key != nil { config.key_mark_owned(key, false) }
+			act.target = strings.clone(ni == 1 ? "mic" : "speaker")
 			app_mark_dirty(app)
 		}
 		draw_text(&app.cache, "Icon follows mute state; press toggles.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
@@ -841,8 +824,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		idx := act.target == "mic" ? 1 : 0
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Speaker", "Microphone"}, idx)
 		if ni != idx {
-			act.target = ni == 1 ? "mic" : "speaker"
-			if key != nil { config.key_mark_owned(key, false) }
+			act.target = strings.clone(ni == 1 ? "mic" : "speaker")
 			app_mark_dirty(app)
 		}
 		draw_text(&app.cache, "Hold to unmute. Release to mute again.", x, yy + 50, 11, .Medium, TEXT_DIM, w)
@@ -857,8 +839,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 		}
 		ni := ui_segmented(app, x, yy, w, 32, []string{"Prev", "Play", "Next", "Stop"}, idx)
 		if ni != idx {
-			act.mode = modes[ni]
-			if key != nil { config.key_mark_owned(key, false) }
+			act.mode = strings.clone(modes[ni])
 			app_mark_dirty(app)
 		}
 		ui_text_field(app, .Target, x, yy + 36, w, 28, act.target, "preferred player, empty = auto")
@@ -874,8 +855,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 				bx := x + f32(col) * bw
 				by := yy + f32(row) * 36
 				if ui_button(app, bx, by, bw - 6, 32, page.name, "layers", page.id == act.page_id) {
-					act.page_id = page.id
-					if key != nil { config.key_mark_owned(key, false) }
+					act.page_id = strings.clone(page.id)
 					app_mark_dirty(app)
 				}
 			}
@@ -891,8 +871,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			bx := x + f32(col) * (bw + 8)
 			by := yy + f32(row) * 40
 			if ui_button(app, bx, by, bw, 34, prof.name, "layers", prof.id == act.profile_id) {
-				act.profile_id = prof.id
-				if key != nil { config.key_mark_owned(key, false) }
+				act.profile_id = strings.clone(prof.id)
 				app_mark_dirty(app)
 			}
 		}

@@ -88,7 +88,13 @@ send_message :: proc(p: ^Plugin, msg: Host_Message) -> bool {
 			remaining = remaining[n:]
 			if len(remaining) == 0 { return true }
 		}
-		if werr != nil { break }
+		if werr != nil {
+			if pe, ok := werr.(os.Platform_Error); ok && (pe == .EAGAIN || pe == .EINTR) {
+				// Transient pipe backpressure; fall through to the poll wait.
+			} else {
+				break
+			}
+		}
 		if time.tick_since(deadline) > time.Second { break }
 		pfd := posix.pollfd{fd = posix.FD(os.fd(p.stdin)), events = {.OUT}}
 		_ = posix.poll(&pfd, 1, 50)
@@ -460,13 +466,13 @@ handle_plugin_line :: proc(p: ^Plugin, line: string) {
 		if old, exists := p.ctx_settings[msg.ctx]; exists {
 			delete(old)
 			p.ctx_settings[msg.ctx] = strings.clone(msg.settings_json)
-		} else if len(p.ctx_settings) < 128 {
+		} else if len(p.ctx_settings) < MAX_PLUGIN_DISPLAY {
 			p.ctx_settings[strings.clone(msg.ctx)] = strings.clone(msg.settings_json)
 		}
 		if old, exists := p.ctx_settings_saved[msg.ctx]; exists {
 			delete(old)
 			p.ctx_settings_saved[msg.ctx] = strings.clone(msg.settings_json)
-		} else if len(p.ctx_settings_saved) < 128 {
+		} else if len(p.ctx_settings_saved) < MAX_PLUGIN_DISPLAY {
 			p.ctx_settings_saved[strings.clone(msg.ctx)] = strings.clone(msg.settings_json)
 		}
 		sync.mutex_unlock(&p.mutex)

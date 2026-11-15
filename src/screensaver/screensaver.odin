@@ -6,6 +6,8 @@ import "core:fmt"
 import "core:math"
 import "core:os"
 import "core:strings"
+import "core:time"
+import "core:sys/posix"
 import stbi "vendor:stb/image"
 import "starkad:render"
 
@@ -186,12 +188,31 @@ load_gif_ffmpeg :: proc(path: string, w, h: int) -> (Source, bool) {
 		return {}, false
 	}
 	_ = os.close(out_w)
+	read_fd := posix.FD(os.fd(r))
+	flags := posix.fcntl(read_fd, .GETFL)
+	_ = posix.fcntl(read_fd, .SETFL, flags | i32(posix.O_NONBLOCK))
 	out: [dynamic]u8
 	buf: [65536]u8
 	overflow := false
+	deadline := time.tick_now()
 	for {
+		pfd := posix.pollfd{fd = read_fd, events = {.IN}}
+		ready := posix.poll(&pfd, 1, 100)
+		if ready < 0 { break }
+		if ready == 0 {
+			if time.tick_since(deadline) > 10 * time.Second {
+				overflow = true
+				break
+			}
+			continue
+		}
 		n, _ := os.read(r, buf[:])
-		if n <= 0 { break }
+		if n <= 0 {
+			if time.tick_since(deadline) > 10 * time.Second {
+				overflow = true
+			}
+			break
+		}
 		append(&out, ..buf[:n])
 		if len(out) > MAX_DECODED_BYTES {
 			overflow = true

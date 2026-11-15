@@ -149,6 +149,7 @@ draw_text :: proc(
 	if max_width > 0 {
 		s = truncate_to_width(s, size, kind, max_width)
 	}
+	defer if s != text { delete(s) }
 	width := measure_text(s, size, kind)
 	start_x := x
 	switch align {
