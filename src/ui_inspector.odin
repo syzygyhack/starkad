@@ -796,7 +796,6 @@ app_set_trigger_action :: proc(app: ^App, a: config.Action) {
 	if app.selected_trigger < 0 || app.selected_trigger >= len(app.cfg.triggers) { return }
 	t := &app.cfg.triggers[app.selected_trigger]
 	app_cancel_pending_prefix(app, fmt.tprintf("trigger/%d/%s", app.selected_trigger, t.id))
-	for &old in t.actions { app_defer_action(app, old) }
 	if len(t.actions) == 0 { t.actions = make([]config.Action, 1) }
 	t.actions[0] = config.clone_action(a)
 	app_mark_dirty(app)
