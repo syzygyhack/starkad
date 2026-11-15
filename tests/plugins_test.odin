@@ -64,8 +64,12 @@ main :: proc() {
 			fmt.println("elgato display:", d.title, "|", d.subtitle)
 		} else {
 			fmt.println("no elgato display (plugin may not set one)")
+			failures += 1
 		}
-		plugins.plugin_key_event(host, "com.elgato.hello-world", "com.elgato.hello-world.newstring", "default/main/0", true, nil)
+		if !plugins.plugin_key_event(host, "com.elgato.hello-world", "com.elgato.hello-world.newstring", "default/main/0", true, nil) {
+			fmt.println("elgato key_down was not delivered")
+			failures += 1
+		}
 		time.sleep(1 * time.Second)
 		if d, ok := plugins.plugin_display(host, "default/main/0"); ok {
 			fmt.println("elgato after key_down:", d.title)

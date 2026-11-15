@@ -759,16 +759,16 @@ plugin_push_settings :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx, sett
 	})
 }
 
-plugin_key_event :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, down: bool, settings: []config.Setting, settings_json: string = "") {
+plugin_key_event :: proc(host: ^Plugin_Host, plugin_id, action_id, ctx: string, down: bool, settings: []config.Setting, settings_json: string = "") -> bool {
 	p := find_plugin(host, plugin_id)
 	if p == nil {
-		return
+		return false
 	}
-	if plugin_backoff_active(p) { return }
+	if plugin_backoff_active(p) { return false }
 	if !start_plugin(p) {
-		return
+		return false
 	}
-	_ = send_message(p, Host_Message {
+	return send_message(p, Host_Message {
 		kind = down ? "key_down" : "key_up",
 		ctx = ctx,
 		action = action_id,

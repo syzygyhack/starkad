@@ -76,6 +76,7 @@ Key :: struct {
 	fg_on:    string `json:"fg_on,omitempty"`,
 	action: Action `json:"action"`,
 	steps:  []Key_Step `json:"steps,omitempty"`,
+	_owned: bool `json:"-"`,
 }
 
 Page :: struct {
@@ -277,6 +278,14 @@ free_action :: proc(a: ^Action) {
 // destroy_key frees a key produced by clone_key. Do not call this on keys
 // loaded from config that may contain string literals; config strings are
 // intentionally never freed by the live app.
+key_is_owned :: proc(k: ^Key) -> bool {
+	return k != nil && k._owned
+}
+
+key_mark_owned :: proc(k: ^Key, owned: bool) {
+	if k != nil { k._owned = owned }
+}
+
 destroy_key :: proc(k: ^Key) {
 	if k == nil { return }
 	if len(k.label) > 0 { delete(k.label) }
@@ -346,6 +355,7 @@ empty_step :: proc() -> Key_Step {
 
 clone_key :: proc(k: Key) -> Key {
 	out := k
+	out._owned = true
 	out.label = strings.clone(k.label)
 	out.icon = strings.clone(k.icon)
 	out.bg = strings.clone(k.bg)

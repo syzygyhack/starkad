@@ -11,6 +11,44 @@ import "starkad:presets"
 import "starkad:render"
 import "starkad:vars"
 
+
+Builtin_Info :: struct {
+	kind:  string,
+	name:  string,
+	label: string,
+	icon:  string,
+	desc:  string,
+}
+
+BUILTINS := [?]Builtin_Info{
+	{"command", "Run Command", "Command", "terminal", "Launch a shell command or app"},
+	{"open", "Open App / URL", "Open", "external", "Open a website, file or application"},
+	{"hotkey", "Hotkey", "Hotkey", "keyboard", "Send a keyboard shortcut"},
+	{"text", "Type Text", "Type", "type", "Type a string into the focused window"},
+	{"profile", "Switch Profile", "Profile", "layers", "Jump to another profile"},
+	{"multi", "Multi Action", "Multi", "bolt", "Run several actions in sequence"},
+	{"set_var", "Set Variable", "Set Var", "sliders", "Set a runtime {{variable}}"},
+	{"volume", "Volume Control", "Volume", "volume", "Volume up, down or mute"},
+	{"media", "Media Control", "Play", "play", "Play, pause, skip or stop"},
+	{"mute_mic", "Mic Mute", "Mic", "mic", "Toggle the default microphone"},
+	{"ptt", "Push to Talk", "Talk", "record", "Hold to unmute, release to mute"},
+	{"mute", "Mute Speaker", "Sound", "mute", "Toggle the default output"},
+	{"lock", "Lock Screen", "Lock", "lock", "Lock the session"},
+	{"sleep", "Sleep", "Sleep", "moon", "Suspend the machine"},
+	{"logout", "Log Out", "Log Out", "power", "End the desktop session"},
+	{"screensaver", "Screensaver", "Screensaver", "monitor", "Activate the desktop screensaver"},
+	{"page", "Switch Page", "Page", "layers", "Jump to another page"},
+	{"back", "Back", "Back", "back", "Return to the previous page"},
+	{"none", "Unassigned", "", "", "Leave this key empty"},
+}
+
+builtin_info :: proc(kind: string) -> (Builtin_Info, bool) {
+	for b in BUILTINS {
+		if b.kind == kind { return b, true }
+	}
+	return {}, false
+}
+
 ui_action_palette :: proc(app: ^App) {
 	px, py, pw, ph := app_palette_rect(app)
 	draw_shadow(&app.cache, px, py, pw, ph, 16, 120)
@@ -43,27 +81,6 @@ ui_action_palette :: proc(app: ^App) {
 	app.palette_row_count = 0
 	y := list_top - app.palette_scroll
 	row_h: f32 = 46
-	builtins := []struct{kind, name, icon, desc: string}{
-		{"command", "Run Command", "terminal", "Launch a shell command or app"},
-		{"open", "Open App / URL", "external", "Open a website, file or application"},
-		{"hotkey", "Hotkey", "keyboard", "Send a keyboard shortcut"},
-		{"text", "Type Text", "type", "Type a string into the focused window"},
-		{"profile", "Switch Profile", "layers", "Jump to another profile"},
-		{"multi", "Multi Action", "bolt", "Run several actions in sequence"},
-		{"set_var", "Set Variable", "sliders", "Set a runtime {{variable}}"},
-		{"volume", "Volume Control", "volume", "Volume up, down or mute"},
-		{"media", "Media Control", "play", "Play, pause, skip or stop"},
-		{"mute_mic", "Mic Mute", "mic", "Toggle the default microphone"},
-		{"ptt", "Push to Talk", "record", "Hold to unmute, release to mute"},
-		{"mute", "Mute Speaker", "mute", "Toggle the default output"},
-		{"lock", "Lock Screen", "lock", "Lock the session"},
-		{"sleep", "Sleep", "moon", "Suspend the machine"},
-		{"logout", "Log Out", "power", "End the desktop session"},
-		{"screensaver", "Screensaver", "monitor", "Activate the desktop screensaver"},
-		{"page", "Switch Page", "layers", "Jump to another page"},
-		{"back", "Back", "back", "Return to the previous page"},
-		{"none", "Unassigned", "dot", "Leave this key empty"},
-	}
 	if is_presets {
 		cat := presets.catalog()
 		for p, i in cat {
@@ -169,7 +186,7 @@ ui_action_palette :: proc(app: ^App) {
 			draw_text(&app.cache, "No presets match this search.", px + 32, y + 26, 12, .Medium, TEXT_MUTED)
 		}
 	} else {
-	for b in builtins {
+	for b in BUILTINS {
 		if app.step_mode && b.kind == "multi" {
 			continue
 		}
@@ -318,36 +335,20 @@ app_assign_builtin :: proc(app: ^App, kind: string) {
 	switch kind {
 	case "command":
 		key.action = config.action_command("")
-		key.label = "Command"
-		key.icon = "terminal"
 	case "open":
 		key.action = config.action_open("https://")
-		key.label = "Open"
-		key.icon = "external"
 	case "hotkey":
 		key.action = config.action_hotkey("ctrl+alt+t")
-		key.label = "Hotkey"
-		key.icon = "keyboard"
 	case "volume":
 		key.action = config.action_volume("up")
-		key.label = "Volume"
-		key.icon = "volume"
 	case "media":
 		key.action = config.action_media("play_pause")
-		key.label = "Play"
-		key.icon = "play"
 	case "mute_mic":
 		key.action = config.action_mute("mic")
-		key.label = "Mic"
-		key.icon = "mic"
 	case "ptt":
 		key.action = config.action_ptt("mic")
-		key.label = "Talk"
-		key.icon = "record"
 	case "mute":
 		key.action = config.action_mute("speaker")
-		key.label = "Sound"
-		key.icon = "mute"
 	case "page":
 		prof := app_profile(app)
 		target := ""
@@ -357,41 +358,23 @@ app_assign_builtin :: proc(app: ^App, kind: string) {
 			}
 		}
 		key.action = config.action_page(target)
-		key.label = "Page"
-		key.icon = "layers"
 	case "back":
 		key.action = config.action_back()
-		key.label = "Back"
-		key.icon = "back"
 	case "multi":
 		key.action = config.action_multi()
-		key.label = "Multi"
-		key.icon = "bolt"
 		app.selected_step = -1
 	case "set_var":
 		key.action = config.action_set_var("", "true", "set")
-		key.label = "Set Var"
-		key.icon = "sliders"
 	case "lock":
 		key.action = config.action_command(config.COMMAND_LOCK)
-		key.label = "Lock"
-		key.icon = "lock"
 	case "sleep":
 		key.action = config.action_command(config.COMMAND_SLEEP)
-		key.label = "Sleep"
-		key.icon = "moon"
 	case "logout":
 		key.action = config.action_command(config.COMMAND_LOGOUT)
-		key.label = "Log Out"
-		key.icon = "power"
 	case "screensaver":
 		key.action = config.action_command(config.COMMAND_SCREENSAVER)
-		key.label = "Screensaver"
-		key.icon = "monitor"
 	case "text":
 		key.action = config.action_text("")
-		key.label = "Type"
-		key.icon = "type"
 	case "profile":
 		target := ""
 		for prof in app.cfg.profiles {
@@ -401,13 +384,16 @@ app_assign_builtin :: proc(app: ^App, kind: string) {
 			}
 		}
 		key.action = config.action_profile(target)
-		key.label = "Profile"
-		key.icon = "layers"
 	case "none":
 		key.action = config.empty_action()
-		key.label = ""
-		key.icon = ""
 	}
+	// These assignments point at literals; the key no longer owns strings
+	// that an earlier clone or preset may have installed.
+	if info, ok := builtin_info(kind); ok {
+		key.label = info.label
+		key.icon = info.icon
+	}
+	config.key_mark_owned(key, false)
 	key.style = "icon_label"
 	key.steps = nil
 	app_finish_key_undo(app, key.index)
@@ -422,6 +408,7 @@ app_assign_plugin :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin_Actio
 	key.icon = a.icon
 	key.style = config.normalize_style(a.default_style)
 	key.steps = nil
+	config.key_mark_owned(key, false)
 	app_finish_key_undo(app, key.index)
 }
 

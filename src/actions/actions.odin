@@ -1132,6 +1132,17 @@ run_mute :: proc(target: string) -> bool {
 	return run_mute_cli(target)
 }
 
+// mute_state_cli_probe lets a background poller avoid the libpulse context,
+// which belongs to the UI thread. It uses only the desktop CLI fallbacks.
+mute_state_cli_probe :: proc(target: string) -> bool {
+	return mute_state_cli(target)
+}
+
+native_audio_available :: proc() -> bool {
+	c := detect_capabilities()
+	return c.volume == "libpulse" || pulse.connected()
+}
+
 mute_state :: proc(target: string) -> bool {
 	c := detect_capabilities()
 	if c.volume == "libpulse" || pulse.connected() {

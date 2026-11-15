@@ -367,7 +367,7 @@ ui_inspector :: proc(app: ^App) {
 	if ui_button(app, x + (w + 10) * 0.5, y, (w - 10) * 0.5, 36, "Clear key", "trash") {
 		idx := key.index
 		app_save_key_undo(app, idx)
-		key^ = config.empty_key(idx)
+		app_clear_live_key(key, idx)
 		app_finish_key_undo(app, idx)
 		app.key_step_idx[idx] = 0
 		app.selected_key_step = -1
@@ -445,8 +445,48 @@ app_step_default :: proc(app: ^App, kind: string) -> config.Action {
 	return config.empty_action()
 }
 
-app_remove_step :: proc(owner: ^config.Action, idx: int) {
+Step_Selection :: struct {
+	path:  string,
+	index: int,
+}
+
+app_step_collect_selections :: proc(app: ^App, action: ^config.Action, path: string, out: ^[dynamic]Step_Selection) {
+	if action == nil { return }
+	if index, ok := app.step_selections[uintptr(action)]; ok {
+		append(out, Step_Selection{path = strings.clone(path), index = index})
+	}
+	if action.kind == "multi" {
+		for &child, i in action.steps {
+			child_path := fmt.tprintf("%s/%d", path, i)
+			app_step_collect_selections(app, &child, child_path, out)
+		}
+	}
+}
+
+app_step_apply_selections :: proc(app: ^App, action: ^config.Action, path: string, selections: []Step_Selection) {
+	if action == nil { return }
+	for selection in selections {
+		if selection.path == path {
+			app_set_step_selection(app, action, selection.index)
+			break
+		}
+	}
+	if action.kind == "multi" {
+		for &child, i in action.steps {
+			child_path := fmt.tprintf("%s/%d", path, i)
+			app_step_apply_selections(app, &child, child_path, selections)
+		}
+	}
+}
+
+app_remove_step :: proc(app: ^App, owner: ^config.Action, idx: int) {
 	if owner == nil || idx < 0 || idx >= len(owner.steps) { return }
+	selections: [dynamic]Step_Selection
+	app_step_collect_selections(app, owner, "", &selections)
+	defer {
+		for selection in selections { if len(selection.path) > 0 { delete(selection.path) } }
+		delete(selections)
+	}
 	steps := make([]config.Action, len(owner.steps) - 1)
 	j := 0
 	for st, i in owner.steps {
@@ -455,13 +495,21 @@ app_remove_step :: proc(owner: ^config.Action, idx: int) {
 		j += 1
 	}
 	owner.steps = steps
+	app_step_apply_selections(app, owner, "", selections[:])
 }
 
-app_append_step :: proc(owner: ^config.Action, step: config.Action) {
+app_append_step :: proc(app: ^App, owner: ^config.Action, step: config.Action) {
+	selections: [dynamic]Step_Selection
+	app_step_collect_selections(app, owner, "", &selections)
+	defer {
+		for selection in selections { if len(selection.path) > 0 { delete(selection.path) } }
+		delete(selections)
+	}
 	steps := make([]config.Action, len(owner.steps) + 1)
 	copy(steps, owner.steps)
 	steps[len(owner.steps)] = step
 	owner.steps = steps
+	app_step_apply_selections(app, owner, "", selections[:])
 }
 
 app_multi_owner :: proc(app: ^App, key: ^config.Key) -> ^config.Action {
@@ -488,7 +536,7 @@ app_add_step :: proc(app: ^App, kind: string) {
 	app.multi_add_owner = nil
 	if owner == nil { return }
 	if owner.kind != "multi" { owner^ = config.action_multi() }
-	app_append_step(owner, app_step_default(app, kind))
+	app_append_step(app, owner, app_step_default(app, kind))
 	app_set_step_selection(app, owner, len(owner.steps) - 1)
 	app.selected_step = len(owner.steps) - 1
 	app_mark_dirty(app)
@@ -502,7 +550,7 @@ app_add_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin_Act
 	app.multi_add_owner = nil
 	if owner == nil { return }
 	if owner.kind != "multi" { owner^ = config.action_multi() }
-	app_append_step(owner, config.action_plugin(p.manifest.id, a.id))
+	app_append_step(app, owner, config.action_plugin(p.manifest.id, a.id))
 	app_set_step_selection(app, owner, len(owner.steps) - 1)
 	app.selected_step = len(owner.steps) - 1
 	app_mark_dirty(app)
@@ -793,7 +841,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			}
 			if ui_icon_button(app, x + w - 44, ry + 5, 26, "trash") {
 				app_commit_field(app)
-				app_remove_step(act, i)
+				app_remove_step(app, act, i)
 				if selected >= i { selected -= 1 }
 				app_set_step_selection(app, act, selected)
 				if !strings.contains(action_ctx, "#s") { app.selected_step = selected }

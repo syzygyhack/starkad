@@ -7,6 +7,8 @@ import "core:math"
 import "core:os"
 import "core:strconv"
 import "core:strings"
+import "core:sync"
+import "core:thread"
 import "core:time"
 import "core:sys/posix"
 import "vendor:sdl2"
@@ -122,6 +124,12 @@ App :: struct {
 	pending:        [dynamic]Pending_Action,
 	selected_step:  int,
 	step_selections: map[uintptr]int,
+	mute_worker:    ^thread.Thread,
+	mute_worker_stop: i32,
+	mute_cache_mutex: sync.Mutex,
+	mute_cache_mic: bool,
+	mute_cache_speaker: bool,
+	mute_cache_valid: bool,
 	nav_region:     Nav_Region,
 	palette_focus:  int,
 	palette_row_count: int,
@@ -711,6 +719,8 @@ app_swap_keys :: proc(app: ^App, a, b: int) {
 	if ka == nil || kb == nil { return }
 	ta := ka^
 	tb := kb^
+	owned_a := config.key_is_owned(ka)
+	owned_b := config.key_is_owned(kb)
 	ka.action = tb.action
 	ka.label = tb.label
 	ka.icon = tb.icon
@@ -743,6 +753,8 @@ app_swap_keys :: proc(app: ^App, a, b: int) {
 	kb.bg_on = ta.bg_on
 	kb.fg_on = ta.fg_on
 	kb.steps = ta.steps
+	config.key_mark_owned(ka, owned_b)
+	config.key_mark_owned(kb, owned_a)
 	app.key_step_idx[a] = 0
 	app.key_step_idx[b] = 0
 	app_mark_dirty(app)
@@ -942,6 +954,9 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 	app.undo_page = -1
 	app.palette_tab = .Actions
 	app.last_input = app_now()
+	if !app.diagnostic && !actions.native_audio_available() {
+		app.mute_worker = thread.create_and_start_with_data(rawptr(app), app_mute_worker, self_cleanup = false)
+	}
 
 	if sdl2.Init(sdl2.INIT_VIDEO) != 0 {
 		fmt.eprintln("starkad: SDL init failed:", sdl2.GetError())
@@ -1185,6 +1200,12 @@ app_shutdown :: proc(app: ^App) {
 	app_stop_state_commands(app)
 	if len(app.active_app) > 0 { delete(app.active_app) }
 	if len(app.active_instance) > 0 { delete(app.active_instance) }
+	if app.mute_worker != nil {
+		sync.atomic_store(&app.mute_worker_stop, 1)
+		thread.join(app.mute_worker)
+		thread.destroy(app.mute_worker)
+		app.mute_worker = nil
+	}
 	actions.shutdown_backends()
 	vars.destroy(&app.var_registry)
 	app_clear_key_undo(app)
@@ -2565,7 +2586,7 @@ app_delete_selected :: proc(app: ^App) {
 	n := 0
 	for &k in page.keys {
 		if app_is_selected(app, k.index) {
-			k = config.empty_key(k.index)
+			app_clear_live_key(&k, k.index)
 			n += 1
 		}
 	}
@@ -2604,7 +2625,7 @@ app_copy_key :: proc(app: ^App, cut: bool) {
 	if cut {
 		app_clear_key_undo(app)
 		for &k in page.keys {
-			if app_is_selected(app, k.index) { k = config.empty_key(k.index) }
+			if app_is_selected(app, k.index) { app_clear_live_key(&k, k.index) }
 		}
 		app_clear_selection(app)
 		app_reset_key_steps(app)
@@ -2616,14 +2637,22 @@ app_copy_key :: proc(app: ^App, cut: bool) {
 	}
 }
 
-// Replace one live key with a deep copy. The old live key is not freed: config
-// strings are allowed to be literals and are never ownership-tracked.
+app_clear_live_key :: proc(key: ^config.Key, index: int) {
+	if key == nil { return }
+	if config.key_is_owned(key) { config.destroy_key(key) }
+	key^ = config.empty_key(index)
+}
+
+// Replace one live key with a deep copy. Cloned live keys are tracked so a
+// later replacement can release the strings they own; borrowed config strings
+// are never freed.
 app_replace_key :: proc(app: ^App, target: int, src: config.Key) -> bool {
 	page := app_page(app)
 	if page == nil { return false }
 	key := config.find_key(page, target)
 	if key == nil { return false }
 	idx := key.index
+	if config.key_is_owned(key) { config.destroy_key(key) }
 	key^ = config.clone_key(src)
 	key.index = idx
 	if idx >= 0 && idx < 32 { app.key_step_idx[idx] = 0 }
@@ -2886,6 +2915,7 @@ app_paste_at :: proc(app: ^App, target: int) {
 			idx := dr * cols + dc
 			key := config.find_key(page, idx)
 			if key == nil { continue }
+			if config.key_is_owned(key) { config.destroy_key(key) }
 			key^ = config.clone_key(ck)
 			key.index = idx
 			if idx < 32 { app.selected_flags[idx] = true }
@@ -4150,7 +4180,37 @@ app_has_mute_actions :: proc(app: ^App) -> bool {
 	return false
 }
 
+@(private)
+app_mute_worker :: proc(data: rawptr) {
+	app := (^App)(data)
+	for sync.atomic_load(&app.mute_worker_stop) == 0 {
+		m := actions.mute_state_cli_probe("mic")
+		o := actions.mute_state_cli_probe("speaker")
+		sync.mutex_lock(&app.mute_cache_mutex)
+		app.mute_cache_mic = m
+		app.mute_cache_speaker = o
+		app.mute_cache_valid = true
+		sync.mutex_unlock(&app.mute_cache_mutex)
+		time.sleep(2 * time.Second)
+	}
+}
+
 app_poll_mute :: proc(app: ^App) {
+	if app.mute_worker != nil {
+		m: bool
+		o: bool
+		valid := false
+		sync.mutex_lock(&app.mute_cache_mutex)
+		m, o, valid = app.mute_cache_mic, app.mute_cache_speaker, app.mute_cache_valid
+		sync.mutex_unlock(&app.mute_cache_mutex)
+		if valid && (m != app.mute_mic || o != app.mute_speaker) {
+			app.mute_mic = m
+			app.mute_speaker = o
+			clear_key_textures(&app.cache)
+			if !app.screensaver { app_render_all_device(app) }
+		}
+		return
+	}
 	m := actions.mute_state("mic")
 	o := actions.mute_state("speaker")
 	if m != app.mute_mic || o != app.mute_speaker {
