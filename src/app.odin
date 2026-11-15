@@ -4385,6 +4385,16 @@ app_handle_device_events :: proc(app: ^App) {
 	}
 }
 
+@(private)
+app_action_has_mute :: proc(a: config.Action) -> bool {
+	if a.kind == "mute" || a.kind == "ptt" { return true }
+	if a.kind == "volume" && a.mode == "mute" { return true }
+	if a.kind == "multi" {
+		for st in a.steps { if app_action_has_mute(st) { return true } }
+	}
+	return false
+}
+
 app_has_mute_actions :: proc(app: ^App) -> bool {
 	for prof in app.cfg.profiles {
 		for pg in prof.pages {
@@ -4392,18 +4402,8 @@ app_has_mute_actions :: proc(app: ^App) -> bool {
 				if k.state_source == "mic" || k.state_source == "speaker" { return true }
 				if app_key_refs_var(&k, "mic.muted") || app_key_refs_var(&k, "speaker.muted") { return true }
 				if strings.contains(k.label, "{{mic.muted}}") || strings.contains(k.label, "{{speaker.muted}}") || strings.contains(k.label_on, "{{mic.muted}}") || strings.contains(k.label_on, "{{speaker.muted}}") { return true }
-				if k.action.kind == "mute" || k.action.kind == "ptt" { return true }
-				if k.action.kind == "volume" && k.action.mode == "mute" { return true }
-				if k.action.kind == "multi" {
-					for st in k.action.steps {
-						if st.kind == "mute" || st.kind == "ptt" { return true }
-						if st.kind == "volume" && st.mode == "mute" { return true }
-					}
-				}
-				for st in k.steps {
-					if st.action.kind == "mute" || st.action.kind == "ptt" { return true }
-					if st.action.kind == "volume" && st.action.mode == "mute" { return true }
-				}
+				if app_action_has_mute(k.action) { return true }
+				for st in k.steps { if app_action_has_mute(st.action) { return true } }
 			}
 		}
 	}

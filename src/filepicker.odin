@@ -141,7 +141,12 @@ app_start_file_picker :: proc(app: ^App, target: File_Picker_Target, mode: File_
 	}
 	fd := posix.FD(os.fd(r))
 	flags := posix.fcntl(fd, .GETFL)
-	_ = posix.fcntl(fd, .SETFL, flags | i32(posix.O_NONBLOCK))
+	if flags < 0 || posix.fcntl(fd, .SETFL, flags | i32(posix.O_NONBLOCK)) < 0 {
+		posix.close(fd)
+		_ = os.process_kill(process)
+		app_toast_error(app, "Could not start the file picker")
+		return
+	}
 	profile := app_profile(app)
 	page := app_page(app)
 	state := File_Picker_State{
