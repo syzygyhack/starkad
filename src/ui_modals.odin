@@ -895,16 +895,16 @@ ui_icon_picker_modal :: proc(app: ^App) {
 		}
 		draw_icon(&app.cache, name, bx + 10, by + 10, 18, active ? WHITE : TEXT_MUTED)
 		if ui_click(app, bx, by, cell, cell) {
-			if app.icon_picker_step { step.icon = name } else if app.icon_picker_on { key.icon_on = name } else { key.icon = name }
-			if key != nil { config.key_mark_owned(key, false) }
+			owned := key != nil && config.key_is_owned(key)
+			if app.icon_picker_step && step != nil { app_set_owned_string(app, &step.icon, name, owned) } else if app.icon_picker_on && key != nil { app_set_owned_string(app, &key.icon_on, name, owned) } else if key != nil { app_set_owned_string(app, &key.icon, name, owned) }
 			app_mark_dirty(app)
 			app.modal = .None
 			app.icon_picker_step = false
 		}
 	}
 	if ui_button(app, px + 24, py + ph - 54, 98, 34, "Default", "dot") {
-		if app.icon_picker_step && step != nil { step.icon = "" } else if app.icon_picker_on { key.icon_on = "" } else { key.icon = "" }
-		if key != nil { config.key_mark_owned(key, false) }
+		owned := key != nil && config.key_is_owned(key)
+		if app.icon_picker_step && step != nil { app_set_owned_string(app, &step.icon, "", owned) } else if app.icon_picker_on && key != nil { app_set_owned_string(app, &key.icon_on, "", owned) } else if key != nil { app_set_owned_string(app, &key.icon, "", owned) }
 		app_mark_dirty(app)
 		app.modal = .None
 		app.icon_picker_step = false

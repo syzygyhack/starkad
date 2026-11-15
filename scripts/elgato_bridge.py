@@ -1204,6 +1204,8 @@ class Bridge:
                 print(json.dumps({"type": "set_image", "context": ctx, "image": path}), flush=True)
             return
         if event == "setImage":
+            if ctx not in self.contexts:
+                return
             image = payload.get("image", "")
             try:
                 state = int(payload.get("state", 0) or 0)

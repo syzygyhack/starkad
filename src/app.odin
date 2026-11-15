@@ -730,46 +730,11 @@ app_swap_keys :: proc(app: ^App, a, b: int) {
 	ka := config.find_key(page, a)
 	kb := config.find_key(page, b)
 	if ka == nil || kb == nil { return }
-	ta := ka^
-	tb := kb^
-	owned_a := config.key_is_owned(ka)
-	owned_b := config.key_is_owned(kb)
-	ka.action = tb.action
-	ka.label = tb.label
-	ka.icon = tb.icon
-	ka.bg = tb.bg
-	ka.fg = tb.fg
-	ka.style = tb.style
-	ka.image = tb.image
-	ka.state_source = tb.state_source
-	ka.state_command = tb.state_command
-	ka.state_var = tb.state_var
-	ka.state_value = tb.state_value
-	ka.icon_on = tb.icon_on
-	ka.label_on = tb.label_on
-	ka.bg_on = tb.bg_on
-	ka.fg_on = tb.fg_on
-	ka.steps = tb.steps
-	kb.action = ta.action
-	kb.label = ta.label
-	kb.icon = ta.icon
-	kb.bg = ta.bg
-	kb.fg = ta.fg
-	kb.style = ta.style
-	kb.image = ta.image
-	kb.state_source = ta.state_source
-	kb.state_command = ta.state_command
-	kb.state_var = ta.state_var
-	kb.state_value = ta.state_value
-	kb.icon_on = ta.icon_on
-	kb.label_on = ta.label_on
-	kb.bg_on = ta.bg_on
-	kb.fg_on = ta.fg_on
-	kb.steps = ta.steps
-	config.key_mark_owned(ka, owned_b)
-	config.key_mark_owned(kb, owned_a)
-	app.key_step_idx[a] = 0
-	app.key_step_idx[b] = 0
+	ka^, kb^ = kb^, ka^
+	ka.index = a
+	kb.index = b
+	if a >= 0 && a < 32 { app.key_step_idx[a] = 0 }
+	if b >= 0 && b < 32 { app.key_step_idx[b] = 0 }
 	app_mark_dirty(app)
 	app_refresh(app, true)
 }
@@ -4028,6 +3993,18 @@ app_prune_active_contexts :: proc(app: ^App) {
 		ordered_remove(&app.active_ctx, i)
 		ordered_remove(&app.active_pid, i)
 		ordered_remove(&app.active_aid, i)
+	}
+}
+
+app_cancel_pending_key :: proc(app: ^App, key: ^config.Key) {
+	if key == nil { return }
+	prefix := app_context(app, key)
+	for i := len(app.pending) - 1; i >= 0; i -= 1 {
+		p := app.pending[i]
+		if p.key_index != key.index && !strings.has_prefix(p.ctx, prefix) { continue }
+		config.free_action(&p.action)
+		delete(p.ctx)
+		ordered_remove(&app.pending, i)
 	}
 }
 

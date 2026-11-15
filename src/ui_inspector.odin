@@ -532,6 +532,7 @@ app_remove_step :: proc(app: ^App, owner: ^config.Action, idx: int) {
 	if owner == nil || idx < 0 || idx >= len(owner.steps) { return }
 	app_commit_field(app)
 	app_apply_plugin_settings(app)
+	app_cancel_pending_key(app, app_selected_key(app))
 	selections: [dynamic]Step_Selection
 	app_step_collect_selections(app, owner, "", &selections)
 	defer {
@@ -613,7 +614,10 @@ app_add_plugin_step :: proc(app: ^App, p: ^plugins.Plugin, a: plugins.Plugin_Act
 	if owner == nil { owner = app_multi_owner(app, key) }
 	app.multi_add_owner = nil
 	if owner == nil { return }
-	if owner.kind != "multi" { owner^ = config.clone_action(config.action_multi()) }
+	if owner.kind != "multi" {
+		if app_action_is_owned(app, owner) { app_defer_action(app, owner^) }
+		owner^ = config.clone_action(config.action_multi())
+	}
 	app_apply_plugin_settings(app)
 	app_append_step(app, owner, config.clone_action(config.action_plugin(p.manifest.id, a.id)))
 	app_set_step_selection(app, owner, len(owner.steps) - 1)
@@ -686,6 +690,7 @@ app_move_key_step :: proc(app: ^App, key: ^config.Key, from, to: int) {
 	if from == to { return }
 	app_commit_field(app)
 	app_apply_plugin_settings(app)
+	app_cancel_pending_key(app, key)
 	tmp := key.steps[from]
 	key.steps[from] = key.steps[to]
 	key.steps[to] = tmp
@@ -699,6 +704,7 @@ app_remove_key_step :: proc(app: ^App, key: ^config.Key, idx: int) {
 	if key == nil || idx < 0 || idx >= len(key.steps) { return }
 	app_commit_field(app)
 	app_apply_plugin_settings(app)
+	app_cancel_pending_key(app, key)
 	removed := key.steps[idx]
 	app_action_clear_owner(app, &key.steps[idx].action)
 	owned := config.key_is_owned(key)
