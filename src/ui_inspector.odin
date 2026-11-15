@@ -767,6 +767,7 @@ app_add_trigger :: proc(app: ^App) {
 app_delete_trigger :: proc(app: ^App, idx: int) {
 	if idx < 0 || idx >= len(app.cfg.triggers) { return }
 	if app.focus != .None { app_commit_field(app) }
+	app_cancel_pending_prefix(app, fmt.tprintf("trigger/%d/%s", idx, app.cfg.triggers[idx].id))
 	triggers := make([]config.Trigger, len(app.cfg.triggers) - 1)
 	j := 0
 	for t, i in app.cfg.triggers {

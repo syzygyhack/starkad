@@ -119,13 +119,22 @@ config_serialized_ok :: proc(cfg: Config) -> bool {
 // must restart Starkad: the in-memory Config is not mutated underneath the UI.
 restore_schema_ok :: proc(cfg: ^Config) -> bool {
 	if len(cfg.profiles) == 0 { return false }
+	profiles := make(map[string]bool)
+	defer delete(profiles)
 	for profile in cfg.profiles {
-		if len(profile.id) == 0 || len(profile.pages) == 0 { return false }
+		if len(profile.id) == 0 || len(profile.pages) == 0 || profile.id in profiles { return false }
+		profiles[profile.id] = true
+		pages := make(map[string]bool)
+		defer delete(pages)
 		for page in profile.pages {
-			if len(page.id) == 0 { return false }
+			if len(page.id) == 0 || page.id in pages { return false }
+			pages[page.id] = true
 			if len(page.keys) > 32 { return false }
+			keys := make(map[int]bool)
+			defer delete(keys)
 			for key in page.keys {
-				if key.index < 0 || key.index >= 32 { return false }
+				if key.index < 0 || key.index >= 32 || key.index in keys { return false }
+				keys[key.index] = true
 				if len(key.steps) > 16 { return false }
 			}
 		}

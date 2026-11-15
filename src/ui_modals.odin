@@ -795,6 +795,7 @@ app_delete_profile :: proc(app: ^App, idx: int) {
 	app_clear_key_undo(app)
 	if len(app.cfg.profiles) <= 1 || idx < 0 || idx >= len(app.cfg.profiles) { return }
 	deleted_id := app.cfg.profiles[idx].id
+	app_cancel_pending_prefix(app, fmt.tprintf("%s/", deleted_id))
 	profiles := make([]config.Profile, len(app.cfg.profiles) - 1)
 	j := 0
 	for p, i in app.cfg.profiles {
@@ -840,6 +841,7 @@ app_delete_page :: proc(app: ^App, idx: int) {
 		j += 1
 	}
 	app_stop_state_commands(app)
+	app_cancel_pending_prefix(app, fmt.tprintf("%s/%s/", prof.id, deleted_id))
 	prof.pages = pages
 	if app.page_idx >= len(pages) { app.page_idx = len(pages) - 1 }
 	app_reset_key_steps(app)

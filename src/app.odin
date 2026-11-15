@@ -4003,16 +4003,19 @@ app_prune_active_contexts :: proc(app: ^App) {
 	}
 }
 
-app_cancel_pending_key :: proc(app: ^App, key: ^config.Key) {
-	if key == nil { return }
-	prefix := app_context(app, key)
+app_cancel_pending_prefix :: proc(app: ^App, prefix: string) {
 	for i := len(app.pending) - 1; i >= 0; i -= 1 {
 		p := app.pending[i]
-		if p.ctx != prefix && !strings.has_prefix(p.ctx, fmt.tprintf("%s#", prefix)) { continue }
+		if p.ctx != prefix && !strings.has_prefix(p.ctx, fmt.tprintf("%s#", prefix)) && !strings.has_prefix(p.ctx, fmt.tprintf("%s/", prefix)) { continue }
 		config.free_action(&p.action)
 		delete(p.ctx)
 		ordered_remove(&app.pending, i)
 	}
+}
+
+app_cancel_pending_key :: proc(app: ^App, key: ^config.Key) {
+	if key == nil { return }
+	app_cancel_pending_prefix(app, app_context(app, key))
 }
 
 app_run_pending :: proc(app: ^App) {
