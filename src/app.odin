@@ -124,6 +124,8 @@ App :: struct {
 	pending:        [dynamic]Pending_Action,
 	deferred_actions: [dynamic]config.Action,
 	deferred_steps:   [dynamic]config.Key_Step,
+	deferred_action_slices: [dynamic][]config.Action,
+	deferred_step_slices:   [dynamic][]config.Key_Step,
 	selected_step:  int,
 	step_selections: map[uintptr]int,
 	mute_worker:    ^thread.Thread,
@@ -868,7 +870,8 @@ app_drag_release :: proc(app: ^App) {
 				key := app_selected_key(app)
 				if key != nil {
 					app_save_key_undo(app, key.index)
-					key.action = app.drag_payload
+					app_discard_key_payload(app, key)
+					key.action = config.clone_action(app.drag_payload)
 					key.steps = nil
 					key.label = strings.clone(app.drag_label)
 					key.icon = strings.clone(app.drag_icon)
@@ -1173,6 +1176,14 @@ app_defer_step :: proc(app: ^App, step: config.Key_Step) {
 	append(&app.deferred_steps, step)
 }
 
+app_defer_action_slice :: proc(app: ^App, steps: []config.Action) {
+	if steps != nil { append(&app.deferred_action_slices, steps) }
+}
+
+app_defer_step_slice :: proc(app: ^App, steps: []config.Key_Step) {
+	if steps != nil { append(&app.deferred_step_slices, steps) }
+}
+
 app_discard_key_payload :: proc(app: ^App, key: ^config.Key) {
 	if key == nil || !config.key_is_owned(key) { return }
 	if app.edit_action_owner == &key.action { app.edit_action_owner = nil }
@@ -1183,9 +1194,7 @@ app_discard_key_payload :: proc(app: ^App, key: ^config.Key) {
 	}
 	app_defer_action(app, key.action)
 	for &st in key.steps { app_defer_step(app, st) }
-	// Do not free the old backing here: the drawing code may still hold it for
-	// the remainder of this frame. The elements are owned copies and are freed
-	// after the frame.
+	app_defer_step_slice(app, key.steps)
 	key.steps = nil
 }
 
@@ -2670,6 +2679,10 @@ app_collect_garbage :: proc(app: ^App) {
 	clear(&app.deferred_actions)
 	for &st in app.deferred_steps { config.free_step(&st) }
 	clear(&app.deferred_steps)
+	for steps in app.deferred_action_slices { delete(steps) }
+	clear(&app.deferred_action_slices)
+	for steps in app.deferred_step_slices { delete(steps) }
+	clear(&app.deferred_step_slices)
 }
 
 app_refresh :: proc(app: ^App, resync: bool = false) {

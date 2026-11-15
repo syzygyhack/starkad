@@ -73,17 +73,22 @@ send_message :: proc(p: ^Plugin, msg: Host_Message) -> bool {
 	copy(buf, data)
 	buf[len(data)] = '\n'
 	sync.mutex_lock(&p.mutex)
-	defer sync.mutex_unlock(&p.mutex)
-	if p.stdin == nil || sync.atomic_load(&p.running) == 0 {
+	stdin := p.stdin
+	process := p.process
+	running := sync.atomic_load(&p.running) != 0
+	sync.mutex_unlock(&p.mutex)
+	if stdin == nil || !running {
 		return false
 	}
+	sync.mutex_lock(&p.write_mutex)
+	defer sync.mutex_unlock(&p.write_mutex)
 	// The pipe is nonblocking. Resume a short write while the plugin drains it;
 	// only retire the process after a bounded delivery deadline, so ordinary
 	// backpressure or a burst of large settings does not kill a healthy plugin.
 	remaining := buf
 	deadline := time.tick_now()
 	for len(remaining) > 0 {
-		n, werr := os.write(p.stdin, remaining)
+		n, werr := os.write(stdin, remaining)
 		if n > 0 {
 			remaining = remaining[n:]
 			if len(remaining) == 0 { return true }
@@ -96,11 +101,11 @@ send_message :: proc(p: ^Plugin, msg: Host_Message) -> bool {
 			}
 		}
 		if time.tick_since(deadline) > time.Second { break }
-		pfd := posix.pollfd{fd = posix.FD(os.fd(p.stdin)), events = {.OUT}}
+		pfd := posix.pollfd{fd = posix.FD(os.fd(stdin)), events = {.OUT}}
 		_ = posix.poll(&pfd, 1, 50)
 	}
 	sync.atomic_store(&p.running, 0)
-	_ = os.process_kill(p.process)
+	_ = os.process_kill(process)
 	return false
 }
 
@@ -407,9 +412,13 @@ handle_plugin_line :: proc(p: ^Plugin, line: string) {
 		image_consumed := false
 		defer { if new_image != nil && !image_consumed { delete(new_image) } }
 		if kind == "set_image" && len(msg.image) > 0 {
+			sync.mutex_lock(&p.mutex)
+			_, owned := p.contexts[msg.ctx]
+			sync.mutex_unlock(&p.mutex)
+			if !owned { return }
 			path := msg.image
 			if !strings.has_prefix(path, "/") { path = fmt.tprintf("%s/%s", p.dir, path) }
-			new_image, new_image_w, new_image_h, image_loaded = render.load_image(path)
+			new_image, new_image_w, new_image_h, image_loaded = render.load_image_limited(path, 256)
 		}
 		sync.mutex_lock(&p.mutex)
 		if _, owned := p.contexts[msg.ctx]; !owned {

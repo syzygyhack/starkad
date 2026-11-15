@@ -550,6 +550,7 @@ app_remove_step :: proc(app: ^App, owner: ^config.Action, idx: int) {
 	}
 	app_step_clear_selections(app, owner)
 	app_step_remap_after_remove(&selections, idx)
+	app_defer_action_slice(app, owner.steps)
 	owner.steps = steps
 	if owned { app_defer_action(app, removed) }
 	app_step_apply_selections(app, owner, "", selections[:])
@@ -566,6 +567,7 @@ app_append_step :: proc(app: ^App, owner: ^config.Action, step: config.Action) {
 	copy(steps, owner.steps)
 	steps[len(owner.steps)] = step
 	app_step_clear_selections(app, owner)
+	app_defer_action_slice(app, owner.steps)
 	owner.steps = steps
 	app_step_apply_selections(app, owner, "", selections[:])
 }
@@ -707,6 +709,7 @@ app_remove_key_step :: proc(app: ^App, key: ^config.Key, idx: int) {
 		steps[j] = st
 		j += 1
 	}
+	app_defer_step_slice(app, key.steps)
 	key.steps = steps
 	if owned { app_defer_step(app, removed) }
 	if app.selected_key_step >= idx { app.selected_key_step -= 1 }

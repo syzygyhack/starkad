@@ -82,7 +82,7 @@ main :: proc() {
 		sum := 0
 		for px in icon_canvas.px { sum += int(px) }
 		render.canvas_destroy(&icon_canvas)
-		if sum == 0 || sum == fallback_sum {
+		if sum == 0 || sum == fallback_sum || sum == 48 * 48 * 255 {
 			fmt.eprintln("FAIL: icon has no unique visible output:", name)
 			os.exit(1)
 		}
