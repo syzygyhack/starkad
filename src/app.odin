@@ -1736,11 +1736,9 @@ app_poll_state_command :: proc(app: ^App, key: ^config.Key) -> bool {
 			return false
 		}
 		if app_now() - app.state_started[i] > 3.0 {
+			was_on := app.key_states[i]
 			app_reap_state_command(app, i)
-			if app.key_states[i] {
-				app.key_states[i] = false
-				return true
-			}
+			if was_on { return true }
 		}
 		return false
 	}
@@ -2647,8 +2645,8 @@ app_apply_plugin_settings :: proc(app: ^App) {
 	for &t, ti in app.cfg.triggers {
 		base := fmt.tprintf("trigger/%d/%s", ti, t.id)
 		for u in updates {
-			for &a in t.actions {
-				app_apply_plugin_update(app, &a, base, u)
+			for &a, ai in t.actions {
+				app_apply_plugin_update(app, &a, fmt.tprintf("%s/%d", base, ai), u)
 			}
 		}
 	}
@@ -4470,7 +4468,7 @@ app_trigger_condition :: proc(app: ^App, t: ^config.Trigger) -> bool {
 app_release_active_prefix :: proc(app: ^App, prefix: string) {
 	if app.plugins == nil { return }
 	for i := len(app.active_ctx) - 1; i >= 0; i -= 1 {
-		if app.active_ctx[i] != prefix && !strings.has_prefix(app.active_ctx[i], fmt.tprintf("%s#", prefix)) { continue }
+		if app.active_ctx[i] != prefix && !strings.has_prefix(app.active_ctx[i], fmt.tprintf("%s#", prefix)) && !strings.has_prefix(app.active_ctx[i], fmt.tprintf("%s/", prefix)) { continue }
 		plugins.plugin_deactivate(app.plugins, app.active_pid[i], app.active_ctx[i])
 		plugins.plugin_clear_display(app.plugins, app.active_ctx[i])
 		delete(app.active_ctx[i])
@@ -4487,13 +4485,14 @@ app_fire_trigger :: proc(app: ^App, t: ^config.Trigger, index: int) {
 	// Trigger actions are not page keys: activate their plugin contexts first
 	// so willAppear/context registration exists before key_down is sent.
 	app_release_active_prefix(app, ctx)
-	for &a in t.actions {
+	for &a, ai in t.actions {
 		if a.kind == "ptt" {
 			app_toast_error(app, "Push-to-talk cannot run from a trigger")
 			continue
 		}
-		app_activate_plugin_action(app, &a, ctx)
-		app_execute_ctx(app, a, ctx, -1)
+		actx := fmt.tprintf("%s/%d", ctx, ai)
+		app_activate_plugin_action(app, &a, actx)
+		app_execute_ctx(app, a, actx, -1)
 	}
 }
 

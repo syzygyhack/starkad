@@ -74,7 +74,7 @@ ui_action_palette :: proc(app: ^App) {
 	search_y := add_mode ? py + 80 : py + 120
 	ui_text_field(app, .Search, px + 24, search_y, pw - 48, 36, "", is_presets ? "Search presets" : "Search actions")
 	draw_icon(&app.cache, "search", px + pw - 48, search_y + 10, 16, TEXT_DIM)
-	query := strings.to_lower(string(app.text_buf[:]))
+	query := strings.to_lower(string(app.text_buf[:]), context.temp_allocator)
 	list_top := add_mode ? py + 126 : py + 166
 	list_bottom := py + ph - 16
 	draw_clip(app.renderer, px + 16, list_top, pw - 32, list_bottom - list_top)
