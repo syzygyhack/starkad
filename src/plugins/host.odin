@@ -330,13 +330,21 @@ start_plugin :: proc(p: ^Plugin) -> bool {
 	p.pgid_valid = grouped
 	fd := posix.FD(os.fd(stdin_w))
 	flags := posix.fcntl(fd, .GETFL)
-	_ = posix.fcntl(fd, .SETFL, flags | i32(posix.O_NONBLOCK))
+	if posix.fcntl(fd, .SETFL, flags | i32(posix.O_NONBLOCK)) < 0 {
+		_ = os.close(stdin_w); _ = os.close(stdout_r); _ = os.process_kill(process)
+		return false
+	}
 	// Ask for a pipe large enough that a valid <=1 MiB host message is a
 	// single write; otherwise a short write looks like a dead plugin.
 	_ = posix.fcntl(fd, posix.FCNTL_Cmd(1031), 1024 * 1024) // F_SETPIPE_SZ
 	out_fd := posix.FD(os.fd(stdout_r))
 	out_flags := posix.fcntl(out_fd, .GETFL)
-	_ = posix.fcntl(out_fd, .SETFL, out_flags | i32(posix.O_NONBLOCK))
+	if posix.fcntl(out_fd, .SETFL, out_flags | i32(posix.O_NONBLOCK)) < 0 {
+		_ = os.close(p.stdin); p.stdin = nil
+		_ = os.close(p.stdout); p.stdout = nil
+		_ = os.process_kill(process)
+		return false
+	}
 	sync.mutex_lock(&p.mutex)
 	if len(p.last_error) > 0 { delete(p.last_error); p.last_error = "" }
 	p.started_at = now_seconds()

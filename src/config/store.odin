@@ -373,6 +373,13 @@ load_config :: proc() -> (Config, bool) {
 	}
 	cfg: Config
 	jerr := json.unmarshal(data, &cfg)
+	if jerr == nil && !restore_schema_ok(&cfg) {
+		fmt.eprintln("starkad: config has an invalid key/page schema")
+		_ = backup_invalid_config(path)
+		cfg = default_config()
+		normalize_config(&cfg)
+		return cfg, false
+	}
 	if jerr != nil {
 		fmt.eprintln("starkad: invalid config JSON:", jerr)
 		_ = backup_invalid_config(path)
