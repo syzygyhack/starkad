@@ -385,6 +385,12 @@ ui_selftest :: proc(app: ^App) -> bool {
 	for c in icon_checks {
 		check(app_action_icon(c.action) == c.icon, fmt.tprintf("builtin icon %s", c.action.kind), &pass, &fail)
 	}
+	for b in BUILTINS {
+		if b.kind == "command" || b.kind == "mute" { continue }
+		a := app_step_default(app, b.kind)
+		check(app_action_name(a) == b.name, fmt.tprintf("builtin name %s", b.kind), &pass, &fail)
+		check(app_action_icon(a) == b.icon, fmt.tprintf("builtin metadata icon %s", b.kind), &pass, &fail)
+	}
 
 	// Nested Multi Actions flatten into one deadline-ordered queue. The outer
 	// action after the nested sequence must not run before its delayed child.
@@ -955,6 +961,21 @@ ui_selftest :: proc(app: ^App) -> bool {
 	append(&app.text_buf, '7', '0', '0')
 	app_commit_field(app)
 	check(app.cfg.triggers[0].interval_ms == 700 && app.trigger_next[0] == 0, "hold field stores milliseconds", &pass, &fail)
+
+	// Second pass: the live owned-config paths, not the borrowed fixture above.
+	app.cfg = config.clone_config(app.cfg)
+	app.cfg.triggers = make([]config.Trigger, 1)
+	app.cfg.triggers[0] = config.Trigger{id = strings.clone("owned-trigger"), name = strings.clone("Owned"), event = strings.clone("interval"), actions = make([]config.Action, 1)}
+	app.cfg.triggers[0].actions[0] = config.clone_action(config.action_none())
+	app.selected_trigger = 0
+	app_set_owned_string(app, &app.cfg.triggers[0].event, "key_hold", true)
+	app_delete_trigger(app, 0)
+	check(len(app.cfg.triggers) == 0, "owned trigger event change and delete", &pass, &fail)
+	owned := config.clone_key(config.empty_key(0))
+	owned.label = strings.clone("owned")
+	check(app_replace_key(app, 0, owned), "owned key replacement", &pass, &fail)
+	config.destroy_key(&owned)
+	if k := config.find_key(app_page(app), 0); k != nil { check(config.key_is_owned(k), "replacement key is owned", &pass, &fail) }
 
 	app.modal = old_modal
 

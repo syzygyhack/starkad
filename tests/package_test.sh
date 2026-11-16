@@ -11,6 +11,7 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 pkg="$tmp/$(basename "$archive" .tar.gz)"
 tar -xzf "$archive" -C "$tmp"
 [ -x "$pkg/bin/starkad" ]
+[ "$("$pkg/bin/starkad" --version)" = "$(printf '%s' "$(basename "$archive" .tar.gz)" | sed 's/^starkad-//; s/-linux-.*$//')" ]
 [ -f "$pkg/share/starkad/assets/fonts/Inter-Regular.ttf" ]
 [ -f "$pkg/share/starkad/README.md" ]
 [ -f "$pkg/share/starkad/LICENSE" ]

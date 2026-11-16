@@ -3,13 +3,16 @@
 #   ./starkad-<version>/bin/starkad
 # No root install is required.
 set -eu
-version="${STARKAD_VERSION:-0.2.0-beta2}"
+version="${STARKAD_VERSION:-}"
 arch="${STARKAD_ARCH:-$(uname -m 2>/dev/null || echo unknown)}"
 root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$root"
 
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
   ./build.sh
+fi
+if [ -z "$version" ]; then
+  version="$(./starkad --version)"
 fi
 
 stage_root="${TMPDIR:-/tmp}/starkad-package.$$"

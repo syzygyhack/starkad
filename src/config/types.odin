@@ -278,9 +278,10 @@ free_action :: proc(a: ^Action) {
 	a^ = Action{}
 }
 
-// destroy_key frees a key produced by clone_key. Do not call this on keys
-// loaded from config that may contain string literals; config strings are
-// intentionally never freed by the live app.
+// destroy_key frees a key produced by clone_key or by clone_config. Loaded
+// config keys are owned by construction and may be destroyed. Do not call this
+// on borrowed fixture/preset keys whose fields point at literals; check
+// key_is_owned first.
 replace_owned :: proc(dst: ^string, value: string, owned: bool) {
 	if owned && len(dst^) > 0 { delete(dst^) }
 	dst^ = strings.clone(value)

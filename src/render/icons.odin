@@ -228,7 +228,6 @@ ic_ellipse :: proc(ic: ^IconCanvas, cx, cy, rx, ry, width: f32, filled: bool) {
 	}
 }
 
-@(private)
 KNOWN_ICONS := [?]string{
 	"terminal", "globe", "folder", "calculator", "lock", "power", "volume",
 	"volume_down", "mute", "mic", "mic_off", "prev", "play", "pause", "next",

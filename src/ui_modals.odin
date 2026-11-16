@@ -39,7 +39,7 @@ BUILTINS := [?]Builtin_Info{
 	{"screensaver", "Screensaver", "Screensaver", "monitor", "Activate the desktop screensaver"},
 	{"page", "Switch Page", "Page", "layers", "Jump to another page"},
 	{"back", "Back", "Back", "back", "Return to the previous page"},
-	{"none", "Unassigned", "", "", "Leave this key empty"},
+	{"none", "Unassigned", "", "dot", "Leave this key empty"},
 }
 
 builtin_info :: proc(kind: string) -> (Builtin_Info, bool) {
@@ -866,7 +866,8 @@ ui_icon_picker_modal :: proc(app: ^App) {
 	if app.icon_picker_step && step == nil { app.icon_picker_step = false }
 	draw_panel(&app.cache, 0, 0, f32(app.width), f32(app.height), 0, render.Color{0, 0, 0, 160}, render.Color{0, 0, 0, 160})
 	pw: f32 = 520
-	ph: f32 = 380
+	picker_rows := (len(render.KNOWN_ICONS) - 2 + 9) / 10
+	ph: f32 = max(380, 86 + f32(picker_rows) * 44 + 56)
 	px := (f32(app.width) - pw) * 0.5
 	py := (f32(app.height) - ph) * 0.5
 	draw_shadow(&app.cache, px, py, pw, ph, 18, 140)
@@ -878,17 +879,15 @@ ui_icon_picker_modal :: proc(app: ^App) {
 		app.modal = .None
 		app.icon_picker_step = false
 	}
-	icons := []string{
-		"terminal", "globe", "folder", "calculator", "lock", "power", "volume", "volume_down", "mute", "mic",
-		"mic_off", "prev", "play", "pause", "next", "stop", "record", "clock", "cpu", "music",
-		"camera", "moon", "sun", "monitor", "bolt", "layers", "puzzle", "settings", "grid", "plus",
-		"back", "chevron_right", "chevron_down", "search", "close", "check", "refresh", "trash", "external", "keyboard",
-		"type", "sliders", "info", "home", "star", "shield", "battery", "wifi", "dot",
-	}
+	icons := render.KNOWN_ICONS[:]
 	cell: f32 = 38
 	gap: f32 = 6
 	cols := 10
-	for name, i in icons {
+	drawn := 0
+	for name in icons {
+		if name == "empty" { continue }
+		i := drawn
+		drawn += 1
 		col := i % cols
 		row := i / cols
 		bx := px + 24 + f32(col) * (cell + gap)
@@ -1080,8 +1079,11 @@ ui_triggers_modal :: proc(app: ^App) {
 		for e, i in events { if e == t.event { eidx = i } }
 		ne := ui_segmented(app, rx, yy, rw, 30, []string{"Interval", "Variable", "Focus", "Deck", "Hold", "Double"}, eidx)
 		if ne != eidx {
-			t.event = events[ne]
-			if t.event != "var_change" { t.variable = ""; t.value = "" }
+			app_set_owned_string(app, &t.event, events[ne], true)
+			if t.event != "var_change" {
+				app_set_owned_string(app, &t.variable, "", true)
+				app_set_owned_string(app, &t.value, "", true)
+			}
 			if t.event == "key_hold" {
 				if t.interval_ms < 250 || t.interval_ms > 10000 { t.interval_ms = 600 }
 			} else if t.event == "interval" {

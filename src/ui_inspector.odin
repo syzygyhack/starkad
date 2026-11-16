@@ -892,7 +892,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 				bx := x + f32(col) * bw
 				by := yy + f32(row) * 36
 				if ui_button(app, bx, by, bw - 6, 32, page.name, "layers", page.id == act.page_id) {
-					act.page_id = strings.clone(page.id)
+					app_set_owned_string(app, &act.page_id, page.id, app_action_is_owned(app, act))
 					app_mark_dirty(app)
 				}
 			}
@@ -908,7 +908,7 @@ ui_action_fields :: proc(app: ^App, key: ^config.Key, x, y, w: f32, owner: ^conf
 			bx := x + f32(col) * (bw + 8)
 			by := yy + f32(row) * 40
 			if ui_button(app, bx, by, bw, 34, prof.name, "layers", prof.id == act.profile_id) {
-				act.profile_id = strings.clone(prof.id)
+				app_set_owned_string(app, &act.profile_id, prof.id, app_action_is_owned(app, act))
 				app_mark_dirty(app)
 			}
 		}

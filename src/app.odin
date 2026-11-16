@@ -2815,9 +2815,9 @@ app_clear_live_key :: proc(app: ^App, key: ^config.Key, index: int) {
 	if index >= 0 && index < 32 { app.key_step_idx[index] = 0 }
 }
 
-// Replace one live key with a deep copy. Cloned live keys are tracked so a
-// later replacement can release the strings they own; borrowed config strings
-// are never freed.
+// Replace one live key with a deep copy. Live config keys are owned by
+// construction; the replacement only destroys the current key when it carries
+// the owned marker, so borrowed fixture/preset keys are left intact.
 app_replace_key :: proc(app: ^App, target: int, src: config.Key) -> bool {
 	page := app_page(app)
 	if page == nil { return false }
@@ -4088,24 +4088,10 @@ app_builtin_command_icon :: proc(command: string) -> string {
 }
 
 app_action_name :: proc(a: config.Action) -> string {
-	switch a.kind {
-	case "command": return app_builtin_command_name(a.command)
-	case "open":    return "Open App / URL"
-	case "hotkey":  return "Hotkey"
-	case "volume":  return "Volume Control"
-	case "media":   return "Media Control"
-	case "mute":    return a.target == "mic" ? "Mic Mute" : "Mute Speaker"
-	case "ptt":     return a.target == "mic" ? "Push to Talk (Mic)" : "Push to Talk (Output)"
-	case "page":    return "Switch Page"
-	case "back":    return "Back"
-	case "profile": return "Switch Profile"
-	case "text":    return "Type Text"
-	case "plugin":  return "Plugin Action"
-	case "multi":   return "Multi Action"
-	case "set_var": return "Set Variable"
-	case "none":    return "Unassigned"
-	}
-	return "Action"
+	if a.kind == "command" { return app_builtin_command_name(a.command) }
+	if a.kind == "mute" { return a.target == "mic" ? "Mic Mute" : "Mute Speaker" }
+	if info, ok := builtin_info(a.kind); ok { return info.name }
+	return a.kind == "plugin" ? "Plugin Action" : "Action"
 }
 
 app_action_icon_state :: proc(app: ^App, a: config.Action) -> string {
@@ -4120,23 +4106,11 @@ app_action_icon_state :: proc(app: ^App, a: config.Action) -> string {
 }
 
 app_action_icon :: proc(a: config.Action) -> string {
-	switch a.kind {
-	case "command": return app_builtin_command_icon(a.command)
-	case "open":    return "external"
-	case "hotkey":  return "keyboard"
-	case "volume":  return "volume"
-	case "media":   return "play"
-	case "mute":    return a.target == "mic" ? "mic" : "mute"
-	case "ptt":     return "record"
-	case "page":    return "layers"
-	case "back":    return "back"
-	case "profile": return "layers"
-	case "text":    return "type"
-	case "multi":   return "bolt"
-	case "set_var": return "sliders"
-	case "plugin":  return "puzzle"
-	}
-	return "dot"
+	if a.kind == "command" { return app_builtin_command_icon(a.command) }
+	if a.kind == "mute" { return a.target == "mic" ? "mic" : "mute" }
+	if a.kind == "ptt" { return "record" }
+	if info, ok := builtin_info(a.kind); ok { return info.icon }
+	return a.kind == "plugin" ? "puzzle" : "dot"
 }
 
 app_sync_focus :: proc(app: ^App) {
@@ -5008,10 +4982,10 @@ app_apply_profile_bundle :: proc(app: ^App, b: bundle.Profile_Bundle) -> bool {
 	old_profiles := app.cfg.profiles
 	old_active := app.cfg.active_profile
 	app.cfg.profiles = profiles
-	app.cfg.active_profile = strings.clone(new_prof.id)
+	app_set_owned_string(app, &app.cfg.active_profile, new_prof.id, true)
 	if !config.config_serialized_ok(app.cfg) {
 		app.cfg.profiles = old_profiles
-		app.cfg.active_profile = old_active
+		app.cfg.active_profile = strings.clone(old_active)
 		for &page in new_prof.pages { app_free_import_page(&page) }
 		if len(new_prof.pages) > 0 { delete(new_prof.pages) }
 		if len(new_prof.id) > 0 { delete(new_prof.id) }

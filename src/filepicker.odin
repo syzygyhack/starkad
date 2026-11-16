@@ -180,7 +180,7 @@ app_apply_file_picker_path :: proc(app: ^App, path: string) {
 	if len(path) == 0 { return }
 	switch app.file_picker.target {
 	case .Screen_Source:
-		app.cfg.settings.screensaver_source = strings.clone(path)
+		app_set_owned_string(app, &app.cfg.settings.screensaver_source, path, true)
 		app_screen_validate_source(app)
 		app.config_dirty = true
 		app.save_at = app_now() + 0.4
