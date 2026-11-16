@@ -601,12 +601,7 @@ send_key :: proc(display: ^xlib.Display, name: string, press: bool) -> bool {
 }
 
 run_hotkey :: proc(combo: string) -> bool {
-	trimmed := strings.trim_space(combo)
-	if len(trimmed) == 0 || strings.has_suffix(trimmed, "+") {
-		set_input_error("hotkey has no key")
-		return false
-	}
-	return spawn_text_job(combo, false, true)
+	return run_hotkey_sync(combo)
 }
 
 run_hotkey_sync :: proc(combo: string) -> bool {
