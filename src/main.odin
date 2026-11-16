@@ -147,6 +147,12 @@ ui_selftest :: proc(app: ^App) -> bool {
 	click(app, insp_x + 20, app.test_button_y + 18)
 	check(len(app.toast_msg) > 0, "test action produced feedback", &pass, &fail)
 
+	// Owned-key edits and destruction (the live config path).
+	owned_key := config.clone_key(config.empty_key(0))
+	app_set_owned_string(app, &owned_key.label, "owned-label", config.key_is_owned(&owned_key))
+	check(owned_key.label == "owned-label" && config.key_is_owned(&owned_key), "owned field edit", &pass, &fail)
+	config.destroy_key(&owned_key)
+
 	// Multi-action execution: two steps, first immediate, second delayed.
 	key.action = config.action_multi()
 	key.action.steps = make([]config.Action, 2)
@@ -1564,7 +1570,7 @@ main :: proc() {
 					combo = strings.concatenate({combo, name})
 					target := app.edit_action_owner != nil ? app.edit_action_owner : app_edit_action_ptr(&app, app_selected_key(&app))
 					if target != nil {
-						target.hotkey = strings.clone(combo)
+						app_set_owned_string(&app, &target.hotkey, combo, app_action_is_owned(&app, target))
 						app_mark_dirty(&app)
 						app_toast(&app, fmt.tprintf("Hotkey: %s", combo))
 					}

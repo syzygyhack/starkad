@@ -174,7 +174,7 @@ ui_inspector :: proc(app: ^App) {
 	current_style := app_parse_style(key.style)
 	new_style := ui_style_picker(app, x, y, w, current_style, key.icon)
 	if new_style != current_style {
-		key.style = strings.clone(app_style_name(new_style))
+		app_set_owned_string(app, &key.style, app_style_name(new_style), config.key_is_owned(key))
 		app_mark_dirty(app)
 	}
 	y += 64
@@ -192,7 +192,7 @@ ui_inspector :: proc(app: ^App) {
 		bx := x + f32(col) * (state_bw + 6)
 		by := y + f32(row) * 34
 		if ui_button(app, bx, by, state_bw, 30, p.label, "", p.id == key.state_source) {
-			key.state_source = strings.clone(p.id)
+			app_set_owned_string(app, &key.state_source, p.id, config.key_is_owned(key))
 			app_stop_state_commands(app)
 			clear(&app.key_states)
 			app.state_poll_at = 0
@@ -265,7 +265,7 @@ ui_inspector :: proc(app: ^App) {
 		top, bottom := render.preset_gradient(name)
 		draw_panel(&app.cache, bx, by, 33, 22, 6, top, bottom, key.bg == name ? WHITE : render.Color{255, 255, 255, 36})
 		if ui_click(app, bx, by, 33, 22) {
-			key.bg = strings.clone(name)
+			app_set_owned_string(app, &key.bg, name, config.key_is_owned(key))
 			app_mark_dirty(app)
 		}
 	}
@@ -337,7 +337,7 @@ ui_inspector :: proc(app: ^App) {
 			step_style := app_parse_style(len(st.style) > 0 ? st.style : key.style)
 			new_step_style := ui_style_picker(app, x, y, w, step_style, len(st.icon) > 0 ? st.icon : key.icon)
 			if new_step_style != step_style {
-				st.style = strings.clone(app_style_name(new_step_style))
+				app_set_owned_string(app, &st.style, app_style_name(new_step_style), config.key_is_owned(key))
 				app_mark_dirty(app)
 			}
 			y += 64
@@ -796,7 +796,10 @@ app_set_trigger_action :: proc(app: ^App, a: config.Action) {
 	if app.selected_trigger < 0 || app.selected_trigger >= len(app.cfg.triggers) { return }
 	t := &app.cfg.triggers[app.selected_trigger]
 	app_cancel_pending_prefix(app, fmt.tprintf("trigger/%d/%s", app.selected_trigger, t.id))
-	if len(t.actions) == 0 { t.actions = make([]config.Action, 1) }
+	if len(t.actions) == 0 { t.actions = make([]config.Action, 1) } else {
+		if app.edit_action_owner == &t.actions[0] { app.edit_action_owner = nil }
+		app_defer_action(app, t.actions[0])
+	}
 	t.actions[0] = config.clone_action(a)
 	app_mark_dirty(app)
 }

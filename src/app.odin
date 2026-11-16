@@ -978,7 +978,7 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 	if !diagnostic && len(cfg.settings.plugin_dir) == 0 {
 		user_plugins := app_user_plugin_dir(root)
 		if seed_user_plugins(root, user_plugins) {
-			cfg.settings.plugin_dir = strings.clone(user_plugins)
+			app_set_owned_string(app, &cfg.settings.plugin_dir, user_plugins, true)
 			app.config_dirty = true
 		}
 	}
@@ -1359,7 +1359,7 @@ app_migrate_app_matches :: proc(app: ^App) {
 		if prof.app_match_migrated { continue }
 		ident := app_resolve_identity(prof.app_match)
 		if ident.resolved && app_identity_matches(prof.app_match, &ident, false) {
-			prof.app_match = strings.clone(ident.canonical)
+			app_set_owned_string(app, &prof.app_match, ident.canonical, true)
 			prof.app_match_legacy = false
 		} else {
 			// Keep an unresolved substring as a visible legacy pattern.
@@ -1457,7 +1457,7 @@ app_try_device :: proc(app: ^App) {
 	plugins.set_device_geometry(dev.model.cols, dev.model.rows)
 	plugins.set_device_sdk_type(device.sdk_type(dev.model.pid))
 	if len(dev.info.serial) > 0 && app.cfg.settings.device_serial != dev.info.serial {
-		app.cfg.settings.device_serial = strings.clone(dev.info.serial)
+		app_set_owned_string(app, &app.cfg.settings.device_serial, dev.info.serial, true)
 		app.config_dirty = true
 		app.save_at = app_now() + 0.6
 	}
@@ -1483,7 +1483,7 @@ app_remember_profile :: proc(app: ^App) {
 	if app.profile_idx < 0 || app.profile_idx >= len(app.cfg.profiles) { return }
 	id := app.cfg.profiles[app.profile_idx].id
 	if app.cfg.active_profile != id {
-		app.cfg.active_profile = strings.clone(id)
+		app_set_owned_string(app, &app.cfg.active_profile, id, true)
 		app_mark_dirty(app)
 	}
 }
@@ -1861,7 +1861,7 @@ app_edit_action_ptr :: proc(app: ^App, key: ^config.Key) -> ^config.Action {
 	if app == nil { return nil }
 	if (app.modal == .Triggers || app.trigger_step_mode) && app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
 		t := &app.cfg.triggers[app.selected_trigger]
-		if len(t.actions) == 0 { t.actions = make([]config.Action, 1); t.actions[0] = config.empty_action() }
+		if len(t.actions) == 0 { t.actions = make([]config.Action, 1); t.actions[0] = config.clone_action(config.empty_action()) }
 		a := &t.actions[0]
 		if a.kind == "multi" {
 			idx := app_step_selection(app, a)
@@ -5232,7 +5232,7 @@ app_commit_field :: proc(app: ^App) {
 		if step_target != nil { app_set_owned_string(app, &step_target.bg, value, key_owned) }
 	case .Trigger_Name:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
-			app.cfg.triggers[app.selected_trigger].name = strings.clone(value)
+			app_set_owned_string(app, &app.cfg.triggers[app.selected_trigger].name, value, true)
 		}
 	case .Trigger_Key:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
@@ -5282,37 +5282,35 @@ app_commit_field :: proc(app: ^App) {
 			if len(trimmed) > 0 && !vars.valid_name(trimmed) {
 				app_toast(app, "Variable names may use letters, digits, _ or -")
 			} else {
-				app.cfg.triggers[app.selected_trigger].variable = strings.clone(trimmed)
+				app_set_owned_string(app, &app.cfg.triggers[app.selected_trigger].variable, trimmed, true)
 			}
 			app_reset_trigger_runtime(app)
 		}
 	case .Trigger_Value:
 		if app.selected_trigger >= 0 && app.selected_trigger < len(app.cfg.triggers) {
-			app.cfg.triggers[app.selected_trigger].value = strings.clone(value)
+			app_set_owned_string(app, &app.cfg.triggers[app.selected_trigger].value, value, true)
 		}
 	case .Bundle_Path:
 		app.bundle_path = strings.clone(value)
 	case .Command:
-		if target != nil { app_set_owned_string(app, &target.command, value, key_owned && app.selected_trigger < 0) }
+		if target != nil { app_set_owned_string(app, &target.command, value, app_action_is_owned(app, target)) }
 	case .Hotkey:
-		if target != nil { app_set_owned_string(app, &target.hotkey, value, key_owned && app.selected_trigger < 0) }
+		if target != nil { app_set_owned_string(app, &target.hotkey, value, app_action_is_owned(app, target)) }
 	case .Target:
-		if target != nil { app_set_owned_string(app, &target.target, value, key_owned && app.selected_trigger < 0) }
+		if target != nil { app_set_owned_string(app, &target.target, value, app_action_is_owned(app, target)) }
 	case .Text:
-		if target != nil { app_set_owned_string(app, &target.text, value, key_owned && app.selected_trigger < 0) }
+		if target != nil { app_set_owned_string(app, &target.text, value, app_action_is_owned(app, target)) }
 	case .Page_Name:
-		if page != nil { page.name = strings.clone(value) }
+		if page != nil { app_set_owned_string(app, &page.name, value, true) }
 	case .Key_Image:
 		if key != nil { _ = app_set_key_image(app, key, value) }
 	case .Profile_Name:
 		prof := app_profile(app)
-		if prof != nil {
-			prof.name = strings.clone(value)
-		}
+		if prof != nil { app_set_owned_string(app, &prof.name, value, true) }
 	case .App_Match:
 		prof := app_profile(app)
 		if prof != nil {
-			prof.app_match = strings.clone(value)
+			app_set_owned_string(app, &prof.app_match, value, true)
 			prof.app_match_legacy = false
 			prof.app_match_migrated = true
 		}
@@ -5345,7 +5343,7 @@ app_commit_field :: proc(app: ^App) {
 			}
 		}
 	case .Screen_Source:
-		app.cfg.settings.screensaver_source = strings.clone(value)
+		app_set_owned_string(app, &app.cfg.settings.screensaver_source, value, true)
 		app_screen_validate_source(app)
 	case .Plugin_URL:
 		if len(app.install_url) > 0 { delete(app.install_url) }
@@ -5354,7 +5352,7 @@ app_commit_field :: proc(app: ^App) {
 		if value == app.plugin_dir {
 			break
 		}
-		app.cfg.settings.plugin_dir = strings.clone(value)
+		app_set_owned_string(app, &app.cfg.settings.plugin_dir, value, true)
 		if len(value) == 0 {
 			app.plugin_dir = strings.clone(fmt.tprintf("%s/plugins", app.root))
 		} else {
