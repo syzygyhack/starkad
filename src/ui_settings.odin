@@ -114,7 +114,7 @@ ui_settings_general :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		draw_panel(&app.cache, bx, y, 38, 26, 7, col, render.color_brighten(col, -0.2), selected_swatch ? WHITE : render.Color{0, 0, 0, 60})
 		if selected_swatch { draw_icon(&app.cache, "check", bx + 12, y + 6, 14, swatch_on_color(col)) }
 		if ui_click(app, bx, y, 38, 26) {
-			app.cfg.settings.accent = c
+			app_set_owned_string(app, &app.cfg.settings.accent, c, true)
 			app.accent = col
 			app.config_dirty = true
 			app.save_at = app_now() + 0.4
@@ -278,7 +278,7 @@ ui_settings_screensaver :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	if mode == "video" { mode_idx = 3 }
 	next_mode, mode_next := ui_settings_segment_row(app, "MODE", ix, iy, iw, modes, mode_idx)
 	if next_mode != mode_idx {
-		app.cfg.settings.screensaver_mode = mode_values[next_mode]
+		app_set_owned_string(app, &app.cfg.settings.screensaver_mode, mode_values[next_mode], true)
 		app.config_dirty = true
 		app.save_at = app_now() + 0.4
 		app_screen_validate_source(app)
@@ -301,7 +301,7 @@ ui_settings_screensaver :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		if app.cfg.settings.screensaver_fit == "stretch" { fit_idx = 2 }
 		next_fit, fit_next := ui_settings_segment_row(app, "FIT", ix, iy, iw, fits, fit_idx)
 		if next_fit != fit_idx {
-			app.cfg.settings.screensaver_fit = fit_values[next_fit]
+			app_set_owned_string(app, &app.cfg.settings.screensaver_fit, fit_values[next_fit], true)
 			app.config_dirty = true
 			app.save_at = app_now() + 0.4
 		}
@@ -312,7 +312,7 @@ ui_settings_screensaver :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		align_idx := app.cfg.settings.screensaver_align == "bezel" ? 1 : 0
 		next_align, align_next := ui_settings_segment_row(app, "ALIGNMENT", ix, iy, iw, aligns, align_idx)
 		if next_align != align_idx {
-			app.cfg.settings.screensaver_align = align_values[next_align]
+			app_set_owned_string(app, &app.cfg.settings.screensaver_align, align_values[next_align], true)
 			app.config_dirty = true
 			app.save_at = app_now() + 0.4
 		}

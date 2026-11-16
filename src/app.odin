@@ -938,7 +938,7 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 	app.undo_page = -1
 	app.palette_tab = .Actions
 	app.last_input = app_now()
-	if !app.diagnostic && !actions.native_audio_available() {
+	if !app.diagnostic {
 		app.mute_worker = thread.create_and_start_with_data(rawptr(app), app_mute_worker, self_cleanup = false)
 	}
 	if !app.diagnostic {
@@ -4734,6 +4734,7 @@ app_export_page_obj :: proc(app: ^App, page: ^config.Page) -> bool {
 	if len(path) == 0 { app_toast(app, "Enter an export path in Settings"); return false }
 	if !app_export_path_ok(app, path) { return false }
 	b := bundle.make_page(page)
+	defer bundle.destroy_page(&b)
 	if ok, why := bundle.validate(&b); !ok {
 		app_toast_error(app, fmt.tprintf("Export rejected: %s", why))
 		return false
@@ -4760,7 +4761,7 @@ app_export_profile_obj :: proc(app: ^App, prof: ^config.Profile) -> bool {
 	if len(path) == 0 { app_toast(app, "Enter an export path in Settings"); return false }
 	if !app_export_path_ok(app, path) { return false }
 	b := bundle.make_profile(prof)
-	defer delete(b.pages)
+	defer bundle.destroy_profile(&b)
 	if ok, why := bundle.validate_profile(&b); !ok {
 		app_toast_error(app, fmt.tprintf("Export rejected: %s", why))
 		return false

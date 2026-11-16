@@ -765,29 +765,34 @@ ui_delete_profile_modal :: proc(app: ^App) {
 	}
 }
 
-app_clear_navigation_action :: proc(a: ^config.Action, kind, deleted_id: string, owned: bool) -> bool {
+app_clear_navigation_action :: proc(app: ^App, a: ^config.Action, kind, deleted_id: string, owned: bool) -> bool {
 	if a == nil { return false }
 	if a.kind == kind {
 		if (kind == "page" && a.page_id == deleted_id) || (kind == "profile" && a.profile_id == deleted_id) {
-			a^ = owned ? config.clone_action(config.empty_action()) : config.empty_action()
+			old := a^
+			a^ = config.clone_action(config.empty_action())
+			if owned {
+				app_action_clear_owner(app, &old)
+				app_defer_action(app, old)
+			}
 			return true
 		}
 	}
 	changed := false
 	if a.kind == "multi" {
 		for &step in a.steps {
-			if app_clear_navigation_action(&step, kind, deleted_id, owned) { changed = true }
+			if app_clear_navigation_action(app, &step, kind, deleted_id, owned) { changed = true }
 		}
 	}
 	return changed
 }
 
-app_clear_navigation_key :: proc(k: ^config.Key, kind, deleted_id: string) {
+app_clear_navigation_key :: proc(app: ^App, k: ^config.Key, kind, deleted_id: string) {
 	if k == nil { return }
 	owned := config.key_is_owned(k)
-	changed := app_clear_navigation_action(&k.action, kind, deleted_id, owned)
+	_ = app_clear_navigation_action(app, &k.action, kind, deleted_id, owned)
 	for &step in k.steps {
-		if app_clear_navigation_action(&step.action, kind, deleted_id, owned) { changed = true }
+		_ = app_clear_navigation_action(app, &step.action, kind, deleted_id, owned)
 	}
 }
 
@@ -810,9 +815,13 @@ app_delete_profile :: proc(app: ^App, idx: int) {
 	for &p in app.cfg.profiles {
 		for &pg in p.pages {
 			for &k in pg.keys {
-				app_clear_navigation_key(&k, "profile", deleted_id)
+				app_clear_navigation_key(app, &k, "profile", deleted_id)
 			}
 		}
+	}
+	for &t in app.cfg.triggers {
+		owned := app_action_is_owned(app, &t.actions[0])
+		for &a in t.actions { _ = app_clear_navigation_action(app, &a, "profile", deleted_id, owned) }
 	}
 	app.profile_idx = clamp(idx, 0, len(app.cfg.profiles) - 1)
 	app.page_idx = 0
@@ -833,8 +842,12 @@ app_delete_page :: proc(app: ^App, idx: int) {
 	removed_page := prof.pages[idx]
 	for &pg in prof.pages {
 		for &k in pg.keys {
-			app_clear_navigation_key(&k, "page", deleted_id)
+			app_clear_navigation_key(app, &k, "page", deleted_id)
 		}
+	}
+	for &t in app.cfg.triggers {
+		owned := len(t.actions) > 0 && app_action_is_owned(app, &t.actions[0])
+		for &a in t.actions { _ = app_clear_navigation_action(app, &a, "page", deleted_id, owned) }
 	}
 	app_clear_key_undo(app)
 	pages := make([]config.Page, len(prof.pages) - 1)
@@ -866,7 +879,7 @@ ui_icon_picker_modal :: proc(app: ^App) {
 	if app.icon_picker_step && step == nil { app.icon_picker_step = false }
 	draw_panel(&app.cache, 0, 0, f32(app.width), f32(app.height), 0, render.Color{0, 0, 0, 160}, render.Color{0, 0, 0, 160})
 	pw: f32 = 520
-	picker_rows := (len(render.KNOWN_ICONS) - 2 + 9) / 10
+	picker_rows := (len(render.KNOWN_ICONS) - 1 + 9) / 10
 	ph: f32 = max(380, 86 + f32(picker_rows) * 44 + 56)
 	px := (f32(app.width) - pw) * 0.5
 	py := (f32(app.height) - ph) * 0.5

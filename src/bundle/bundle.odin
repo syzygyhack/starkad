@@ -17,15 +17,36 @@ Page_Bundle :: struct {
 	keys:      []config.Key `json:"keys"`,
 }
 
+sanitize_export_action :: proc(a: ^config.Action, depth: int) {
+	if depth > 8 { return }
+	a.page_id = ""
+	a.profile_id = ""
+	if a.kind == "multi" {
+		for &step in a.steps { sanitize_export_action(&step, depth + 1) }
+	}
+}
+
 make_page :: proc(page: ^config.Page) -> Page_Bundle {
+	keys := make([]config.Key, len(page.keys))
+	for &key, i in page.keys {
+		keys[i] = config.clone_key(key)
+		sanitize_export_action(&keys[i].action, 0)
+		for &st in keys[i].steps { sanitize_export_action(&st.action, 0) }
+	}
 	return Page_Bundle{
 		format = FORMAT,
 		version = VERSION,
 		kind = "page",
 		name = page.name,
 		app_match = page.app_match,
-		keys = page.keys,
+		keys = keys,
 	}
+}
+
+destroy_page :: proc(p: ^Page_Bundle) {
+	for &key in p.keys { config.destroy_key(&key) }
+	delete(p.keys)
+	p.keys = nil
 }
 
 encode :: proc(p: Page_Bundle) -> ([]u8, bool) {
@@ -151,6 +172,12 @@ make_profile :: proc(p: ^config.Profile) -> Profile_Bundle {
 	pages := make([]Page_Bundle, len(p.pages))
 	for &page, i in p.pages { pages[i] = make_page(&page) }
 	return Profile_Bundle{format = FORMAT, version = VERSION, kind = "profile", name = p.name, app_match = p.app_match, pages = pages}
+}
+
+destroy_profile :: proc(p: ^Profile_Bundle) {
+	for &page in p.pages { destroy_page(&page) }
+	delete(p.pages)
+	p.pages = nil
 }
 
 encode_profile :: proc(p: Profile_Bundle) -> ([]u8, bool) {

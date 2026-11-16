@@ -20,6 +20,7 @@ main :: proc() {
 	keys[1].action = config.action_media("play_pause")
 	page := config.Page{id = "local", name = "Exported", keys = keys}
 	b := bundle.make_page(&page)
+	defer bundle.destroy_page(&b)
 	data, ok := bundle.encode(b)
 	check(ok && len(data) > 0, "encode page")
 	back, why, ok2 := bundle.decode(data)
@@ -92,6 +93,7 @@ main :: proc() {
 	// Profile bundles carry pages; every page uses the same portability rules.
 	prof := config.Profile{id = "local-prof", name = "Profile", app_match = "com.example.App", pages = []config.Page{page}}
 	pb := bundle.make_profile(&prof)
+	defer bundle.destroy_profile(&pb)
 	pdata, pok := bundle.encode_profile(pb)
 	check(pok && len(pdata) > 0, "encode profile")
 	pback, pwhy, pok2 := bundle.decode_profile(pdata)
@@ -108,6 +110,12 @@ main :: proc() {
 	bad_prof.pages[0].keys[0].image = "../escape.png"
 	pok3, _ := bundle.validate_profile(&bad_prof)
 	check(!pok3, "profile rejects image traversal")
+
+	stock := config.default_config()
+	stock_bundle := bundle.make_page(&stock.profiles[0].pages[0])
+	stock_ok, stock_why := bundle.validate(&stock_bundle)
+	check(stock_ok && len(stock_why) == 0, "stock profile page exports")
+	bundle.destroy_page(&stock_bundle)
 
 	check(len(why) == 0, "valid decode has no reason")
 

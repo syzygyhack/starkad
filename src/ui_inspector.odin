@@ -785,6 +785,13 @@ app_delete_trigger :: proc(app: ^App, idx: int) {
 		j += 1
 	}
 	app.cfg.triggers = triggers
+	app.recording = false
+	for &a in removed.actions {
+		app_action_clear_owner(app, &a)
+		app_defer_action(app, a)
+	}
+	delete(removed.actions)
+	removed.actions = nil
 	config.free_trigger(&removed)
 	app.selected_trigger = len(triggers) > 0 ? min(idx, len(triggers) - 1) : -1
 	app.trigger_edit_scroll = 0

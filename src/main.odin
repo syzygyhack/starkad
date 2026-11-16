@@ -767,7 +767,7 @@ ui_selftest :: proc(app: ^App) -> bool {
 	if profile_check := app_profile(app); profile_check != nil {
 		clean_prof := config.Profile{name = "Selftest profile", pages = []config.Page{clean_page}}
 		pb := bundle.make_profile(&clean_prof)
-		defer delete(pb.pages)
+		defer bundle.destroy_profile(&pb)
 		pdata, pok := bundle.encode_profile(pb)
 		check(pok, "profile bundle encodes", &pass, &fail)
 		if pok {

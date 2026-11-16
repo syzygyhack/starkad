@@ -146,14 +146,13 @@ ensure_page_keys :: proc(page: ^Page, count: int) {
 	if !need && len(page.keys) == target {
 		return
 	}
-	owned_old := false
-	for &k in page.keys { if key_is_owned(&k) { owned_old = true; break } }
 	keys := make([]Key, target)
 	for i in 0 ..< target {
 		keys[i] = clone_key(empty_key(i))
 	}
 	for k in page.keys {
 		if k.index >= 0 && k.index < target {
+			if key_is_owned(&keys[k.index]) { destroy_key(&keys[k.index]) }
 			keys[k.index] = k
 		}
 	}
