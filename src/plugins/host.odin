@@ -510,7 +510,7 @@ handle_plugin_line :: proc(p: ^Plugin, line: string) {
 		}
 		sync.mutex_unlock(&p.mutex)
 		if p.host != nil {
-			sync.atomic_store(&p.host.dirty, 1)
+			plugin_mark_dirty(p.host)
 		}
 	} else if kind == "set_settings" {
 		if len(msg.settings_json) > 64 * 1024 { return }
@@ -533,7 +533,7 @@ handle_plugin_line :: proc(p: ^Plugin, line: string) {
 		}
 		sync.mutex_unlock(&p.mutex)
 		if p.host != nil {
-			sync.atomic_store(&p.host.dirty, 1)
+			plugin_mark_dirty(p.host)
 		}
 	}
 }
@@ -951,7 +951,7 @@ plugin_revive :: proc(p: ^Plugin) -> bool {
 	}
 	delete(entries)
 	if p.host != nil {
-		sync.atomic_store(&p.host.dirty, 1)
+		plugin_mark_dirty(p.host)
 	}
 	return true
 }
@@ -968,7 +968,15 @@ plugin_display :: proc(host: ^Plugin_Host, ctx: string) -> (Plugin_Display, bool
 	return {}, false
 }
 
+plugin_mark_dirty :: proc(host: ^Plugin_Host) {
+	sync.mutex_lock(&host.dirty_mutex)
+	sync.atomic_store(&host.dirty, 1)
+	sync.mutex_unlock(&host.dirty_mutex)
+}
+
 plugin_take_dirty :: proc(host: ^Plugin_Host) -> bool {
+	sync.mutex_lock(&host.dirty_mutex)
+	defer sync.mutex_unlock(&host.dirty_mutex)
 	if sync.atomic_load(&host.dirty) != 0 {
 		sync.atomic_store(&host.dirty, 0)
 		return true
@@ -990,7 +998,7 @@ plugin_stop_all :: proc(host: ^Plugin_Host) {
 		}
 		plugin_request_stop(p)
 	}
-	time.sleep(100 * time.Millisecond)
+	time.sleep(2200 * time.Millisecond)
 	for p in host.plugins {
 		plugin_finish_stop(p)
 		if p.thread != nil {

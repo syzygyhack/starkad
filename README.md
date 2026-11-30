@@ -158,7 +158,8 @@ tests/               hardware-free regression probes
 - [`docs/BETA.md`](docs/BETA.md): packaged release, validation checklist, bug reports.
 - [`docs/REFERENCE.md`](docs/REFERENCE.md): operator reference, plugin contract and contributor notes.
 - [`roadmap.md`](roadmap.md): open beta work, code-quality debt and v2 direction.
+- [`SECURITY.md`](SECURITY.md): private vulnerability reporting and scope.
 
 `plan.md` and the older planning and research files are kept in git history but are no longer maintained as documentation.
 
-Starkad is released under the MIT License. See [`LICENSE`](LICENSE). Bundled third-party assets keep their own licenses. The Inter font is under the SIL Open Font License 1.1 (see `assets/fonts/README.md`), and the bundled Elgato sample plugin keeps its MIT copyright notice in its source.
+Starkad is released under the MIT License. See [`LICENSE`](LICENSE). Bundled third-party assets keep their own licenses; see [`THIRD_PARTY.md`](THIRD_PARTY.md). The Inter font is under the SIL Open Font License 1.1 (see `assets/fonts/README.md`), and the bundled Elgato sample plugin keeps its MIT copyright notice in its source.

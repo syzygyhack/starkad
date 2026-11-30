@@ -23,16 +23,17 @@ mkdir -p "$pkg/bin" "$pkg/share/starkad" \
   "$pkg/share/icons/hicolor/scalable/apps" "$pkg/udev"
 
 install -m 755 starkad "$pkg/bin/starkad"
-cp -a assets "$pkg/share/starkad/assets"
-cp -a plugins "$pkg/share/starkad/plugins"
+# Ship only tracked release inputs, never stray local plugins, secrets or assets.
+git ls-files -z -- assets plugins docs extensions | tar --null -T - -cf - | tar -xf - -C "$pkg/share/starkad"
 find "$pkg/share/starkad/plugins" -type d -name __pycache__ -prune -exec rm -rf {} +
 find "$pkg/share/starkad/plugins" -name '*.pyc' -delete
-cp -a docs "$pkg/share/starkad/docs"
 install -m 644 roadmap.md "$pkg/share/starkad/roadmap.md"
-cp -a extensions "$pkg/share/starkad/extensions"
 install -m 644 README.md "$pkg/share/starkad/README.md"
 install -m 644 LICENSE "$pkg/LICENSE"
+install -m 644 THIRD_PARTY.md "$pkg/THIRD_PARTY.md"
 install -m 644 LICENSE "$pkg/share/starkad/LICENSE"
+install -m 644 THIRD_PARTY.md "$pkg/share/starkad/THIRD_PARTY.md"
+install -m 644 SECURITY.md "$pkg/share/starkad/SECURITY.md"
 install -d "$pkg/share/starkad/scripts"
 install -m 755 scripts/elgato_bridge.py "$pkg/share/starkad/scripts/elgato_bridge.py"
 install -m 755 scripts/starkad_inspector.py "$pkg/share/starkad/scripts/starkad_inspector.py"

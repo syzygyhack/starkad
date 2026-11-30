@@ -26,6 +26,7 @@ import mimetypes
 import os
 import posixpath
 import re
+import re
 import secrets
 import select
 import shutil
@@ -372,6 +373,9 @@ class Bridge:
         self.plugin_dir = os.path.abspath(plugin_dir)
         self.manifest = self._load_manifest()
         self.plugin_uuid = self.manifest.get("UUID") or "com.starkad.plugin"
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", str(self.plugin_uuid)) or self.plugin_uuid in (".", ".."):
+            log("invalid plugin UUID; using fallback")
+            self.plugin_uuid = "com.starkad.plugin"
         self.register_event = "registerPlugin"
         self.port = None
         self.conn = None
@@ -425,7 +429,13 @@ class Bridge:
 
     def _code_path(self):
         code = self.manifest.get("CodePathLin") or self.manifest.get("CodePath") or ""
-        return os.path.join(self.plugin_dir, code)
+        candidate = os.path.realpath(os.path.join(self.plugin_dir, code))
+        try:
+            if os.path.commonpath([candidate, self.plugin_dir]) != self.plugin_dir:
+                return ""
+        except ValueError:
+            return ""
+        return candidate
 
     def _globals_path(self):
         return os.path.join(CONFIG_DIR, f"elgato_global_{self.plugin_uuid}.json")

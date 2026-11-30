@@ -59,6 +59,7 @@ App :: struct {
 	plugin_dir:     string,
 	install_process: os.Process,
 	install_running: bool,
+	install_confirm_url: string,
 	install_pgid: bool,
 	install_started: f64,
 	profile_idx:    int,
@@ -1284,6 +1285,7 @@ app_shutdown :: proc(app: ^App) {
 		app.install_started = 0
 		app.install_process = os.Process{}
 	}
+	if len(app.install_confirm_url) > 0 { delete(app.install_confirm_url); app.install_confirm_url = "" }
 	if app.tray_started {
 		_ = os.process_kill(app.tray_process)
 		app.tray_started = false
@@ -5327,6 +5329,7 @@ app_commit_field :: proc(app: ^App) {
 	case .Plugin_URL:
 		if len(app.install_url) > 0 { delete(app.install_url) }
 		app.install_url = strings.clone(value)
+		if len(app.install_confirm_url) > 0 { delete(app.install_confirm_url); app.install_confirm_url = "" }
 	case .Plugin_Dir:
 		if value == app.plugin_dir {
 			break

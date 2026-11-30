@@ -268,6 +268,7 @@ Plugin_Host :: struct {
 	plugins: [dynamic]^Plugin,
 	dir:     string,
 	dirty:   i32,
+	dirty_mutex: sync.Mutex,
 	mutex:   sync.Mutex,
 }
 
@@ -406,6 +407,41 @@ plugin_find_action :: proc(p: ^Plugin, action_id: string) -> (Plugin_Action_Info
 // destroy_host stops the plugin processes and releases the host record.
 // Plugin-internal maps are left to process teardown; this removes the
 // per-reload host allocation and plugin records without risking a use-after-free.
+@(private)
+free_manifest :: proc(m: ^Plugin_Manifest) {
+	if len(m.id) > 0 { delete(m.id) }
+	if len(m.name) > 0 { delete(m.name) }
+	if len(m.version) > 0 { delete(m.version) }
+	if len(m.author) > 0 { delete(m.author) }
+	if len(m.description) > 0 { delete(m.description) }
+	if len(m.property_inspector) > 0 { delete(m.property_inspector) }
+	for &c in m.command { if len(c) > 0 { delete(c) } }
+	delete(m.command)
+	for &a in m.actions {
+		if len(a.id) > 0 { delete(a.id) }
+		if len(a.name) > 0 { delete(a.name) }
+		if len(a.icon) > 0 { delete(a.icon) }
+		if len(a.description) > 0 { delete(a.description) }
+		if len(a.default_style) > 0 { delete(a.default_style) }
+		if len(a.property_inspector) > 0 { delete(a.property_inspector) }
+	}
+	delete(m.actions)
+	for &pr in m.presets {
+		if len(pr.id) > 0 { delete(pr.id) }
+		if len(pr.name) > 0 { delete(pr.name) }
+		if len(pr.description) > 0 { delete(pr.description) }
+		if len(pr.icon) > 0 { delete(pr.icon) }
+		if len(pr.label) > 0 { delete(pr.label) }
+		if len(pr.style) > 0 { delete(pr.style) }
+		if len(pr.bg) > 0 { delete(pr.bg) }
+		if len(pr.fg) > 0 { delete(pr.fg) }
+		if len(pr.action) > 0 { delete(pr.action) }
+		if len(pr.settings_json) > 0 { delete(pr.settings_json) }
+	}
+	delete(m.presets)
+	m^ = Plugin_Manifest{}
+}
+
 destroy_host :: proc(host: ^Plugin_Host) {
 	if host == nil { return }
 	plugin_stop_all(host)
@@ -452,6 +488,7 @@ destroy_host :: proc(host: ^Plugin_Host) {
 		delete(p.garbage)
 		if len(p.dir) > 0 { delete(p.dir) }
 		if len(p.last_error) > 0 { delete(p.last_error) }
+		free_manifest(&p.manifest)
 		free(p)
 	}
 	delete(host.plugins)

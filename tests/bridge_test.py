@@ -10,12 +10,15 @@ import base64
 import json
 import os
 import importlib.util
+import queue
+import shutil
 import select
 import socket
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 
@@ -32,13 +35,20 @@ def fail(msg):
 
 
 def read_events(proc, deadline):
+    if not hasattr(proc, "_event_queue"):
+        proc._event_queue = queue.Queue()
+        def pump():
+            for line in proc.stdout:
+                proc._event_queue.put(line)
+            proc._event_queue.put(None)
+        threading.Thread(target=pump, daemon=True).start()
     events = []
     while time.time() < deadline:
-        ready, _, _ = select.select([proc.stdout], [], [], 0.2)
-        if not ready:
+        try:
+            line = proc._event_queue.get(timeout=min(0.2, max(0.0, deadline - time.time())))
+        except queue.Empty:
             continue
-        line = proc.stdout.readline()
-        if not line:
+        if line is None:
             break
         try:
             events.append(json.loads(line))
@@ -96,6 +106,29 @@ def check_manifest_compat():
             fail(f"device geometry/type ignored: {bridge.device_cols}x{bridge.device_rows} type {bridge.device_type}")
     finally:
         import shutil
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def check_manifest_escape():
+    spec = importlib.util.spec_from_file_location("elgato_bridge", BRIDGE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    root = tempfile.mkdtemp(prefix="starkad-bridge-escape-")
+    old_config, old_cache = mod.CONFIG_DIR, mod.CACHE_DIR
+    mod.CONFIG_DIR = os.path.join(root, "config")
+    mod.CACHE_DIR = os.path.join(root, "cache")
+    os.makedirs(mod.CONFIG_DIR, exist_ok=True)
+    os.makedirs(mod.CACHE_DIR, exist_ok=True)
+    try:
+        with open(os.path.join(root, "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump({"UUID": "../../escape", "CodePath": "../outside.js"}, f)
+        bridge = mod.Bridge(root)
+        if bridge.plugin_uuid != "com.starkad.plugin":
+            fail("unsafe plugin UUID was accepted")
+        if bridge._code_path():
+            fail("plugin CodePath escaped the plugin directory")
+    finally:
+        mod.CONFIG_DIR, mod.CACHE_DIR = old_config, old_cache
         shutil.rmtree(root, ignore_errors=True)
 
 
@@ -229,6 +262,7 @@ def check_inspector():
 def main():
     check_frame_limit()
     check_manifest_compat()
+    check_manifest_escape()
     check_inspector()
     if not os.path.exists(os.path.join(PLUGIN, "manifest.json")):
         print("bridge_test: hello-world plugin not installed, skipping")

@@ -83,7 +83,9 @@ main :: proc() {
 	check(!ok && len(missing.frames) == 0, "missing source rejected")
 
 	// Static PNG load and deterministic slide ordering.
-	dir := "/tmp/starkad-saver-test"
+	tmp_base := os.get_env("TMPDIR", context.temp_allocator)
+	if len(tmp_base) == 0 { tmp_base = "/tmp" }
+	dir := fmt.tprintf("%s/starkad-saver-test-%d", tmp_base, os.get_pid())
 	_ = os.remove_all(dir)
 	_ = os.make_directory_all(dir)
 	one := render.canvas_init(1, 1)
@@ -95,11 +97,11 @@ main :: proc() {
 	render.canvas_destroy(&one)
 	check(png != nil, "test PNG encoded")
 	if png != nil {
-		_ = os.write_entire_file_from_bytes("/tmp/starkad-saver-test/b.png", png)
-		_ = os.write_entire_file_from_bytes("/tmp/starkad-saver-test/a.png", png)
+		_ = os.write_entire_file_from_bytes(fmt.tprintf("%s/b.png", dir), png)
+		_ = os.write_entire_file_from_bytes(fmt.tprintf("%s/a.png", dir), png)
 		delete(png)
 	}
-	still, still_ok := saver.load("/tmp/starkad-saver-test/a.png")
+	still, still_ok := saver.load(fmt.tprintf("%s/a.png", dir))
 	check(still_ok && len(still.frames) == 1 && !still.animated, "static image loaded")
 	if still_ok { saver.destroy(&still) }
 	slides := saver.load_slides(dir)
@@ -125,9 +127,9 @@ main :: proc() {
 			d := saver.compose(src, 1, 8, 6, .Cover)
 			check(d.w == 8 && d.h == 6, "GIF frame composes")
 			render.canvas_destroy(&d)
-			still, still_ok := saver.load(path, false)
-			check(still_ok && !still.animated && len(still.frames) == 1, "GIF still path uses first frame")
-			if still_ok { saver.destroy(&still) }
+			still2, still2_ok := saver.load(path, false)
+			check(still2_ok && !still2.animated && len(still2.frames) == 1, "GIF still path uses first frame")
+			if still2_ok { saver.destroy(&still2) }
 		}
 		saver.destroy(&src)
 	}

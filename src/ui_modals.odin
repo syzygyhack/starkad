@@ -421,20 +421,26 @@ ui_plugins_modal :: proc(app: ^App) {
 	}
 	ui_text_field(app, .Plugin_URL, px + 24, py + 82, pw - 210, 32, app.install_url, "Git URL, .streamDeckPlugin or local folder")
 	install_enabled := len(strings.trim_space(app.install_url)) > 0
+	install_confirmed := len(app.install_confirm_url) > 0 && app.install_confirm_url == strings.trim_space(app.install_url)
 	if app.install_running {
 		if ui_button(app, px + pw - 176, py + 82, 152, 32, "Cancel", "close") {
 			app_cancel_install_plugin(app)
 		}
-	} else if ui_button(app, px + pw - 176, py + 82, 152, 32, "Install", "plus", install_enabled) {
+	} else if ui_button(app, px + pw - 176, py + 82, 152, 32, install_confirmed ? "Confirm install" : "Install", "plus", install_enabled) {
 		if !install_enabled { app_toast(app, "Enter a plugin path or URL first") }
 		else {
-		if app.focus == .Plugin_URL {
-			app_commit_field(app)
-		}
-		if app_start_install_plugin(app, app.install_url) {
-			if len(app.install_url) > 0 { delete(app.install_url) }
-			app.install_url = ""
-		}
+			if app.focus == .Plugin_URL { app_commit_field(app) }
+			trimmed := strings.trim_space(app.install_url)
+			if !install_confirmed {
+				if len(app.install_confirm_url) > 0 { delete(app.install_confirm_url) }
+				app.install_confirm_url = strings.clone(trimmed)
+				app_toast(app, "Plugins run code with your permissions; click Confirm install")
+			} else if app_start_install_plugin(app, app.install_url) {
+				if len(app.install_url) > 0 { delete(app.install_url) }
+				app.install_url = ""
+				delete(app.install_confirm_url)
+				app.install_confirm_url = ""
+			}
 		}
 	}
 	y := py + 132
