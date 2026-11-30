@@ -11,7 +11,7 @@ case "$machine" in
   i?86) debarch="i386" ;;
   *) echo "unsupported Debian architecture: $machine" >&2; exit 1 ;;
 esac
-out="dist/starkad_${deb_version}_${debarch}.deb"
+out="dist/starkad_${version}_${debarch}.deb"
 
 archive="$(SKIP_BUILD=1 sh scripts/package.sh | sed -n 's/^package: //p' | tail -1)"
 [ -n "$archive" ] && [ -f "$archive" ] || { echo "release tarball was not produced" >&2; exit 1; }

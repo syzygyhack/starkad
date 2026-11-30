@@ -6,24 +6,25 @@ through the documented fallbacks but is not the primary validation target yet.
 ## Install a published beta
 
 Download the tarball or Debian package and `SHA256SUMS` from
-[GitHub Releases](https://github.com/syzygyhack/starkad/releases), then verify it:
+[GitHub Releases](https://github.com/syzygyhack/starkad/releases), then verify
+the files you downloaded:
 
 ```sh
 sha256sum -c SHA256SUMS
 ```
 
-Debian/Ubuntu users can install the package directly; it adds the udev rule,
-desktop entry and icons:
+Debian 13 / Ubuntu 24.04 (x86-64) users can install the package directly; it
+adds the udev rule, desktop entry and icons:
 
 ```sh
-sudo apt install ./starkad_0.2.0~beta2_amd64.deb
+sudo apt install ./starkad_0.2.0-beta2_amd64.deb
 ```
 
 For the tarball on another distribution:
 
 ```sh
-tar -xzf starkad-0.2.0-beta2-linux-$(uname -m).tar.gz
-cd starkad-0.2.0-beta2-linux-$(uname -m)
+tar -xzf starkad-0.2.0-beta2-linux-x86_64.tar.gz
+cd starkad-0.2.0-beta2-linux-x86_64
 ./bin/starkad
 ```
 

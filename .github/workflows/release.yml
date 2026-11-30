@@ -6,21 +6,27 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     env:
       ODIN_VERSION: dev-2026-11a
+      ODIN_SHA256: 65c9f6e97d6f8a30930e151f270ce5aeaa98fe8b2ba49fe067394e2af04f7618
       DEBIAN_FRONTEND: noninteractive
     steps:
       - name: Check out
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Install runtime and build dependencies
         run: |
@@ -34,10 +40,13 @@ jobs:
 
       - name: Install Odin
         run: |
-          mkdir -p "$HOME/.local/odin"
+          archive="$RUNNER_TEMP/odin.tar.gz"
           curl -fsSL \
             "https://github.com/odin-lang/Odin/releases/download/${ODIN_VERSION}/odin-linux-amd64-${ODIN_VERSION}.tar.gz" \
-            | tar -xz -C "$HOME/.local/odin" --strip-components=1
+            -o "$archive"
+          printf '%s  %s\n' "$ODIN_SHA256" "$archive" | sha256sum -c -
+          mkdir -p "$HOME/.local/odin"
+          tar -xzf "$archive" -C "$HOME/.local/odin" --strip-components=1
           "$HOME/.local/odin/odin" version
           echo "$HOME/.local/odin" >> "$GITHUB_PATH"
 
@@ -56,20 +65,19 @@ jobs:
           }
           echo "STARKAD_VERSION=$version" >> "$GITHUB_ENV"
 
-      - name: Build tarball and Debian package
+      - name: Build release artifacts
         run: |
           rm -rf dist
           ./scripts/package.sh
           sh scripts/package-deb.sh
           cd dist
-          sha256sum "starkad-${STARKAD_VERSION}-linux-$(uname -m).tar.gz" \
-            "starkad_$(printf '%s' "$STARKAD_VERSION" | sed 's/-\(beta\|rc\)/~\1/')_amd64.deb" \
-            > SHA256SUMS
+          sha256sum *.tar.gz *.deb > SHA256SUMS
+          sha256sum -c SHA256SUMS
 
-      - name: Upload workflow artifacts
+      - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:
-          name: starkad-${{ env.STARKAD_VERSION }}
+          name: starkad-release
           path: |
             dist/*.tar.gz
             dist/*.deb
@@ -77,21 +85,85 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish GitHub release
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: starkad-release
+          path: dist
+
+      - name: Verify tag commit and local artifacts
+        run: |
+          tag="$GITHUB_REF_NAME"
+          tag_commit="$(git rev-parse "refs/tags/${tag}^{commit}")"
+          test "$(git rev-parse HEAD)" = "$tag_commit" || {
+            echo "checked-out commit does not match tag $tag" >&2
+            exit 1
+          }
+          cd dist
+          sha256sum -c SHA256SUMS
+          version="${tag#v}"
+          test -f "starkad-${version}-linux-x86_64.tar.gz"
+          test -f "starkad_${version}_amd64.deb"
+          test -f SHA256SUMS
+
+      - name: Publish or verify release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -eu
           tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          tar="starkad-${version}-linux-x86_64.tar.gz"
+          deb="starkad_${version}_amd64.deb"
           prerelease=""
           case "$tag" in
             *-beta*|*-rc*) prerelease="--prerelease" ;;
           esac
+
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/*.tar.gz dist/*.deb dist/SHA256SUMS --clobber
+            draft="$(gh release view "$tag" --json isDraft --jq .isDraft)"
+            if [ "$draft" != "true" ]; then
+              # Published releases are immutable from this workflow. Verify the
+              # checksum manifest users will see rather than replacing assets.
+              mkdir -p "$RUNNER_TEMP/published"
+              gh release download "$tag" --pattern SHA256SUMS --dir "$RUNNER_TEMP/published" --clobber
+              diff -u dist/SHA256SUMS "$RUNNER_TEMP/published/SHA256SUMS"
+              echo "release $tag is already published and its checksum manifest matches"
+              exit 0
+            fi
           else
             gh release create "$tag" \
-              dist/*.tar.gz dist/*.deb dist/SHA256SUMS \
+              --draft \
+              --verify-tag \
               --title "Starkad $tag" \
               --generate-notes \
               $prerelease
           fi
+
+          gh release upload "$tag" --clobber "dist/$tar" "dist/$deb" "dist/SHA256SUMS"
+
+          expected="$RUNNER_TEMP/expected-assets"
+          actual="$RUNNER_TEMP/actual-assets"
+          mkdir -p "$RUNNER_TEMP/downloaded"
+          printf '%s\n' "$tar" "$deb" "SHA256SUMS" | sort > "$expected"
+          gh release view "$tag" --json assets --jq '.assets[].name' | sort > "$actual"
+          diff -u "$expected" "$actual"
+          gh release download "$tag" --dir "$RUNNER_TEMP/downloaded" --clobber
+          (cd "$RUNNER_TEMP/downloaded" && sha256sum -c SHA256SUMS)
+
+          if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = "true" ]; then
+            gh release edit "$tag" --draft=false $prerelease
+          fi
+          echo "published $tag with verified assets"

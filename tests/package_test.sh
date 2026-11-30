@@ -30,6 +30,7 @@ tar -xzf "$archive" -C "$tmp"
 [ -d "$pkg/share/starkad/extensions/starkad-focus@starkad" ]
 [ -x "$pkg/share/starkad/scripts/install-gnome-extension.sh" ]
 [ -x "$pkg/share/starkad/scripts/install-desktop.sh" ]
+[ -x "$pkg/share/starkad/scripts/install-udev.sh" ]
 "$pkg/bin/starkad" --help >/dev/null
 XDG_DATA_HOME="$tmp/desktop" "$pkg/share/starkad/scripts/install-desktop.sh" >/dev/null
 grep -q "^Exec=\"$pkg/bin/starkad\"" "$tmp/desktop/applications/starkad.desktop"

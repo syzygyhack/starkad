@@ -4,7 +4,11 @@ set -e
 rule_dir="${UDEV_RULE_DIR:-/etc/udev/rules.d}"
 src="$(dirname "$0")/../udev/70-starkad.rules"
 if [ ! -f "$src" ]; then
-  echo "missing $src" >&2
+  # Extracted release trees keep udev/ at the package root, not under share/.
+  src="$(dirname "$0")/../../../udev/70-starkad.rules"
+fi
+if [ ! -f "$src" ]; then
+  echo "missing udev/70-starkad.rules" >&2
   exit 1
 fi
 echo "installing $src -> $rule_dir/70-starkad.rules (sudo)"

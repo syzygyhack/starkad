@@ -27,12 +27,12 @@ Detailed behavior, backend selection and plugin contracts are in [`docs/REFERENC
 
 ## Install a release
 
-Published betas live at [github.com/syzygyhack/starkad/releases](https://github.com/syzygyhack/starkad/releases). Each release carries a relocatable tarball for any Linux, a Debian package for Debian/Ubuntu, and a `SHA256SUMS` file.
+Published betas live at [github.com/syzygyhack/starkad/releases](https://github.com/syzygyhack/starkad/releases). Each release carries a relocatable x86-64 tarball for Linux, a Debian package for Debian 13/Ubuntu 24.04 on x86-64, and a `SHA256SUMS` file.
 
-Debian/Ubuntu:
+Debian 13 / Ubuntu 24.04 (x86-64):
 
 ```sh
-sudo apt install ./starkad_0.2.0~beta2_amd64.deb
+sudo apt install ./starkad_0.2.0-beta2_amd64.deb
 starkad
 ```
 
@@ -45,7 +45,7 @@ sudo sh share/starkad/scripts/install-udev.sh
 ./bin/starkad
 ```
 
-Verify downloads with `sha256sum -c SHA256SUMS`. If no release is published yet, build from source below.
+Download `SHA256SUMS` alongside the artifacts and verify with `sha256sum -c SHA256SUMS`. If no release is published yet, build from source below.
 
 ## Quick start
 

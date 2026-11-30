@@ -44,6 +44,7 @@ install -m 755 scripts/starkad_focus_bridge.py "$pkg/share/starkad/scripts/stark
 install -m 755 scripts/install-gnome-extension.sh "$pkg/share/starkad/scripts/install-gnome-extension.sh"
 install -m 755 scripts/install-kwin-focus.sh "$pkg/share/starkad/scripts/install-kwin-focus.sh"
 install -m 755 scripts/install-desktop.sh "$pkg/share/starkad/scripts/install-desktop.sh"
+install -m 755 scripts/install-udev.sh "$pkg/share/starkad/scripts/install-udev.sh"
 install -m 644 assets/starkad-tray.png "$pkg/share/icons/hicolor/64x64/apps/starkad.png"
 install -m 644 assets/starkad-tray.svg "$pkg/share/icons/hicolor/scalable/apps/starkad.svg"
 install -m 644 udev/70-starkad.rules "$pkg/udev/70-starkad.rules"
