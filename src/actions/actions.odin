@@ -640,7 +640,9 @@ run_hotkey_sync :: proc(combo: string) -> bool {
 	attempted_uinput := false
 	if c.hotkey == "uinput" {
 		input_backend = strings.clone("uinput")
+		sync.mutex_lock(&uinput_mutex)
 		uinput.clear_error()
+		sync.mutex_unlock(&uinput_mutex)
 		attempted_uinput = true
 		sync.mutex_lock(&uinput_mutex)
 		ok = uinput.hotkey(combo)
@@ -1047,7 +1049,9 @@ run_text :: proc(text: string) -> bool {
 		ok = spawn_stdin([]string{"xdotool", "type", "--clearmodifiers", "--delay", "12", "--file", "-"}, text)
 	} else if c.text == "uinput" {
 		input_backend = strings.clone("uinput")
+		sync.mutex_lock(&uinput_mutex)
 		uinput.clear_error()
+		sync.mutex_unlock(&uinput_mutex)
 		attempted_uinput = true
 		ok = spawn_text_job(text, true)
 	}
@@ -1057,7 +1061,9 @@ run_text :: proc(text: string) -> bool {
 	if !ok && !attempted_uinput && c.text != "xtest" && is_wayland() {
 		if len(input_backend) > 0 { delete(input_backend); input_backend = "" }
 		input_backend = strings.clone("uinput")
+		sync.mutex_lock(&uinput_mutex)
 		uinput.clear_error()
+		sync.mutex_unlock(&uinput_mutex)
 		attempted_uinput = true
 		ok = spawn_text_job(text, true)
 	}

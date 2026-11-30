@@ -3532,8 +3532,13 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 	if !locked { return false, "Another plugin install is in progress" }
 	defer posix.close(lock_fd)
 	recover_plugin_transactions(dest_root)
-	tmp_root := os.get_env_alloc("TMPDIR", context.allocator)
-	if len(tmp_root) == 0 { tmp_root = "/tmp" }
+	cache_root, cache_err := os.user_cache_dir(context.allocator)
+	if cache_err != nil { return false, "Could not resolve the cache directory" }
+	defer delete(cache_root)
+	tmp_root := fmt.tprintf("%s/starkad/tmp", cache_root)
+	if err := os.make_directory_all(tmp_root, os.perm_number(0o700)); err != nil && err != .Exist {
+		return false, "Could not create install workspace"
+	}
 	cleanup_install_temps(tmp_root)
 	tmp := fmt.tprintf("%s/starkad-install-%d", tmp_root, time.time_to_unix_nano(time.now()))
 	if err := os.make_directory_all(tmp, os.perm_number(0o700)); err != nil && err != .Exist {
@@ -4398,8 +4403,8 @@ app_has_mute_actions :: proc(app: ^App) -> bool {
 app_mute_worker :: proc(data: rawptr) {
 	app := (^App)(data)
 	for sync.atomic_load(&app.mute_worker_stop) == 0 {
-		m := actions.mute_state("mic")
-		o := actions.mute_state("speaker")
+		m := actions.mute_state_cli_probe("mic")
+		o := actions.mute_state_cli_probe("speaker")
 		sync.mutex_lock(&app.mute_cache_mutex)
 		app.mute_cache_mic = m
 		app.mute_cache_speaker = o
@@ -4438,8 +4443,8 @@ app_poll_mute :: proc(app: ^App) {
 		}
 		return
 	}
-	m := actions.mute_state("mic")
-	o := actions.mute_state("speaker")
+	m := actions.mute_state_cli_probe("mic")
+	o := actions.mute_state_cli_probe("speaker")
 	if m != app.mute_mic || o != app.mute_speaker {
 		app.mute_mic = m
 		app.mute_speaker = o

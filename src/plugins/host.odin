@@ -88,7 +88,7 @@ send_message :: proc(p: ^Plugin, msg: Host_Message) -> bool {
 		process := p.process
 		sync.mutex_unlock(&p.mutex)
 		sync.atomic_store(&p.running, 0)
-		_ = os.process_kill(process)
+		if process.pid > 0 { _ = os.process_kill(process) }
 		return false
 	}
 	append(&p.outbox, Outbox_Message{data = buf})
