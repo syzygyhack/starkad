@@ -409,7 +409,9 @@ ui_plugins_modal :: proc(app: ^App) {
 	draw_shadow(&app.cache, px, py, pw, ph, 20, 140)
 	draw_panel(&app.cache, px, py, pw, ph, 20, PANEL_2, PANEL, BORDER)
 	draw_text(&app.cache, "Plugins", px + 28, py + 46, 22, .Bold, TEXT)
-	draw_text(&app.cache, app.plugin_dir, px + 28, py + 66, 11, .Medium, TEXT_MUTED, pw - 160)
+	plugin_path := app_display_path(app.plugin_dir)
+	if app.plugin_dir == fmt.tprintf("%s/plugins", app.root) { plugin_path = "Bundled plugins" }
+	draw_text(&app.cache, plugin_path, px + 28, py + 66, 11, .Medium, TEXT_MUTED, pw - 160)
 	if ui_icon_button(app, px + pw - 48, py + 20, 28, "close") {
 		app.modal = .None
 		app.focus = .None
@@ -421,7 +423,7 @@ ui_plugins_modal :: proc(app: ^App) {
 		app_reload_plugins(app)
 	}
 	ui_text_field(app, .Plugin_URL, px + 24, py + 82, pw - 210, 32, app.install_url, "HTTPS git URL, archive or local folder")
-	draw_text(&app.cache, "Plugins run with your user permissions. Install only from sources you trust.", px + 28, py + 124, 10, .Medium, AMBER, pw - 56)
+	draw_text(&app.cache, "Plugins run with your user permissions. Install only from sources you trust.", px + 28, py + 124, 11, .Medium, AMBER, pw - 56)
 	install_enabled := len(strings.trim_space(app.install_url)) > 0
 	install_confirmed := len(app.install_confirm_url) > 0 && app.install_confirm_url == strings.trim_space(app.install_url)
 	if app.install_running {
@@ -470,7 +472,7 @@ ui_plugins_modal :: proc(app: ^App) {
 		else if len(p.manifest.actions) > 0 && len(p.manifest.actions[0].icon) > 0 { picon = p.manifest.actions[0].icon }
 		draw_icon(&app.cache, picon, px + 50, y + 28, 20, app.accent)
 		pname := p.manifest.name
-		if strings.contains(p.manifest.id, "hello") { pname = fmt.tprintf("%s (sample)", pname) }
+		if p.manifest.id == "com.elgato.hello-world" { pname = fmt.tprintf("%s (sample)", pname) }
 		draw_text(&app.cache, pname, px + 100, y + 28, 16, .SemiBold, TEXT)
 		draw_text(&app.cache, fmt.tprintf("%s  ·  v%s  ·  %d %s", p.manifest.id, p.manifest.version, len(p.manifest.actions), len(p.manifest.actions) == 1 ? "action" : "actions"), px + 100, y + 48, 12, .Medium, TEXT_MUTED, pw - 390)
 		draw_text(&app.cache, p.manifest.description, px + 100, y + 68, 12, .Medium, TEXT_DIM, pw - 390)

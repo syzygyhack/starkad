@@ -253,8 +253,6 @@ draw_icon_shapes :: proc(ic: ^IconCanvas, name: string) {
 		ic_circle(ic, 12, 12, 8.7, false, 1.8)
 		ic_ellipse(ic, 12, 12, 4.0, 8.7, 1.6, false)
 		ic_line(ic, 3.3, 12, 20.7, 12, 1.6)
-		ic_ellipse(ic, 12, 8.2, 6.4, 2.6, 1.4, false)
-		ic_ellipse(ic, 12, 15.8, 6.4, 2.6, 1.4, false)
 	case "folder":
 		ic_polyline(ic, []Vec2{{3, 6.5}, {9, 6.5}, {11.2, 8.8}, {21, 8.8}, {21, 19}, {3, 19}}, true, 1.8)
 	case "calculator":

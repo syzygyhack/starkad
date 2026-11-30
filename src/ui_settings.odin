@@ -160,7 +160,7 @@ ui_settings_general :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		caption, value: string
 		if i == 0 { caption = "DECK"; value = app.device_present && app.device != nil ? app.device.model.name : "No deck connected" }
 		if i == 1 { caption = "SCREENSAVER"; value = app.cfg.settings.screensaver_min == 0 ? "Off" : fmt.tprintf("%d min", app.cfg.settings.screensaver_min) }
-		if i == 2 { caption = "PLUGINS"; value = fmt.tprintf("%d loaded", app.plugins != nil ? len(app.plugins.plugins) : 0) }
+		if i == 2 { caption = "PLUGINS"; value = fmt.tprintf("%d installed", app.plugins != nil ? len(app.plugins.plugins) : 0) }
 		draw_text(&app.cache, caption, cx, y + 24, 10, .SemiBold, TEXT_DIM, cw)
 		draw_text(&app.cache, value, cx, y + 46, 11, .SemiBold, TEXT, cw)
 		if ui_click(app, x + cell * f32(i), y, cell, 88) {
@@ -237,8 +237,8 @@ ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	draw_text(&app.cache, model_name, x + UI_CARD_PAD, y + 24, 12, .SemiBold, TEXT, w - UI_CARD_PAD * 2)
 	draw_text(&app.cache, support, x + UI_CARD_PAD, y + 43, 11, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)
 	draw_text(&app.cache, "Validated: Stream Deck MK.2", x + UI_CARD_PAD, y + 66, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
-	draw_text(&app.cache, "Key grids: Original, Mini, XL, Neo, Studio, Pedal", x + UI_CARD_PAD, y + 84, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
-	draw_text(&app.cache, "Limited: Plus/Studio dial presses only; rotation and touch are not mapped.", x + UI_CARD_PAD, y + 102, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+	draw_text(&app.cache, "Implemented: Original, Mini, XL · Experimental: Plus, Neo, Studio, Mirabox 293S", x + UI_CARD_PAD, y + 84, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+	draw_text(&app.cache, "Input only: Pedal (no key grid); dial presses are mapped, rotation and touch are not.", x + UI_CARD_PAD, y + 102, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
 	if app.device_present && app.device != nil && app.device.model.dials > 0 {
 		draw_text(&app.cache, fmt.tprintf("%d dial(s), %d touch key(s) present — input mapping is partial.", app.device.model.dials, app.device.model.touch_keys), x + UI_CARD_PAD, y + 122, 11, .Medium, AMBER, w - UI_CARD_PAD * 2)
 	}

@@ -25,7 +25,6 @@ starkad --check-update
 
 `--restore-config` validates the file, preserves symlinks, refuses dangling or
 cyclic targets, and writes a pre-restore backup before replacing the live file.
-Previews are available for Image, Slideshow and Video; Clock mode has none.
 Restart afterward. `--reset-config` is the explicit recovery path for a damaged
 configuration; startup/autosave never overwrite a config that failed validation.
 
@@ -39,7 +38,6 @@ portable between installations. Image files are **not** embedded, and absolute
 image paths are machine-local. Plugin settings JSON is included and may contain
 credentials.
 
-Export requires a fresh destination; delete or rename an old bundle first.
 
 ### Editor, steps, Multi Actions and presets
 
@@ -156,6 +154,7 @@ intervals; GIFs use their first frame per slide. Video accepts
 MP4/WebM/MKV/MOV/M4V and needs `ffmpeg`; audio/subtitles/data are dropped and
 frames are fixed at 8 fps.
 
+Preview is available for Image, Slideshow and Video; Clock mode has none.
 Fit: Cover, Contain, Stretch. Alignment: Gapless (`content`) or Bezel-aware
 (`bezel`). Bezel-aware builds a virtual canvas with nominal gap bands
 (`BEZEL_RATIO = 0.22`; about 16 px on MK.2), fits artwork to that canvas, and

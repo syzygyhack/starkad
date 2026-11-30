@@ -401,24 +401,28 @@ app_instance_lock_error :: proc() -> string {
 	return instance_lock_error
 }
 
+app_display_path :: proc(path: string) -> string {
+	home := os.get_env_alloc("HOME", context.temp_allocator)
+	if len(home) == 0 { return path }
+	if path == home { return "~" }
+	if strings.has_prefix(path, fmt.tprintf("%s/", home)) { return fmt.tprintf("~%s", path[len(home):]) }
+	return path
+}
+
 // A second editor instance would fight the first over /dev/hidraw and the
 // config file, so hold an advisory lock for the lifetime of the process.
 // Return false with an empty error for "already running"; a non-empty error
 // means the lock itself could not be established and startup must stop.
 app_single_instance :: proc() -> bool {
 	instance_lock_error = ""
-	root := os.get_env_alloc("XDG_RUNTIME_DIR", context.allocator)
-	if len(root) == 0 {
-		root = os.get_env_alloc("XDG_CACHE_HOME", context.allocator)
-	}
-	if len(root) == 0 {
-		home := os.get_env_alloc("HOME", context.allocator)
-		defer delete(home)
-		if len(home) == 0 {
-			instance_lock_error = "XDG_RUNTIME_DIR, XDG_CACHE_HOME and HOME are all unset"
-			return false
-		}
-		root = fmt.tprintf("%s/.cache", home)
+	// Derive the lock from the account, not from optional environment
+	// variables: two launches with different XDG values must still meet at the
+	// same lock. systemd systems always provide /run/user/<uid>; /var/tmp is a
+	// stable fallback for systems without it.
+	uid := int(posix.geteuid())
+	root := fmt.tprintf("/run/user/%d", uid)
+	if info, err := os.stat(root, context.temp_allocator); err != nil || info.type != .Directory {
+		root = fmt.tprintf("/var/tmp/starkad-%d", uid)
 	}
 	dir := fmt.tprintf("%s/starkad", root)
 	if err := os.make_directory_all(dir); err != nil && err != .Exist {
@@ -3705,7 +3709,7 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 		}
 		unpack := fmt.tprintf("%s/unpacked", tmp)
 		_ = os.make_directory_all(unpack)
-		extract := "import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);infos=z.infolist();total=0;count=0\nfor i in infos:\n if i.is_dir(): continue\n count+=1;total+=i.file_size\n if count>2000 or total>256*1024*1024: raise SystemExit('bundle too large')\nz.extractall(sys.argv[2])"
+		extract := "import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);infos=z.infolist();total=0;count=0\nfor i in infos:\n count+=1;total+=i.file_size\n if count>2000 or total>256*1024*1024: raise SystemExit('bundle too large')\n if i.is_dir(): continue\nz.extractall(sys.argv[2])"
 		if !run_sync([]string{"python3", "-c", extract, archive, unpack}) {
 			return false, "Unzip failed"
 		}

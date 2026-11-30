@@ -10,8 +10,7 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/starkad-package-test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 pkg="$tmp/$(basename "$archive" .tar.gz)"
 listing="$(tar -tvzf "$archive")"
-printf '%s\n' "$listing" | awk '$2 != "0/0" { exit 1 }'
-! printf '%s\n' "$listing" | awk 'substr($1,6,1) == "w" || substr($1,9,1) == "w" { exit 0 } END { exit 1 }'
+printf '%s\n' "$listing" | awk '$2 != "0/0" || substr($1,6,1) == "w" || substr($1,9,1) == "w" { bad = 1 } END { exit bad }'
 tar -xzf "$archive" -C "$tmp"
 [ -x "$pkg/bin/starkad" ]
 [ "$("$pkg/bin/starkad" --version)" = "$(printf '%s' "$(basename "$archive" .tar.gz)" | sed 's/^starkad-//; s/-linux-.*$//')" ]

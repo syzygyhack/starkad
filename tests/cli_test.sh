@@ -23,15 +23,31 @@ if SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./starkad --page -5 >/dev/nu
 fi
 echo "cli test: help, version and unknown-option handling passed"
 
-# The instance lock must fail closed when it cannot be created, rather than
-# letting two editors contend for the deck and config.
-if env -u HOME -u XDG_RUNTIME_DIR -u XDG_CACHE_HOME ./starkad --reset-config >"/tmp/starkad-lock-test.$$" 2>&1; then
-  echo "reset started without an instance lock directory" >&2
+# A held instance lock must make a second editor refuse to start, independent
+# of the optional XDG environment.
+locktmp="$(mktemp -d "${TMPDIR:-/tmp}/starkad-lock-test.XXXXXX")"
+mkdir -p "$locktmp/config" "$locktmp/cache"
+lockdir="/run/user/$(id -u)/starkad"
+mkdir -p "$lockdir"
+lockfile="$lockdir/instance.lock"
+: > "$lockfile"
+python3 - "$lockfile" <<'PY' &
+import fcntl, sys, time
+with open(sys.argv[1], "a+") as f:
+    fcntl.lockf(f, fcntl.LOCK_EX)
+    print("locked", flush=True)
+    time.sleep(3)
+PY
+holder=$!
+sleep 0.4
+if XDG_CONFIG_HOME="$locktmp/config" XDG_CACHE_HOME="$locktmp/cache" ./starkad --reset-config >"$locktmp/lock.txt" 2>&1; then
+  kill "$holder" 2>/dev/null || true
+  echo "second editor ignored a held instance lock" >&2
   exit 1
 fi
-grep -q "are all unset" "/tmp/starkad-lock-test.$$"
-rm -f "/tmp/starkad-lock-test.$$"
-echo "cli test: instance lock fails closed"
+wait "$holder" || true
+rm -rf "$locktmp"
+echo "cli test: second editor refuses a held instance lock"
 
 # The doctor must not create, repair or back up a config while inspecting it.
 tmpdoc="$(mktemp -d "${TMPDIR:-/tmp}/starkad-doctor-test.XXXXXX")"

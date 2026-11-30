@@ -331,10 +331,11 @@ ui_top_bar :: proc(app: ^App) {
 
 	chip_x := f32(240)
 	draw_panel(&app.cache, chip_x, 18, 286, 36, 18, PANEL_2, PANEL, BORDER)
-	dot_col := app.device_present ? GREEN : RED
+	preview_mode := len(app.screenshot) > 0 && !app.device_present
+	dot_col := app.device_present ? GREEN : (preview_mode ? app.accent : RED)
 	draw_panel(&app.cache, chip_x + 14, 30, 10, 10, 5, dot_col, dot_col)
-	device_name := "No deck connected"
-	device_sub := "Plug in a USB Stream Deck"
+	device_name := preview_mode ? "Preview mode" : "No deck connected"
+	device_sub := preview_mode ? "Isolated demo data" : "Plug in a USB Stream Deck"
 	if app.device_present && app.device != nil {
 		device_name = app.device.model.name
 		device_sub = fmt.tprintf("%d keys · connected", app.device.model.keys)
