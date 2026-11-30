@@ -49,7 +49,10 @@ link_runtime "libXtst.so.6" "libXtst.so"
 link_runtime "libXss.so.1" "libXss.so"
 
 echo "building starkad..."
+# Keep panic locations useful without embedding the builder's absolute source
+# paths, so identical source and toolchain produce identical binaries.
 "$ODIN_BIN" build src -collection:starkad=src -out:starkad \
+  -source-code-locations:filename \
   -extra-linker-flags:"-L$PWD/lib"
 
 echo "built: $PWD/starkad"
