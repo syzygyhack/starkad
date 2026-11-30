@@ -15,6 +15,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    outputs:
+      commit: ${{ github.sha }}
     permissions:
       contents: read
     env:
@@ -90,6 +92,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    env:
+      BUILD_COMMIT: ${{ needs.build.outputs.commit }}
     steps:
       - name: Check out tag
         uses: actions/checkout@v4
@@ -132,38 +136,61 @@ jobs:
             *-beta*|*-rc*) prerelease="--prerelease" ;;
           esac
 
+          assert_tag() {
+            remote_commit="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${tag}" --jq .sha)"
+            test "$remote_commit" = "$BUILD_COMMIT" || {
+              echo "remote tag $tag points at $remote_commit, not built commit $BUILD_COMMIT" >&2
+              exit 1
+            }
+            test "$(git rev-parse HEAD)" = "$BUILD_COMMIT" || {
+              echo "publish checkout is not the built commit" >&2
+              exit 1
+            }
+          }
+
+          verify_assets() {
+            verify_dir="$RUNNER_TEMP/verify-${tag}-$$"
+            rm -rf "$verify_dir"
+            mkdir -p "$verify_dir"
+            gh release download "$tag" --dir "$verify_dir" --clobber
+            printf '%s\n' "$tar" "$deb" "SHA256SUMS" | sort > "$RUNNER_TEMP/expected-assets"
+            find "$verify_dir" -maxdepth 1 -type f -printf '%f\n' | sort > "$RUNNER_TEMP/actual-assets"
+            diff -u "$RUNNER_TEMP/expected-assets" "$RUNNER_TEMP/actual-assets"
+            diff -u dist/SHA256SUMS "$verify_dir/SHA256SUMS"
+            (cd "$verify_dir" && sha256sum -c SHA256SUMS)
+          }
+
           if gh release view "$tag" >/dev/null 2>&1; then
             draft="$(gh release view "$tag" --json isDraft --jq .isDraft)"
-            if [ "$draft" != "true" ]; then
-              # Published releases are immutable from this workflow. Verify the
-              # checksum manifest users will see rather than replacing assets.
-              mkdir -p "$RUNNER_TEMP/published"
-              gh release download "$tag" --pattern SHA256SUMS --dir "$RUNNER_TEMP/published" --clobber
-              diff -u dist/SHA256SUMS "$RUNNER_TEMP/published/SHA256SUMS"
-              echo "release $tag is already published and its checksum manifest matches"
-              exit 0
+            verify_assets
+            assert_tag
+            if [ "$draft" = "true" ]; then
+              gh release edit "$tag" --draft=false $prerelease
+              echo "published existing complete draft $tag"
+            else
+              echo "release $tag is already published with matching verified assets"
             fi
-          else
-            gh release create "$tag" \
-              --draft \
-              --verify-tag \
-              --title "Starkad $tag" \
-              --generate-notes \
-              $prerelease
+            exit 0
           fi
 
-          gh release upload "$tag" --clobber "dist/$tar" "dist/$deb" "dist/SHA256SUMS"
+          assert_tag
+          gh release create "$tag" \
+            --draft \
+            --verify-tag \
+            --title "Starkad $tag" \
+            --generate-notes \
+            $prerelease
+          created="true"
+          cleanup() {
+            if [ "$created" = "true" ]; then
+              gh release delete "$tag" --yes >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup EXIT
 
-          expected="$RUNNER_TEMP/expected-assets"
-          actual="$RUNNER_TEMP/actual-assets"
-          mkdir -p "$RUNNER_TEMP/downloaded"
-          printf '%s\n' "$tar" "$deb" "SHA256SUMS" | sort > "$expected"
-          gh release view "$tag" --json assets --jq '.assets[].name' | sort > "$actual"
-          diff -u "$expected" "$actual"
-          gh release download "$tag" --dir "$RUNNER_TEMP/downloaded" --clobber
-          (cd "$RUNNER_TEMP/downloaded" && sha256sum -c SHA256SUMS)
-
-          if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = "true" ]; then
-            gh release edit "$tag" --draft=false $prerelease
-          fi
+          gh release upload "$tag" "dist/$tar" "dist/$deb" "dist/SHA256SUMS"
+          verify_assets
+          assert_tag
+          gh release edit "$tag" --draft=false $prerelease
+          created="false"
           echo "published $tag with verified assets"

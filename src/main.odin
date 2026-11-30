@@ -1,6 +1,7 @@
 package main
 
 import "core:c"
+import "core:encoding/json"
 import "core:fmt"
 import "core:os"
 import "core:strconv"
@@ -53,6 +54,55 @@ remove_last_char :: proc(buf: ^[dynamic]u8) {
 	resize(buf, n - cut)
 }
 
+Version_Info :: struct {
+	major, minor, patch: int,
+	pre:                 string,
+}
+
+parse_version :: proc(text: string) -> (v: Version_Info, ok: bool) {
+	s := strings.trim_prefix(strings.trim_space(text), "v")
+	core := s
+	if i := strings.index(s, "-"); i >= 0 {
+		core = s[:i]
+		v.pre = s[i + 1:]
+	}
+	parts := strings.split(core, ".")
+	defer delete(parts)
+	if len(parts) != 3 { return v, false }
+	v.major, _ = strconv.parse_int(parts[0], 10)
+	v.minor, _ = strconv.parse_int(parts[1], 10)
+	v.patch, _ = strconv.parse_int(parts[2], 10)
+	return v, true
+}
+
+prerelease_parts :: proc(pre: string) -> (base: string, number: int) {
+	i := len(pre)
+	for i > 0 && pre[i - 1] >= '0' && pre[i - 1] <= '9' { i -= 1 }
+	number, _ = strconv.parse_int(pre[i:], 10)
+	return pre[:i], number
+}
+
+version_newer :: proc(candidate, current: string) -> bool {
+	c, cok := parse_version(candidate)
+	q, qok := parse_version(current)
+	if !cok || !qok { return false }
+	if c.major != q.major { return c.major > q.major }
+	if c.minor != q.minor { return c.minor > q.minor }
+	if c.patch != q.patch { return c.patch > q.patch }
+	if len(c.pre) == 0 { return len(q.pre) > 0 }
+	if len(q.pre) == 0 { return false }
+	cb, cn := prerelease_parts(c.pre)
+	qb, qn := prerelease_parts(q.pre)
+	if strings.compare(cb, qb) != 0 { return strings.compare(cb, qb) > 0 }
+	return cn > qn
+}
+
+Release_Info :: struct {
+	tag_name: string `json:"tag_name"`,
+	draft:    bool   `json:"draft"`,
+}
+
+
 // Deterministic UI regression check: drives the real draw/event path with
 // synthesized clicks computed from the live layout, then reports pass/fail.
 ui_selftest :: proc(app: ^App) -> bool {
@@ -88,6 +138,10 @@ ui_selftest :: proc(app: ^App) -> bool {
 			fail^ += 1
 		}
 	}
+	check(version_newer("0.2.0-beta3", "0.2.0-beta2"), "newer beta is newer", &pass, &fail)
+	check(!version_newer("0.2.0-beta1", "0.2.0-beta2"), "older beta is not newer", &pass, &fail)
+	check(version_newer("0.2.0", "0.2.0-beta2"), "stable beats beta", &pass, &fail)
+	check(!version_newer("0.1.9", "0.2.0-beta2"), "older stable is not newer", &pass, &fail)
 	click :: proc(app: ^App, x, y: f32) {
 		app.mouse_x = int(x)
 		app.mouse_y = int(y)
@@ -1252,24 +1306,33 @@ main :: proc() {
 			fmt.println("Check updates: install curl, or open https://github.com/syzygyhack/starkad/releases")
 			return
 		}
-		data := actions.run_capture([]string{"curl", "-fsSL", "--max-time", "6", "https://api.github.com/repos/syzygyhack/starkad/releases/latest"}, 8.0)
+		data := actions.run_capture([]string{"curl", "-fsSL", "--max-time", "6", "https://api.github.com/repos/syzygyhack/starkad/releases?per_page=20"}, 8.0)
 		defer delete(data)
 		if len(data) == 0 {
 			fmt.println("Check updates: no release metadata available")
 			return
 		}
-		key := "\"tag_name\":"
-		idx := strings.index(data, key)
-		if idx < 0 { fmt.println("Check updates: unexpected release metadata"); return }
-		rest := strings.trim_space(data[idx + len(key):])
-		if len(rest) < 2 || rest[0] != '"' { fmt.println("Check updates: unexpected release metadata"); return }
-		end := strings.index(rest[1:], "\"")
-		if end < 0 { fmt.println("Check updates: unexpected release metadata"); return }
-		tag := rest[1:end + 1]
+		releases: []Release_Info
+		if json.unmarshal(transmute([]u8)data, &releases) != nil {
+			fmt.println("Check updates: unexpected release metadata")
+			return
+		}
+		best := ""
+		for release in releases {
+			if release.draft || len(release.tag_name) == 0 { continue }
+			if len(best) == 0 || version_newer(release.tag_name, best) { best = release.tag_name }
+		}
+		if len(best) == 0 {
+			fmt.println("Check updates: no published release available")
+			return
+		}
 		current := strings.trim_prefix(APP_VERSION, "v")
-		latest := strings.trim_prefix(tag, "v")
-		fmt.println("Starkad", APP_VERSION, "· latest release", tag)
-		if latest == current { fmt.println("Up to date") } else { fmt.println("Update available: restart after installing", tag) }
+		fmt.println("Starkad", APP_VERSION, "· latest published", best)
+		if version_newer(best, current) {
+			fmt.println("Update available: restart after installing", best)
+		} else {
+			fmt.println("Up to date")
+		}
 		return
 	}
 	if doctor {
