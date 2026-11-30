@@ -3395,32 +3395,34 @@ install_manifest_usable :: proc(dir: string) -> bool {
 	}
 	m: M
 	if json.unmarshal(data, &m) != nil { return false }
-	if len(m.id) == 0 && len(m.UUID) == 0 { return false }
-	if len(m.command) > 0 { return true }
-	has_code := len(m.CodePath) > 0 || len(m.CodePathLin) > 0
-	has_actions := len(m.actions) > 0 || len(m.Actions) > 0
+	if len(m.command) > 0 && len(m.id) > 0 { return true }
+	effective_id := m.UUID
+	lin := m.CodePathLin
+	code := m.CodePath
+	has_actions := len(m.Actions) > 0 || len(m.actions) > 0
 	if od, oerr := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.linux.json", dir), context.temp_allocator); oerr == nil {
 		O :: struct {
-			CodePath: string `json:"CodePath"`,
-			CodePathLin: string `json:"CodePathLin"`,
-			actions: []struct{} `json:"actions"`,
-			Actions: []struct{} `json:"Actions"`,
+			id: string `json:"id"`, UUID: string `json:"UUID"`,
+			CodePath: string `json:"CodePath"`, CodePathLin: string `json:"CodePathLin"`,
+			actions: []struct{} `json:"actions"`, Actions: []struct{} `json:"Actions"`,
 		}
 		o: O
 		if json.unmarshal(od, &o) == nil {
 			if val, perr := json.parse_bytes(od); perr == .None {
 				defer json.destroy_value(val)
 				if obj, is_obj := val.(json.Object); is_obj {
-					had_code := false
-					if _, ok := obj["CodePathLin"]; ok { had_code = true; has_code = len(o.CodePathLin) > 0 }
-					if _, ok := obj["CodePath"]; ok && !had_code { has_code = len(o.CodePath) > 0 }
-					if _, ok := obj["Actions"]; ok { has_actions = len(o.Actions) > 0 }
-					if _, ok := obj["actions"]; ok { has_actions = len(o.actions) > 0 }
+					if _, has_uuid := obj["UUID"]; has_uuid { effective_id = o.UUID }
+					else if _, has_id := obj["id"]; has_id { effective_id = o.id }
+					if _, ok := obj["CodePathLin"]; ok { lin = o.CodePathLin }
+					if _, ok := obj["CodePath"]; ok { code = o.CodePath }
+					if _, has_actions_upper := obj["Actions"]; has_actions_upper { has_actions = len(o.Actions) > 0 }
+					else if _, has_actions_lower := obj["actions"]; has_actions_lower { has_actions = len(o.actions) > 0 }
 				}
 			}
 		}
 	}
-	return has_code && has_actions
+	if len(effective_id) == 0 { return false }
+	return (len(lin) > 0 || len(code) > 0) && has_actions
 }
 
 @(private)
@@ -3430,16 +3432,12 @@ install_manifest_id :: proc(dir: string) -> string {
 	M :: struct { id: string `json:"id"`, UUID: string `json:"UUID"`, command: []string `json:"command"` }
 	m: M
 	if json.unmarshal(data, &m) != nil { return "" }
-	if len(m.command) > 0 {
-		if len(m.id) > 0 { return m.id }
-		return m.UUID
-	}
+	if len(m.command) > 0 && len(m.id) > 0 { return m.id }
 	if od, oerr := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.linux.json", dir), context.temp_allocator); oerr == nil {
 		O :: struct { id: string `json:"id"`, UUID: string `json:"UUID"` }
 		o: O
 		if json.unmarshal(od, &o) == nil {
 			if len(o.UUID) > 0 { return o.UUID }
-			if len(o.id) > 0 { return o.id }
 		}
 	}
 	if len(m.UUID) > 0 { return m.UUID }
@@ -3632,7 +3630,8 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 		return false, "No plugin source given"
 	}
 	lower_src := strings.to_lower(strings.trim_space(src))
-	if strings.contains(lower_src, "://") && !strings.has_prefix(lower_src, "https://") {
+	if (strings.contains(lower_src, "://") && !strings.has_prefix(lower_src, "https://")) ||
+	   strings.contains(lower_src, "git@") || strings.has_prefix(lower_src, "ssh:") {
 		return false, "Plugin downloads must use https"
 	}
 	dest_root := app.plugin_dir
@@ -4518,8 +4517,10 @@ app_mute_worker :: proc(data: rawptr) {
 		m, m_ok: bool = actions.mute_state_cli_ok("mic")
 		o, o_ok: bool = actions.mute_state_cli_ok("speaker")
 		sync.mutex_lock(&app.mute_cache_mutex)
-		if m_ok { app.mute_cache_mic = m; app.mute_cache_mic_valid = true }
-		if o_ok { app.mute_cache_speaker = o; app.mute_cache_speaker_valid = true }
+		app.mute_cache_mic_valid = m_ok
+		if m_ok { app.mute_cache_mic = m }
+		app.mute_cache_speaker_valid = o_ok
+		if o_ok { app.mute_cache_speaker = o }
 		app.mute_cache_valid = app.mute_cache_mic_valid || app.mute_cache_speaker_valid
 		sync.mutex_unlock(&app.mute_cache_mutex)
 		time.sleep(2 * time.Second)
