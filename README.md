@@ -4,7 +4,7 @@ Starkad is a native Linux controller and editor for Elgato Stream Deck hardware.
 
 **Current alpha: 0.1.0.** It has been validated on Debian 13, GNOME 48 and X11 with a Stream Deck MK.2. Other models and Wayland use the same protocol paths but have had less testing.
 
-![Starkad editor in preview mode, showing the key grid and inspector](assets/readme/starkad-editor.png)
+![Starkad editor connected to a Stream Deck MK.2, with live Clock and CPU plugin keys](assets/readme/starkad-editor.png)
 
 | Action palette | Plugins | Settings |
 | --- | --- | --- |
