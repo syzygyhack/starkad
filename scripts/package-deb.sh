@@ -3,6 +3,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 version="${STARKAD_VERSION:-$(./starkad --version)}"
+: "${SOURCE_DATE_EPOCH:=$(git log -1 --format=%ct 2>/dev/null || date +%s)}"
+export SOURCE_DATE_EPOCH
 deb_version="$(printf '%s' "$version" | sed 's/-\(beta\|rc\)/~\1/')"
 machine="$(uname -m)"
 case "$machine" in

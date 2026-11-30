@@ -137,7 +137,12 @@ jobs:
           esac
 
           assert_tag() {
-            remote_commit="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${tag}" --jq .sha)"
+            ref="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" --jq '.object.type + " " + .object.sha')"
+            ref_type="${ref%% *}"
+            remote_commit="${ref#* }"
+            if [ "$ref_type" = "tag" ]; then
+              remote_commit="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${remote_commit}" --jq .object.sha)"
+            fi
             test "$remote_commit" = "$BUILD_COMMIT" || {
               echo "remote tag $tag points at $remote_commit, not built commit $BUILD_COMMIT" >&2
               exit 1
@@ -149,10 +154,8 @@ jobs:
           }
 
           verify_assets() {
-            verify_dir="$RUNNER_TEMP/verify-${tag}-$$"
-            rm -rf "$verify_dir"
-            mkdir -p "$verify_dir"
-            gh release download "$tag" --dir "$verify_dir" --clobber
+            verify_dir="$(mktemp -d "$RUNNER_TEMP/verify-${tag}.XXXXXX")"
+            gh release download "$tag" --dir "$verify_dir"
             printf '%s\n' "$tar" "$deb" "SHA256SUMS" | sort > "$RUNNER_TEMP/expected-assets"
             find "$verify_dir" -maxdepth 1 -type f -printf '%f\n' | sort > "$RUNNER_TEMP/actual-assets"
             diff -u "$RUNNER_TEMP/expected-assets" "$RUNNER_TEMP/actual-assets"

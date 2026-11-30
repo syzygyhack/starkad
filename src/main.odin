@@ -61,6 +61,7 @@ Version_Info :: struct {
 
 parse_version :: proc(text: string) -> (v: Version_Info, ok: bool) {
 	s := strings.trim_prefix(strings.trim_space(text), "v")
+	if i := strings.index(s, "+"); i >= 0 { s = s[:i] }
 	core := s
 	if i := strings.index(s, "-"); i >= 0 {
 		core = s[:i]
@@ -69,9 +70,9 @@ parse_version :: proc(text: string) -> (v: Version_Info, ok: bool) {
 	parts := strings.split(core, ".")
 	defer delete(parts)
 	if len(parts) != 3 { return v, false }
-	v.major, _ = strconv.parse_int(parts[0], 10)
-	v.minor, _ = strconv.parse_int(parts[1], 10)
-	v.patch, _ = strconv.parse_int(parts[2], 10)
+	if v.major, ok = strconv.parse_int(parts[0], 10); !ok { return v, false }
+	if v.minor, ok = strconv.parse_int(parts[1], 10); !ok { return v, false }
+	if v.patch, ok = strconv.parse_int(parts[2], 10); !ok { return v, false }
 	return v, true
 }
 
@@ -1306,21 +1307,31 @@ main :: proc() {
 			fmt.println("Check updates: install curl, or open https://github.com/syzygyhack/starkad/releases")
 			return
 		}
-		data := actions.run_capture([]string{"curl", "-fsSL", "--max-time", "6", "https://api.github.com/repos/syzygyhack/starkad/releases?per_page=20"}, 8.0)
-		defer delete(data)
-		if len(data) == 0 {
+		best := ""
+		fetched := false
+		for page in 1 ..= 5 {
+			url := fmt.tprintf("https://api.github.com/repos/syzygyhack/starkad/releases?per_page=100&page=%d", page)
+			data := actions.run_capture([]string{"curl", "-fsSL", "--max-time", "6", url}, 8.0)
+			if len(data) == 0 { break }
+			fetched = true
+			releases: []Release_Info
+			if json.unmarshal(transmute([]u8)data, &releases) != nil {
+				delete(data)
+				fmt.println("Check updates: unexpected release metadata")
+				return
+			}
+			for release in releases {
+				if release.draft || len(release.tag_name) == 0 { continue }
+				if _, valid := parse_version(release.tag_name); !valid { continue }
+				if len(best) == 0 || version_newer(release.tag_name, best) { best = release.tag_name }
+			}
+			count := len(releases)
+			delete(data)
+			if count < 100 { break }
+		}
+		if !fetched {
 			fmt.println("Check updates: no release metadata available")
 			return
-		}
-		releases: []Release_Info
-		if json.unmarshal(transmute([]u8)data, &releases) != nil {
-			fmt.println("Check updates: unexpected release metadata")
-			return
-		}
-		best := ""
-		for release in releases {
-			if release.draft || len(release.tag_name) == 0 { continue }
-			if len(best) == 0 || version_newer(release.tag_name, best) { best = release.tag_name }
 		}
 		if len(best) == 0 {
 			fmt.println("Check updates: no published release available")

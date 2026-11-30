@@ -14,6 +14,8 @@ fi
 if [ -z "$version" ]; then
   version="$(./starkad --version)"
 fi
+: "${SOURCE_DATE_EPOCH:=$(git log -1 --format=%ct 2>/dev/null || date +%s)}"
+export SOURCE_DATE_EPOCH
 
 stage_root="$(mktemp -d "${TMPDIR:-/tmp}/starkad-package.XXXXXX")"
 trap 'rm -rf "$stage_root"' EXIT HUP INT TERM
@@ -87,5 +89,6 @@ find "$pkg" -type f ! -perm -u+x -exec chmod 644 {} +
 
 mkdir -p "$root/dist"
 out="$root/dist/starkad-$version-linux-$arch.tar.gz"
-tar --owner=0 --group=0 --numeric-owner -C "$stage_root" -czf "$out" "starkad-$version-linux-$arch"
+tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
+  -C "$stage_root" -czf "$out" "starkad-$version-linux-$arch"
 printf 'package: %s\n' "$out"
