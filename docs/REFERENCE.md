@@ -191,7 +191,7 @@ from a Browse link.
 Installing a git or archive plugin can run `npm install` / `npm run build` before
 first use when a manifest lacks its `CodePath` and a nearby `package.json`
 exists. Plugins run with the user's permissions; install only trusted sources.
-`git` is required for git URLs, `curl` or `wget` for remote archives, and Python
+`git` is required for git URLs, `curl` for HTTPS remote archives, and Python
 performs extraction.
 
 Plugin cards show READY until the runtime is requested. Info → Start loads one
