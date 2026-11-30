@@ -250,7 +250,6 @@ elgato_to_native :: proc(dir: string, em: Elgato_Manifest) -> (Plugin_Manifest, 
 		abs = fmt.tprintf("%s/%s", cwd, dir)
 	}
 	m.command[2] = strings.clone(abs)
-	if abs != dir { delete(abs) }
 	m.actions = make([]Plugin_Action_Info, len(em.Actions))
 	for a, i in em.Actions {
 		m.actions[i] = Plugin_Action_Info {

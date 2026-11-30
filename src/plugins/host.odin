@@ -984,7 +984,7 @@ plugin_take_dirty :: proc(host: ^Plugin_Host) -> bool {
 	return false
 }
 
-plugin_stop_all :: proc(host: ^Plugin_Host) {
+plugin_stop_all :: proc(host: ^Plugin_Host, grace_ms := 100) {
 	// Ask every plugin to exit first, then give the whole set one grace period.
 	for p in host.plugins {
 		sync.atomic_store(&p.running, 0)
@@ -998,7 +998,7 @@ plugin_stop_all :: proc(host: ^Plugin_Host) {
 		}
 		plugin_request_stop(p)
 	}
-	time.sleep(2200 * time.Millisecond)
+	if grace_ms > 0 { time.sleep(time.Duration(grace_ms) * time.Millisecond) }
 	for p in host.plugins {
 		plugin_finish_stop(p)
 		if p.thread != nil {

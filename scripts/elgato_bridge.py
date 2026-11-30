@@ -370,7 +370,7 @@ class InspectorServer(http.server.ThreadingHTTPServer):
 
 class Bridge:
     def __init__(self, plugin_dir):
-        self.plugin_dir = os.path.abspath(plugin_dir)
+        self.plugin_dir = os.path.realpath(plugin_dir)
         self.manifest = self._load_manifest()
         self.plugin_uuid = self.manifest.get("UUID") or "com.starkad.plugin"
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", str(self.plugin_uuid)) or self.plugin_uuid in (".", ".."):

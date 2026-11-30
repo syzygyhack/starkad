@@ -92,7 +92,7 @@ Plugins run with your user permissions, so only install them from sources you tr
 | Pedal | `0x0086` | 3 | Input only |
 | Neo | `0x009a` | 8 | Keys only; touch unsupported |
 | Studio | `0x00aa` | 32 | Keys and dial presses |
-| Mirabox Stream Dock 293S | `0x6670` | 18 | Experimental; ported from StreamController |
+| Mirabox Stream Dock 293S | `0x6670` | 18 | Experimental; protocol independently implemented |
 
 The transport is isolated in `src/device/linux.odin`. A Windows or macOS port would also need abstractions for process supervision, POSIX pipes and signals, input injection, and desktop focus integration.
 

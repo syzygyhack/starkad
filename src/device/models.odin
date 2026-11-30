@@ -49,7 +49,9 @@ MODELS := []Model {
 	{0x00b9, "Stream Deck MK.2 V2", 15, 5, 3, 72, 72, .JPEG, .V2, 1024, 8, true, true, false, true, true, 0, 0, false},
 	{0x00b3, "Stream Deck Mini Discord", 6, 3, 2, 80, 80, .BMP, .V1, 1024, 16, false, true, false, true, true, 0, 0, false},
 	// Non-Elgato deck using the Stream Dock protocol. Driver ported from the
-	// StreamController reference; marked experimental until tested on hardware.
+	// Public protocol facts cross-checked against StreamController; this is an
+	// independent implementation and ships no StreamController code. Experimental
+	// until tested on hardware.
 	{0x6670, "Mirabox Stream Dock 293S", 18, 6, 3, 85, 85, .JPEG, .V2, 512, 0, false, false, false, true, true, 0, 0, true},
 }
 

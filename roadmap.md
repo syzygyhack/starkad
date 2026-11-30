@@ -30,7 +30,7 @@ actions.
 
 - [x] Elgato `CodePathLin` and `manifest.linux.json` overlays.
 - [x] Send the real deck grid to plugin registration (XL/Plus/Studio).
-- [x] Mirabox 293S experimental driver ported from StreamController.
+- [x] Mirabox 293S experimental driver, independently implemented from the public protocol.
 - [ ] Ulanzi D200 driver; its keep-alive, image-window and zip-framing protocol
       is not a small transport variant.
 - [x] HTML property inspectors with a local WebSocket bridge; optional WebKit

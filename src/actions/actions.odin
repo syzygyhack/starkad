@@ -250,7 +250,9 @@ is_wayland :: proc() -> bool {
 	s := os.get_env_alloc("XDG_SESSION_TYPE", context.allocator)
 	w := os.get_env_alloc("WAYLAND_DISPLAY", context.allocator)
 	defer { delete(s); delete(w) }
-	return strings.to_lower(s) == "wayland" || len(w) > 0
+	lower := strings.to_lower(s)
+	defer delete(lower)
+	return lower == "wayland" || len(w) > 0
 }
 
 detect_capabilities :: proc() -> Capabilities {

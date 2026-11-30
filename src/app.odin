@@ -1270,7 +1270,7 @@ app_shutdown :: proc(app: ^App) {
 	}
 	delete(app.pending)
 	if app.plugins != nil {
-		plugins.plugin_stop_all(app.plugins)
+		plugins.plugin_stop_all(app.plugins, 2200)
 	}
 	if app.device != nil {
 		device.close_device(app.device)

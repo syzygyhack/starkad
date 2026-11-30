@@ -27,3 +27,9 @@ see the headers in Odin's `vendor/stb` tree.
 Starkad links against SDL2, X11, XTest, XScreenSaver, libpulse, D-Bus and ALSA
 at build time and loads several of them at runtime. Those libraries are not
 redistributed in the Starkad package; install them through your distribution.
+
+## StreamController
+
+No StreamController source code is included. Mirabox 293S packet constants and
+behaviour were independently implemented from publicly documented protocol
+facts and cross-checked against StreamController for interoperability.
