@@ -115,7 +115,7 @@ ui_center :: proc(app: ^App) {
 	}
 
 	hy := stage_y + stage_h - 58
-	hint := "Click to edit  ·  Drag to reorder"
+	hint := "Click to edit  ·  Drag to swap  ·  Enter to assign"
 	draw_text(&app.cache, hint, stage_x + 24, hy, 12, .Medium, TEXT_DIM, stage_w - 48)
 
 }

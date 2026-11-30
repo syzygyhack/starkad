@@ -1043,7 +1043,7 @@ app_start_tray :: proc(app: ^App, root: string, show_file, quit_file: string) {
 APP_VERSION :: "0.2.0-beta2"
 
 print_usage :: proc() {
-	fmt.println("Starkad — Stream Deck Studio")
+	fmt.println("Starkad — Stream Deck controller")
 	fmt.println("usage: starkad [options]")
 	fmt.println()
 	fmt.println("Editor options:")
@@ -1216,6 +1216,10 @@ main :: proc() {
 	}
 	if reset_config {
 		if !app_single_instance() {
+			if msg := app_instance_lock_error(); len(msg) > 0 {
+				fmt.eprintln("starkad:", msg)
+				os.exit(2)
+			}
 			fmt.eprintln("starkad: close the running editor before resetting its config")
 			os.exit(1)
 		}
@@ -1229,6 +1233,10 @@ main :: proc() {
 	}
 	if len(restore_config_arg) > 0 {
 		if !app_single_instance() {
+			if msg := app_instance_lock_error(); len(msg) > 0 {
+				fmt.eprintln("starkad:", msg)
+				os.exit(2)
+			}
 			fmt.eprintln("starkad: close the running editor before restoring its config")
 			os.exit(1)
 		}
@@ -1319,6 +1327,10 @@ main :: proc() {
 		if len(screenshot) == 0 && !selftest { return }
 	}
 	if len(screenshot) == 0 && !selftest && !app_single_instance() {
+		if msg := app_instance_lock_error(); len(msg) > 0 {
+			fmt.eprintln("starkad:", msg)
+			os.exit(2)
+		}
 		_ = os.write_entire_file_from_string(show_request_path(), "show")
 		fmt.println("starkad: already running — asked it to show its window")
 		return

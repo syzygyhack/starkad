@@ -420,7 +420,8 @@ ui_plugins_modal :: proc(app: ^App) {
 	if ui_button(app, px + pw - 136, py + 20, 80, 28, "Refresh", "refresh") {
 		app_reload_plugins(app)
 	}
-	ui_text_field(app, .Plugin_URL, px + 24, py + 82, pw - 210, 32, app.install_url, "Git URL, .streamDeckPlugin or local folder")
+	ui_text_field(app, .Plugin_URL, px + 24, py + 82, pw - 210, 32, app.install_url, "HTTPS git URL, archive or local folder")
+	draw_text(&app.cache, "Plugins run with your user permissions. Install only from sources you trust.", px + 28, py + 124, 10, .Medium, AMBER, pw - 56)
 	install_enabled := len(strings.trim_space(app.install_url)) > 0
 	install_confirmed := len(app.install_confirm_url) > 0 && app.install_confirm_url == strings.trim_space(app.install_url)
 	if app.install_running {
@@ -435,7 +436,7 @@ ui_plugins_modal :: proc(app: ^App) {
 			if !install_confirmed {
 				if len(app.install_confirm_url) > 0 { delete(app.install_confirm_url) }
 				app.install_confirm_url = strings.clone(trimmed)
-				app_toast(app, "Plugins run code and can replace a same-ID plugin; click Confirm install")
+				app_toast(app, "Review the plugin, then click Confirm install")
 			} else if app_start_install_plugin(app, app.install_url) {
 				if len(app.install_url) > 0 { delete(app.install_url) }
 				app.install_url = ""
@@ -444,7 +445,7 @@ ui_plugins_modal :: proc(app: ^App) {
 			}
 		}
 	}
-	y := py + 132
+	y := py + 148
 	if app.plugins == nil || len(app.plugins.plugins) == 0 {
 		draw_text(&app.cache, "No plugins installed.", px + 28, y + 20, 14, .Medium, TEXT_MUTED)
 		draw_text(&app.cache, "Install a plugin above, or drop a folder with manifest.json into the plugin directory.", px + 28, y + 42, 11, .Medium, TEXT_DIM, pw - 56)
@@ -468,13 +469,15 @@ ui_plugins_modal :: proc(app: ^App) {
 		else if strings.contains(p.manifest.id, "hello") { picon = "globe" }
 		else if len(p.manifest.actions) > 0 && len(p.manifest.actions[0].icon) > 0 { picon = p.manifest.actions[0].icon }
 		draw_icon(&app.cache, picon, px + 50, y + 28, 20, app.accent)
-		draw_text(&app.cache, p.manifest.name, px + 100, y + 28, 16, .SemiBold, TEXT)
+		pname := p.manifest.name
+		if strings.contains(p.manifest.id, "hello") { pname = fmt.tprintf("%s (sample)", pname) }
+		draw_text(&app.cache, pname, px + 100, y + 28, 16, .SemiBold, TEXT)
 		draw_text(&app.cache, fmt.tprintf("%s  ·  v%s  ·  %d %s", p.manifest.id, p.manifest.version, len(p.manifest.actions), len(p.manifest.actions) == 1 ? "action" : "actions"), px + 100, y + 48, 12, .Medium, TEXT_MUTED, pw - 390)
 		draw_text(&app.cache, p.manifest.description, px + 100, y + 68, 12, .Medium, TEXT_DIM, pw - 390)
 		ps := plugins.plugin_status_snapshot(p)
 		running := ps.running
 		failed := !running && len(ps.last_error) > 0
-		status := running ? "RUNNING" : failed ? "FAILED" : "READY"
+		status := running ? "RUNNING" : failed ? "FAILED" : "NOT STARTED"
 		scol := running ? GREEN : failed ? render.Color{224, 110, 100, 255} : TEXT_DIM
 		draw_panel(&app.cache, px + pw - 144, y + 16, 96, 24, 11, PANEL_2, PANEL_2, BORDER)
 		draw_text(&app.cache, status, px + pw - 96, y + 32, 11, .Bold, scol, 0, .Center)
@@ -482,6 +485,13 @@ ui_plugins_modal :: proc(app: ^App) {
 			draw_text(&app.cache, ps.last_error, px + 100, y + 84, 11, .Medium, render.Color{224, 120, 110, 255}, pw - 390)
 		}
 		if visible {
+			if !running && ui_button(app, px + pw - 306, y + 60, 84, 30, "Start", "play") {
+				if plugins.plugin_start(app.plugins, p.manifest.id) {
+					app_toast(app, fmt.tprintf("Started %s", p.manifest.name))
+				} else {
+					app_toast_error(app, fmt.tprintf("Could not start %s; see Info for the log", p.manifest.name))
+				}
+			}
 			if ui_button(app, px + pw - 212, y + 60, 84, 30, "Info", "info") {
 				app.plugin_info_idx = idx
 				app.modal = .Plugin_Info

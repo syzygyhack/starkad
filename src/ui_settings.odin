@@ -158,7 +158,7 @@ ui_settings_general :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		if i > 0 { draw_line(app.renderer, x + cell * f32(i), y + 14, x + cell * f32(i), y + 74, BORDER_SOFT) }
 		draw_icon(&app.cache, "chevron_right", cx + cw - 16, y + 24, 12, TEXT_DIM)
 		caption, value: string
-		if i == 0 { caption = "DECK"; value = app.device_present && app.device != nil ? app.device.model.name : "Not connected" }
+		if i == 0 { caption = "DECK"; value = app.device_present && app.device != nil ? app.device.model.name : "No deck connected" }
 		if i == 1 { caption = "SCREENSAVER"; value = app.cfg.settings.screensaver_min == 0 ? "Off" : fmt.tprintf("%d min", app.cfg.settings.screensaver_min) }
 		if i == 2 { caption = "PLUGINS"; value = fmt.tprintf("%d loaded", app.plugins != nil ? len(app.plugins.plugins) : 0) }
 		draw_text(&app.cache, caption, cx, y + 24, 10, .SemiBold, TEXT_DIM, cw)
@@ -190,7 +190,7 @@ ui_settings_device :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		draw_text(&app.cache, "Brightness applies to the hardware immediately.", x + UI_CARD_PAD, y + 94, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
 		draw_text(&app.cache, fmt.tprintf("Last: %s · %d session event(s)", len(app.device_last_event) > 0 ? app.device_last_event : "none", app.device_event_count), x + UI_CARD_PAD, y + 116, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
 	} else {
-		draw_text(&app.cache, "No device detected", x + UI_CARD_PAD, y + 28, 14, .SemiBold, AMBER)
+		draw_text(&app.cache, "No deck connected", x + UI_CARD_PAD, y + 28, 14, .SemiBold, AMBER)
 		if app.no_device {
 			draw_text(&app.cache, "Device access is disabled by --no-device.", x + UI_CARD_PAD, y + 50, 11, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)
 		} else if len(app.device_hint) > 0 {
@@ -430,7 +430,7 @@ ui_settings_data :: proc(app: ^App, x, y0, w: f32) -> f32 {
 		if len(strings.trim_space(app.bundle_path)) > 0 { _ = app_export_profile(app) } else { app_start_file_picker(app, .Bundle_Export_Profile, .Save, "Export profile bundle", "") }
 	}
 	y += UI_CONTROL_H + 10
-	if ui_settings_button(app, x, y, w, "Browse bundle…", "folder") {
+	if ui_settings_button(app, x, y, w, "Import bundle…", "folder") {
 		app_start_file_picker(app, .Bundle, .Bundle, "Choose a Starkad bundle", app.bundle_path)
 	}
 	y += UI_CONTROL_H + UI_SECTION_GAP
@@ -454,7 +454,7 @@ ui_settings_data :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	y = ui_settings_section(app, "CONFIGURATION FILE", x, y)
 	ui_settings_card(app, x, y, w, 62)
 	draw_text(&app.cache, config.config_path(), x + UI_CARD_PAD, y + 26, 12, .Medium, TEXT_MUTED, w - UI_CARD_PAD * 2)
-	draw_text(&app.cache, "If this file is damaged, run: starkad --reset-config", x + UI_CARD_PAD, y + 45, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
+	draw_text(&app.cache, "If this file is damaged, back it up or restore a previous copy before resetting.", x + UI_CARD_PAD, y + 45, 11, .Medium, TEXT_DIM, w - UI_CARD_PAD * 2)
 	y += 62
 	return y - start
 }
@@ -517,7 +517,7 @@ ui_settings_system :: proc(app: ^App, x, y0, w: f32) -> f32 {
 	draw_text(&app.cache, "Starkad", x + UI_CARD_PAD, y + 24, 12, .SemiBold, TEXT)
 	draw_text(&app.cache, fmt.tprintf("v%s · Linux", APP_VERSION), x + UI_CARD_PAD, y + 43, 11, .Medium, TEXT_MUTED)
 	serial := app.cfg.settings.device_serial
-	if len(serial) == 0 { serial = "No deck paired" }
+	if len(serial) == 0 { serial = "No deck serial" }
 	draw_text(&app.cache, serial, x + w - UI_CARD_PAD, y + 34, 11, .Medium, TEXT_DIM, 0, .Right)
 	if ui_settings_button(app, x + w - UI_CARD_PAD - 116, y + 48, 116, "Quit", "power", false, true) {
 		app.running = false

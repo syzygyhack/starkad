@@ -23,6 +23,16 @@ if SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./starkad --page -5 >/dev/nu
 fi
 echo "cli test: help, version and unknown-option handling passed"
 
+# The instance lock must fail closed when it cannot be created, rather than
+# letting two editors contend for the deck and config.
+if env -u HOME -u XDG_RUNTIME_DIR -u XDG_CACHE_HOME ./starkad --reset-config >"/tmp/starkad-lock-test.$$" 2>&1; then
+  echo "reset started without an instance lock directory" >&2
+  exit 1
+fi
+grep -q "are all unset" "/tmp/starkad-lock-test.$$"
+rm -f "/tmp/starkad-lock-test.$$"
+echo "cli test: instance lock fails closed"
+
 # The doctor must not create, repair or back up a config while inspecting it.
 tmpdoc="$(mktemp -d "${TMPDIR:-/tmp}/starkad-doctor-test.XXXXXX")"
 tmpshot="$(mktemp -d "${TMPDIR:-/tmp}/starkad-cli-test.XXXXXX")"

@@ -55,9 +55,11 @@ Starkad $version — Linux $arch beta
 Run without installing:
   ./bin/starkad
 
-Requirements: SDL2, libX11, libXtst, libXss, Python 3.
+Requirements: SDL2, X11, XTest, XScreenSaver, PulseAudio, D-Bus, ALSA,
+libxkbcommon and Python 3.
 On Debian/Ubuntu:
-  sudo apt install libsdl2-2.0-0 libx11-6 libxtst6 libxss1 python3
+  sudo apt install libsdl2-2.0-0 libx11-6 libxtst6 libxss1 libpulse0 \
+    libdbus-1-3 libasound2t64 libxkbcommon0 python3
 
 Deck permissions:
   sudo cp udev/70-starkad.rules /etc/udev/rules.d/
@@ -71,10 +73,18 @@ Report issues with:
   - Debian version, GNOME version, X11 or Wayland
   - Stream Deck model and firmware
   - exact command and terminal output
-  - ~/.cache/starkad logs and the config file (remove secrets first)
+  - ${XDG_CACHE_HOME:-~/.cache}/starkad logs and a minimal config excerpt
+    with secrets removed
 EOF
+
+# Normalize the staged tree before archiving. Never ship builder ownership or
+# group-writable files: a privileged extraction must not leave a tree another
+# local account can rewrite.
+find "$pkg" -type d -exec chmod 755 {} +
+find "$pkg" -type f -perm -u+x -exec chmod 755 {} +
+find "$pkg" -type f ! -perm -u+x -exec chmod 644 {} +
 
 mkdir -p "$root/dist"
 out="$root/dist/starkad-$version-linux-$arch.tar.gz"
-tar -C "$stage_root" -czf "$out" "starkad-$version-linux-$arch"
+tar --owner=0 --group=0 --numeric-owner -C "$stage_root" -czf "$out" "starkad-$version-linux-$arch"
 printf 'package: %s\n' "$out"

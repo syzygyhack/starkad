@@ -6,6 +6,10 @@ Starkad is a native Linux controller and editor for Elgato Stream Deck hardware.
 
 ![Starkad editor showing the key grid and inspector](assets/readme/starkad-editor.png)
 
+| Action palette | Plugins | Settings |
+| --- | --- | --- |
+| ![Action palette](assets/readme/starkad-palette.png) | ![Plugins](assets/readme/starkad-plugins.png) | ![Settings](assets/readme/starkad-settings.png) |
+
 The editor mirrors your deck's key grid and follows hardware presses. Profiles can switch automatically when an app takes focus, and closing the window leaves the deck running.
 
 What's included:
@@ -46,7 +50,7 @@ If your deck isn't detected, run `./starkad --doctor` or open **Settings → Sys
 
 **3. Try it out.** Press a key on the deck and check that the editor follows. Assign an action, a hotkey and a Multi Action, then click **Test action**. Change the brightness, then unplug and replug the USB cable to confirm the deck reconnects. Open **Settings → Automation** to add variables, app switching or triggers.
 
-Click a key to select it, drag an action from the palette onto it, or drag one key onto another to swap their contents. Closing the window hides the editor while the deck stays active. Quit from **Settings → System**, `Ctrl+Q`, or Ctrl+C in the terminal.
+Click a key to select it, drag an action from the palette onto it, or drag one key onto another to swap their contents. Closing the window hides the editor while the deck stays active; on stock GNOME the tray needs the AppIndicator extension, and `Ctrl+Q` (or Ctrl+C in the terminal) quits. Quit is also in **Settings → System**.
 
 ## Installing, packaging and extras
 
@@ -73,7 +77,7 @@ Install plugins from the Plugins dialog or from the command line:
 ./starkad --install-plugin https://example.com/plugin.streamDeckPlugin
 ```
 
-**Plugins → Browse** opens curated links to the Elgato Marketplace, samples, the SDK and community search. Nothing is downloaded or installed until you choose to do it. Plugin cards show READY until the runtime is requested, and **Info → Start** loads a plugin and reports any errors.
+**Plugins → Browse** opens curated links to the Elgato Marketplace, samples, the SDK and community search. Nothing is downloaded or installed until you choose to do it. Plugin cards show **NOT STARTED** until the runtime is requested; **Start** on the card (or Info → Start) loads a plugin and reports any errors.
 
 Plugins run with your user permissions, so only install them from sources you trust. Git, archive and local-folder installs may run npm lifecycle or build scripts before first use. Remote sources must use HTTPS; archives need `curl` over HTTPS, and a plugin ID that is already installed cannot be replaced from a different source until it is removed. Native plugin stderr goes to `~/.cache/starkad/plugins/<id>.log` and the adapter logs to `~/.cache/starkad/elgato_bridge.log`. Plugin stdout is reserved for JSON.
 
@@ -163,3 +167,5 @@ tests/               hardware-free regression probes
 `plan.md` and the older planning and research files are kept in git history but are no longer maintained as documentation.
 
 Starkad is released under the MIT License. See [`LICENSE`](LICENSE). Bundled third-party assets keep their own licenses; see [`THIRD_PARTY.md`](THIRD_PARTY.md). The Inter font is under the SIL Open Font License 1.1 (see `assets/fonts/README.md`), and the bundled Elgato sample plugin keeps its MIT copyright notice in its source.
+
+Starkad is an independent project. It is not affiliated with, endorsed by, or sponsored by Elgato or Corsair. “Elgato” and “Stream Deck” are trademarks of their respective owners.

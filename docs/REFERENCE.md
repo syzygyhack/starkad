@@ -198,7 +198,8 @@ nearby `package.json` exists. Plugins run with the user's permissions; install
 only trusted sources. `git` is required for HTTPS git URLs, `curl` for HTTPS
 remote archives, and Python performs extraction.
 
-Plugin cards show READY until the runtime is requested. Info → Start loads one
+Plugin cards show NOT STARTED until the runtime is requested. Start on the card
+(or Info → Start) loads one
 immediately, reports errors and offers a copyable report. Native stderr goes to
 `${XDG_CACHE_HOME:-~/.cache}/starkad/plugins/<id>.log`; stdout is reserved for
 JSON protocol messages. Elgato adapter logs go to
@@ -217,7 +218,7 @@ restart. Treat settings and reports as credentials when sharing.
   Settings distinguishes absent from present-but-unreadable.
 - **Wayland hotkeys/typing:** install `ydotool` on GNOME/KDE and ensure its
   daemon/socket; `wtype` is for wlroots. XTest reaches only X11/XWayland.
-- **Elgato plugin READY but no display:** Info → Start; check Node, the plugin's
+- **Elgato plugin NOT STARTED but no display:** Start on the card or Info → Start; check Node, the plugin's
   `CodePath`, and `~/.cache/starkad/elgato_bridge.log`.
 - **Tray missing:** install `python3-gi`, GTK 3 introspection and an
   AppIndicator runtime; GNOME also needs the AppIndicator extension.

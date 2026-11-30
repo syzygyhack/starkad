@@ -395,27 +395,43 @@ app_nudge_scale :: proc(app: ^App, d: f32) {
 }
 
 instance_lock_fd: posix.FD = -1
+instance_lock_error: string
+
+app_instance_lock_error :: proc() -> string {
+	return instance_lock_error
+}
 
 // A second editor instance would fight the first over /dev/hidraw and the
 // config file, so hold an advisory lock for the lifetime of the process.
+// Return false with an empty error for "already running"; a non-empty error
+// means the lock itself could not be established and startup must stop.
 app_single_instance :: proc() -> bool {
-	root := os.get_env_alloc("XDG_CACHE_HOME", context.allocator)
+	instance_lock_error = ""
+	root := os.get_env_alloc("XDG_RUNTIME_DIR", context.allocator)
+	if len(root) == 0 {
+		root = os.get_env_alloc("XDG_CACHE_HOME", context.allocator)
+	}
 	if len(root) == 0 {
 		home := os.get_env_alloc("HOME", context.allocator)
 		defer delete(home)
 		if len(home) == 0 {
-			return true
+			instance_lock_error = "XDG_RUNTIME_DIR, XDG_CACHE_HOME and HOME are all unset"
+			return false
 		}
 		root = fmt.tprintf("%s/.cache", home)
 	}
 	dir := fmt.tprintf("%s/starkad", root)
-	_ = os.make_directory_all(dir)
+	if err := os.make_directory_all(dir); err != nil && err != .Exist {
+		instance_lock_error = fmt.aprintf("Could not create lock directory %s: %v", dir, err)
+		return false
+	}
 	path := fmt.tprintf("%s/instance.lock", dir)
 	cpath := strings.clone_to_cstring(path)
 	defer delete(cpath)
 	fd := posix.open(cpath, {.RDWR, .CREAT, .CLOEXEC}, {.IRUSR, .IWUSR, .IRGRP, .IROTH})
 	if fd < 0 {
-		return true
+		instance_lock_error = fmt.aprintf("Could not open instance lock %s", path)
+		return false
 	}
 	fl: posix.flock
 	fl.l_type = .WRLCK
@@ -3271,7 +3287,7 @@ ensure_code_built_for :: proc(mf: string) -> bool {
 		// point; there is nothing to build, so leave validation to the runtime.
 		return true
 	}
-	if os.exists(fmt.tprintf("%s/%s", dir, effective)) {
+	if plugin_entrypoint_ok(dir, effective) {
 		return true
 	}
 	// Node/TS plugins are built from the package that contains the .sdPlugin
@@ -3289,7 +3305,7 @@ ensure_code_built_for :: proc(mf: string) -> bool {
 	fmt.println("starkad: building plugin in", build_dir)
 	if !run_sync([]string{"npm", "install", "--no-audit", "--no-fund"}, build_dir) { return false }
 	if !run_sync([]string{"npm", "run", "build"}, build_dir) { return false }
-	return os.exists(fmt.tprintf("%s/%s", dir, effective))
+	return plugin_entrypoint_ok(dir, effective)
 }
 
 @(private)
@@ -3384,6 +3400,18 @@ recover_plugin_transactions :: proc(dest_root: string) {
 }
 
 @(private)
+plugin_entrypoint_ok :: proc(dir, rel: string) -> bool {
+	if len(rel) == 0 || os.is_absolute_path(rel) { return false }
+	base, berr := os.get_absolute_path(dir, context.temp_allocator)
+	if berr != nil { return false }
+	cand, cerr := os.get_absolute_path(fmt.tprintf("%s/%s", dir, rel), context.temp_allocator)
+	if cerr != nil { return false }
+	if !strings.has_prefix(cand, fmt.tprintf("%s/", strings.trim_suffix(base, "/"))) { return false }
+	info, serr := os.stat(cand, context.temp_allocator)
+	return serr == nil && info.type == .Regular
+}
+
+@(private)
 install_manifest_usable :: proc(dir: string) -> bool {
 	data, err := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.json", dir), context.temp_allocator)
 	if err != nil { return false }
@@ -3427,10 +3455,7 @@ install_manifest_usable :: proc(dir: string) -> bool {
 	if !has_actions { return false }
 	effective := lin
 	if len(effective) == 0 { effective = code }
-	if len(effective) > 0 {
-		if info, serr := os.stat(fmt.tprintf("%s/%s", dir, effective), context.temp_allocator); serr == nil && info.type == .Directory { return false }
-	}
-	return len(effective) > 0
+	return plugin_entrypoint_ok(dir, effective)
 }
 
 @(private)
@@ -3627,7 +3652,7 @@ app_poll_install_plugin :: proc(app: ^App) {
 		app_reload_plugins(app)
 		app_toast(app, "Plugin installed")
 	} else {
-		app_toast_error(app, "Plugin install failed; see ~/.cache/starkad/install.log")
+		app_toast_error(app, fmt.tprintf("Plugin install failed; see %s", app_install_log_path()))
 	}
 }
 

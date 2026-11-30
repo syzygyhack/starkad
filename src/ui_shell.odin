@@ -327,20 +327,26 @@ ui_top_bar :: proc(app: ^App) {
 	draw_texture(app.renderer, logo_texture(&app.cache, 36, app.accent, ACCENT_2), 22, 18, 36, 36)
 	draw_text(&app.cache, "Starkad", 70, 42, 20, .Bold, TEXT)
 	draw_panel(&app.cache, 22, TOP_H - 3, 36, 3, 2, app.accent, ACCENT_DARK)
-	draw_text(&app.cache, "Stream Deck Studio", 71, 57, 11, .Medium, TEXT_DIM)
+	draw_text(&app.cache, "Stream Deck controller", 71, 57, 11, .Medium, TEXT_DIM)
 
 	chip_x := f32(240)
 	draw_panel(&app.cache, chip_x, 18, 286, 36, 18, PANEL_2, PANEL, BORDER)
 	dot_col := app.device_present ? GREEN : RED
 	draw_panel(&app.cache, chip_x + 14, 30, 10, 10, 5, dot_col, dot_col)
-	device_name := "No Stream Deck"
-	device_sub := "Connect a device"
+	device_name := "No deck connected"
+	device_sub := "Plug in a USB Stream Deck"
 	if app.device_present && app.device != nil {
 		device_name = app.device.model.name
 		device_sub = fmt.tprintf("%d keys · connected", app.device.model.keys)
 	}
 	draw_text(&app.cache, device_name, chip_x + 32, 36, 12, .SemiBold, TEXT)
 	draw_text(&app.cache, device_sub, chip_x + 32, 48, 11, .Medium, TEXT_MUTED)
+	if ui_click(app, chip_x, 18, 286, 36) {
+		app.settings_tab = .Device
+		app.modal = .Settings
+		app.focus = .None
+		app.settings_scroll = 0
+	}
 
 	plabel := "Plugins"
 	if app.plugins != nil && len(app.plugins.plugins) > 0 { plabel = fmt.tprintf("Plugins %d", len(app.plugins.plugins)) }
@@ -353,7 +359,7 @@ ui_top_bar :: proc(app: ^App) {
 		app.focus = .None
 	}
 	if !app.config_read_ok && !app.diagnostic {
-		draw_text(&app.cache, "CONFIG DAMAGED · run starkad --reset-config", f32(app.width) * 0.5, 38, 11, .SemiBold, AMBER, 420, .Center)
+		draw_text(&app.cache, "CONFIG DAMAGED · restore a backup or run starkad --doctor", f32(app.width) * 0.5, 38, 11, .SemiBold, AMBER, 420, .Center)
 	} else if app.config_dirty {
 		draw_text(&app.cache, "Unsaved", f32(app.width) - 244, 38, 11, .Medium, AMBER, 90, .Right)
 	}

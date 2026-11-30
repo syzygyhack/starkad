@@ -84,3 +84,23 @@ if find "$tmp/plugins" -maxdepth 1 \( -name '.starkad-*' -o -name '.*.old-*' \) 
   exit 1
 fi
 echo "plugin install test: safe install, reinstall and traversal rejection passed"
+
+# Elgato entry points must stay inside the plugin tree and resolve to a regular
+# file. Missing, absolute, traversal, directory and escaping-symlink paths are
+# all rejected before installation.
+mkdir -p "$tmp/outside" "$tmp/entry" "$tmp/entry/actions" "$tmp/entry/file-dir"
+printf 'outside\n' > "$tmp/outside/plugin.js"
+ln -s "$tmp/outside/plugin.js" "$tmp/entry/link.js"
+make_entry_plugin() {
+  cat > "$tmp/entry/manifest.json" <<JSON
+{"UUID":"com.starkad.entry-test","Name":"Entry Test","Version":"1.0.0","Author":"test","CodePathLin":"$1","Actions":[{"UUID":"com.starkad.entry-test.action","Name":"Test"}]}
+JSON
+}
+for entry in "../outside/plugin.js" "missing.js" "/tmp/outside/plugin.js" "file-dir" "link.js"; do
+  make_entry_plugin "$entry"
+  if ./starkad --install-plugin "$tmp/entry" >/dev/null 2>&1; then
+    echo "plugin install accepted unsafe entry point: $entry" >&2
+    exit 1
+  fi
+done
+[ ! -e "$tmp/plugins/com.starkad.entry-test.sdPlugin" ]
