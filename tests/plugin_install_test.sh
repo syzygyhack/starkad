@@ -44,7 +44,9 @@ PY
 # A symlinked source must be copied, never turned into a link or followed for
 # deletion.
 ln -s "$tmp/source" "$tmp/source-link"
+rm -rf "$tmp/plugins/com.starkad.install-test.sdPlugin"
 ./starkad --install-plugin "$tmp/source-link" >/dev/null
+rm -rf "$tmp/plugins/com.starkad.install-test.sdPlugin"
 ./starkad --install-plugin "$tmp/source-link" >/dev/null
 [ -f "$tmp/source/manifest.json" ]
 [ -f "$tmp/plugins/com.starkad.install-test.sdPlugin/manifest.json" ]
@@ -56,7 +58,7 @@ printf 'keep
 ' > "$tmp/victim-link-target/keep"
 rm -rf "$tmp/plugins/com.starkad.install-test.sdPlugin"
 ln -s "$tmp/victim-link-target" "$tmp/plugins/com.starkad.install-test.sdPlugin"
-./starkad --install-plugin "$tmp/source" >/dev/null
+STARKAD_ALLOW_PLUGIN_REPLACE=1 ./starkad --install-plugin "$tmp/source" >/dev/null
 [ "$(cat "$tmp/victim-link-target/keep")" = "keep" ]
 
 # A traversal-shaped manifest id must not touch a sibling victim.
@@ -66,7 +68,7 @@ ln -s "$tmp/victim-link-target" "$tmp/plugins/com.starkad.install-test.sdPlugin"
 # Interrupted transaction artifacts are recovered on the next install.
 mkdir -p "$tmp/plugins/.starkad-stage-stale"
 mv "$tmp/plugins/com.starkad.install-test.sdPlugin" "$tmp/plugins/.com.starkad.install-test.sdPlugin.old-1"
-./starkad --install-plugin "$tmp/source" >/dev/null
+STARKAD_ALLOW_PLUGIN_REPLACE=1 ./starkad --install-plugin "$tmp/source" >/dev/null
 [ -f "$tmp/plugins/com.starkad.install-test.sdPlugin/manifest.json" ]
 [ ! -d "$tmp/plugins/.starkad-stage-stale" ]
 

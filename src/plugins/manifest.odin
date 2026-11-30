@@ -181,6 +181,12 @@ free_elgato_strings :: proc(em: ^Elgato_Manifest) {
 	delete(em.DeviceNamespace)
 }
 
+free_elgato_manifest :: proc(em: ^Elgato_Manifest) {
+	free_elgato_strings(em)
+	free_elgato_actions(em.Actions)
+	em^ = Elgato_Manifest{}
+}
+
 @(private)
 replace_string :: proc(dst: ^string, value: string) {
 	if len(dst^) > 0 { delete(dst^) }
@@ -325,12 +331,12 @@ load_plugins :: proc(dir: string) -> ^Plugin_Host {
 			em, eok := load_elgato_manifest(dir_abs, data)
 			if eok {
 				if converted, ok := elgato_to_native(dir_abs, em); ok {
+					if jerr != nil { free_manifest(&manifest) }
 					manifest = converted
 					jerr = nil
 				}
-				free_elgato_strings(&em)
-				free_elgato_actions(em.Actions)
 			}
+			free_elgato_manifest(&em)
 		}
 		delete(data)
 		if jerr != nil || len(manifest.id) == 0 || len(manifest.command) == 0 {

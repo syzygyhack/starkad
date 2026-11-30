@@ -3240,6 +3240,7 @@ ensure_code_built_for :: proc(mf: string) -> bool {
 	if json.unmarshal(data, &em) != nil {
 		return false
 	}
+	defer plugins.free_elgato_manifest(&em)
 	code_lin := em.CodePathLin
 	code := em.CodePath
 	dir := strings.trim_suffix(mf, "/manifest.json")
@@ -3250,6 +3251,7 @@ ensure_code_built_for :: proc(mf: string) -> bool {
 		defer delete(overlay_data)
 		ov: plugins.Elgato_Manifest
 		if json.unmarshal(overlay_data, &ov) == nil {
+			defer plugins.free_elgato_manifest(&ov)
 			if overlay_value, perr := json.parse_bytes(overlay_data); perr == .None {
 				defer json.destroy_value(overlay_value)
 				if obj, is_obj := overlay_value.(json.Object); is_obj {
@@ -3379,7 +3381,23 @@ recover_plugin_transactions :: proc(dest_root: string) {
 }
 
 @(private)
-install_plugin_tree :: proc(dest_root, name, src: string) -> (bool, string) {
+install_manifest_usable :: proc(dir: string) -> bool {
+	data, err := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.json", dir), context.temp_allocator)
+	if err != nil { return false }
+	M :: struct {
+		id: string `json:"id"`, UUID: string `json:"UUID"`,
+		command: []string `json:"command"`,
+		CodePath: string `json:"CodePath"`, CodePathLin: string `json:"CodePathLin"`,
+		actions: []struct{} `json:"actions"`, Actions: []struct{} `json:"Actions"`,
+	}
+	m: M
+	if json.unmarshal(data, &m) != nil { return false }
+	if len(m.id) == 0 && len(m.UUID) == 0 { return false }
+	return len(m.command) > 0 || len(m.CodePath) > 0 || len(m.CodePathLin) > 0 || len(m.actions) > 0 || len(m.Actions) > 0
+}
+
+@(private)
+install_plugin_tree :: proc(dest_root, name, src: string, allow_replace := false) -> (bool, string) {
 	seq := int(time.time_to_unix_nano(time.now()))
 	stage_root := fmt.tprintf("%s/.starkad-stage-%d", dest_root, seq)
 	stage := fmt.tprintf("%s/%s", stage_root, name)
@@ -3392,10 +3410,13 @@ install_plugin_tree :: proc(dest_root, name, src: string) -> (bool, string) {
 	if !run_sync([]string{"cp", "-RP", "--", fmt.tprintf("%s/.", src), stage}) {
 		return false, "Could not copy plugin into staging directory"
 	}
-	if !os.exists(fmt.tprintf("%s/manifest.json", stage)) {
-		return false, "Plugin copy has no manifest.json"
+	if !install_manifest_usable(stage) {
+		return false, "Plugin copy has no usable manifest"
 	}
 	had_old := os.exists(dest)
+	if had_old && !allow_replace {
+		return false, "Plugin is already installed; remove it before reinstalling"
+	}
 	if had_old {
 		if err := os.rename(dest, backup); err != nil {
 			return false, fmt.tprintf("Could not preserve the existing plugin: %v", err)
@@ -3545,6 +3566,9 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 	if len(strings.trim_space(src)) == 0 {
 		return false, "No plugin source given"
 	}
+	if strings.has_prefix(strings.to_lower(strings.trim_space(src)), "http://") {
+		return false, "Plugin downloads must use https"
+	}
 	dest_root := app.plugin_dir
 	if len(dest_root) == 0 {
 		dest_root = fmt.tprintf("%s/plugins", app.root)
@@ -3575,9 +3599,9 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 			archive = fmt.tprintf("%s/plugin.zip", tmp)
 			downloaded := false
 			if tool_exists("curl") {
-				downloaded = run_sync([]string{"curl", "-fsSL", "-o", archive, "--", src})
+				downloaded = run_sync([]string{"curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "-o", archive, "--", src})
 			} else if tool_exists("wget") {
-				downloaded = run_sync([]string{"wget", "-q", "-O", archive, "--", src})
+				downloaded = run_sync([]string{"wget", "--https-only", "-q", "-O", archive, "--", src})
 			}
 			if !downloaded { return false, "Download failed (need curl or wget)" }
 		}
@@ -3636,7 +3660,9 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 			fmt.eprintln("starkad: refusing unsafe plugin name:", name)
 			continue
 		}
-		if ok, why := install_plugin_tree(dest_root, name, plugin_src); ok {
+		allow_replace := os.get_env("STARKAD_ALLOW_PLUGIN_REPLACE", context.temp_allocator) == "1"
+		if strings.trim_suffix(plugin_src, "/") == strings.trim_suffix(fmt.tprintf("%s/%s", dest_root, name), "/") { allow_replace = true }
+		if ok, why := install_plugin_tree(dest_root, name, plugin_src, allow_replace); ok {
 			append(&names, name)
 		} else {
 			fmt.eprintln("starkad: plugin install failed:", why)
@@ -4467,14 +4493,18 @@ app_poll_mute :: proc(app: ^App) {
 	}
 	m, m_ok := actions.mute_state_native("mic")
 	o, o_ok := actions.mute_state_native("speaker")
-	if !m_ok || !o_ok { return }
-	if m != app.mute_mic || o != app.mute_speaker {
-		app.mute_mic = m
-		app.mute_speaker = o
-		clear_key_textures(&app.cache)
-		if !app.screensaver {
-			app_render_all_device(app)
+	if !m_ok && !o_ok {
+		if app.mute_worker == nil && !app.diagnostic {
+			app.mute_worker = thread.create_and_start_with_data(rawptr(app), app_mute_worker, self_cleanup = false)
 		}
+		return
+	}
+	changed := false
+	if m_ok && m != app.mute_mic { app.mute_mic = m; changed = true }
+	if o_ok && o != app.mute_speaker { app.mute_speaker = o; changed = true }
+	if changed {
+		clear_key_textures(&app.cache)
+		if !app.screensaver { app_render_all_device(app) }
 	}
 }
 
