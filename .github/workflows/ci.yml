@@ -107,8 +107,12 @@ jobs:
 
       - name: Verify checkout
         run: |
-          git rev-parse --show-toplevel
-          git ls-files | head -3
+          pwd
+          env | grep -E '^(GIT|GITHUB_WORKSPACE)' || true
+          ls -la | head
+          ls -ld "$GITHUB_WORKSPACE/.git" || true
+          git -C "$GITHUB_WORKSPACE" rev-parse --show-toplevel
+          git -C "$GITHUB_WORKSPACE" ls-files | head -3
 
       - name: Install Odin
         run: |
