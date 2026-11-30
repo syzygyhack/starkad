@@ -205,7 +205,9 @@ Capabilities :: struct {
 have_tool :: proc(name: string) -> bool {
 	path := os.get_env_alloc("PATH", context.allocator)
 	defer delete(path)
-	for dir in strings.split(path, ":") {
+	parts := strings.split(path, ":")
+	defer delete(parts)
+	for dir in parts {
 		if len(dir) == 0 {
 			continue
 		}
@@ -1136,7 +1138,9 @@ mute_state_cli :: proc(target: string) -> bool {
 		args := microphone ? []string{"pactl", "get-source-mute", "@DEFAULT_SOURCE@"} : []string{"pactl", "get-sink-mute", "@DEFAULT_SINK@"}
 		out := run_capture(args)
 		defer if len(out) > 0 { delete(out) }
-		return strings.contains(strings.to_lower(out), "yes")
+		lower := strings.to_lower(out)
+		defer delete(lower)
+		return strings.contains(lower, "yes")
 	}
 	if have_tool("amixer") {
 		dev := microphone ? "Capture" : "Master"
@@ -1309,7 +1313,9 @@ mute_state :: proc(target: string) -> bool {
 capslock_state :: proc() -> bool {
 	out := run_capture([]string{"xset", "q"})
 	defer if len(out) > 0 { delete(out) }
-	for line in strings.split_lines(out) {
+	lines := strings.split_lines(out)
+	defer delete(lines)
+	for line in lines {
 		if strings.contains(line, "Caps Lock") {
 			idx := strings.index(line, ":")
 			if idx >= 0 {

@@ -2810,6 +2810,8 @@ app_clear_live_key :: proc(app: ^App, key: ^config.Key, index: int) {
 	if key == nil { return }
 	app_cancel_pending_key(app, key)
 	app_reap_state_command(app, index)
+	app_action_clear_owner(app, &key.action)
+	for &st in key.steps { app_action_clear_owner(app, &st.action) }
 	if config.key_is_owned(key) { config.destroy_key(key) }
 	key^ = config.clone_key(config.empty_key(index))
 	if index >= 0 && index < 32 { app.key_step_idx[index] = 0 }
@@ -2826,6 +2828,8 @@ app_replace_key :: proc(app: ^App, target: int, src: config.Key) -> bool {
 	idx := key.index
 	app_cancel_pending_key(app, key)
 	app_reap_state_command(app, idx)
+	app_action_clear_owner(app, &key.action)
+	for &st in key.steps { app_action_clear_owner(app, &st.action) }
 	if config.key_is_owned(key) { config.destroy_key(key) }
 	key^ = config.clone_key(src)
 	key.index = idx
@@ -4392,8 +4396,8 @@ app_has_mute_actions :: proc(app: ^App) -> bool {
 app_mute_worker :: proc(data: rawptr) {
 	app := (^App)(data)
 	for sync.atomic_load(&app.mute_worker_stop) == 0 {
-		m := actions.mute_state_cli_probe("mic")
-		o := actions.mute_state_cli_probe("speaker")
+		m := actions.mute_state("mic")
+		o := actions.mute_state("speaker")
 		sync.mutex_lock(&app.mute_cache_mutex)
 		app.mute_cache_mic = m
 		app.mute_cache_speaker = o

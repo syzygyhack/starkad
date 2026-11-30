@@ -796,6 +796,15 @@ app_clear_navigation_key :: proc(app: ^App, k: ^config.Key, kind, deleted_id: st
 	}
 }
 
+app_clear_page_owners :: proc(app: ^App, pages: []config.Page) {
+	for &pg in pages {
+		for &k in pg.keys {
+			app_action_clear_owner(app, &k.action)
+			for &st in k.steps { app_action_clear_owner(app, &st.action) }
+		}
+	}
+}
+
 app_delete_profile :: proc(app: ^App, idx: int) {
 	app_clear_key_undo(app)
 	if len(app.cfg.profiles) <= 1 || idx < 0 || idx >= len(app.cfg.profiles) { return }
@@ -828,6 +837,7 @@ app_delete_profile :: proc(app: ^App, idx: int) {
 	app_reset_key_steps(app)
 	app_clear_selection(app)
 	app_remember_profile(app)
+	app_clear_page_owners(app, removed_profile.pages)
 	app_free_profile_tree(&removed_profile)
 	app_refresh(app, true)
 	app_mark_dirty(app)
@@ -860,6 +870,7 @@ app_delete_page :: proc(app: ^App, idx: int) {
 	app_stop_state_commands(app)
 	app_cancel_pending_prefix(app, fmt.tprintf("%s/%s/", prof.id, deleted_id))
 	prof.pages = pages
+	app_clear_page_owners(app, []config.Page{removed_page})
 	app_free_import_page(&removed_page)
 	if app.page_idx >= len(pages) { app.page_idx = len(pages) - 1 }
 	app_reset_key_steps(app)

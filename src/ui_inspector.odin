@@ -231,7 +231,7 @@ ui_inspector :: proc(app: ^App) {
 		y += 42
 		if len(key.icon_on) > 0 {
 			if ui_button(app, x, y, 78, 26, "Clear", "trash") {
-				config.replace_owned(&key.icon_on, "", config.key_is_owned(key))
+				app_set_owned_string(app, &key.icon_on, "", config.key_is_owned(key))
 				app_mark_dirty(app)
 			}
 			y += 32
