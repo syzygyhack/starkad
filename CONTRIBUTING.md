@@ -18,6 +18,8 @@ odin check src -collection:starkad=src -vet
 The regression suite uses temporary configuration and cache directories. Do
 not run tests against your live config. Hardware, audio and other
 system-changing probes are opt-in; see `docs/ALPHA.md` and `docs/REFERENCE.md`.
+On Debian, the MPRIS test also needs `python3-dbus` and `dbus`; display-based
+checks need Xvfb when no desktop session is available.
 
 ## Pull requests
 
