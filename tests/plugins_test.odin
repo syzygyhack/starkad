@@ -59,14 +59,22 @@ main :: proc() {
 		failures += 1
 	}
 	if plugins.plugin_activate(host, "com.elgato.hello-world", "com.elgato.hello-world.newstring", "default/main/0", nil, "{\"titleKey\": \"on\"}") {
-		time.sleep(4 * time.Second)
 		before := ""
 		before_version: int = 0
-		if d, ok := plugins.plugin_display(host, "default/main/0"); ok {
-			before = d.title
-			before_version = plugins.plugin_display_version(host, "default/main/0")
-			fmt.println("elgato display:", d.title, "|", d.subtitle)
-		} else {
+		got_display := false
+		// Node startup is slower on shared CI runners than on a workstation.
+		// Poll for the first frame instead of assuming a fixed four seconds.
+		for _ in 0 ..< 100 {
+			if d, ok := plugins.plugin_display(host, "default/main/0"); ok {
+				before = d.title
+				before_version = plugins.plugin_display_version(host, "default/main/0")
+				fmt.println("elgato display:", d.title, "|", d.subtitle)
+				got_display = true
+				break
+			}
+			time.sleep(100 * time.Millisecond)
+		}
+		if !got_display {
 			fmt.println("no elgato display (plugin may not set one)")
 			failures += 1
 		}
@@ -74,7 +82,7 @@ main :: proc() {
 			fmt.println("elgato key_down was not delivered")
 			failures += 1
 		}
-		for _ in 0 ..< 30 {
+		for _ in 0 ..< 100 {
 			if plugins.plugin_display_version(host, "default/main/0") != before_version { break }
 			time.sleep(100 * time.Millisecond)
 		}
