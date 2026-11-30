@@ -1102,7 +1102,7 @@ app_start_tray :: proc(app: ^App, root: string, show_file, quit_file: string) {
 	app.tray_started = true
 }
 
-APP_VERSION :: "0.2.0-beta2"
+APP_VERSION :: "0.1.0"
 
 print_usage :: proc() {
 	fmt.println("Starkad — Stream Deck controller")

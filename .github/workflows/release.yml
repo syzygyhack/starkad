@@ -132,8 +132,8 @@ jobs:
           tar="starkad-${version}-linux-x86_64.tar.gz"
           deb="starkad_${version}_amd64.deb"
           prerelease=""
-          case "$tag" in
-            *-beta*|*-rc*) prerelease="--prerelease" ;;
+          case "$version" in
+            0.*|*-alpha*|*-beta*|*-rc*) prerelease="--prerelease" ;;
           esac
 
           assert_tag() {

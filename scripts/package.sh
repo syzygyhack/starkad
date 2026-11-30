@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build a relocatable beta tarball. The extracted tree runs as-is:
+# Build a relocatable alpha tarball. The extracted tree runs as-is:
 #   ./starkad-<version>/bin/starkad
 # No root install is required.
 set -eu
@@ -51,8 +51,8 @@ install -m 644 assets/starkad-tray.png "$pkg/share/icons/hicolor/64x64/apps/star
 install -m 644 assets/starkad-tray.svg "$pkg/share/icons/hicolor/scalable/apps/starkad.svg"
 install -m 644 udev/70-starkad.rules "$pkg/udev/70-starkad.rules"
 
-cat > "$pkg/BETA-README.txt" <<EOF
-Starkad $version — Linux $arch beta
+cat > "$pkg/ALPHA-README.txt" <<EOF
+Starkad $version — Linux $arch alpha
 =====================================
 
 Run without installing:

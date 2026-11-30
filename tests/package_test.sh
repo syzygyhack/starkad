@@ -1,5 +1,5 @@
 #!/bin/sh
-# Verify the relocatable beta package has all runtime files and starts without
+# Verify the relocatable alpha package has all runtime files and starts without
 # the source tree or a physical deck.
 set -eu
 cd "$(dirname "$0")/.."

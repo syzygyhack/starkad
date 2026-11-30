@@ -1,6 +1,6 @@
 # Starkad roadmap
 
-Current target: a beta2 tag on Debian 13/GNOME/X11/MK.2. This file tracks open
+Current target: an alpha `v0.1.0` tag on Debian 13/GNOME/X11/MK.2. This file tracks open
 work and longer-range direction, not completed history. Historical phase plans
 are preserved in git.
 
@@ -13,7 +13,7 @@ never expose unauthenticated remote control. Every persisted field needs an
 owned load/normalize/clone/free story; automated tests never run destructive
 actions.
 
-## Beta2 open work
+## Alpha v0.1.0 open work
 
 - [ ] In-app backup restore picker and restart-aware apply flow.
 - [ ] Keyboard traversal inside Settings, Triggers, Plugins and the inspector.
@@ -23,10 +23,11 @@ actions.
 - [ ] Validate the experimental Mirabox 293S driver on physical hardware.
 - [ ] Physical MK.2 soak: hotplug, sleep/wake, screensaver wake, brightness
       restore, video teardown.
-- [ ] One-command diagnostics bundle for beta reports.
-- [ ] Rebuild and package after the remaining UI/hardware items close.
-- [ ] Add CI, repository description/topics and contribution guidance.
-- [ ] Tag and publish the `v0.2.0-beta2` release asset.
+- [ ] One-command diagnostics bundle for alpha reports.
+- [x] Rebuild and package after the remaining UI/hardware items close.
+- [x] Add CI and release packaging.
+- [ ] Add repository description/topics and contribution guidance.
+- [ ] Tag and publish the `v0.1.0` release asset.
 
 ## Reference adoption
 
@@ -77,8 +78,7 @@ Ordered by leverage, not effort:
 
 ## Next slice
 
-The independent release review returned GO. The code and package are
-release-ready; since that review only documentation and model-label corrections
-have landed. The remaining work is outward release plumbing:
-push the branch, set repository metadata, add CI, tag `v0.2.0-beta2`, attach the
-tarball and run the hardware soak on a physical MK.2.
+The independent release review returned GO. CI and tag-driven release packaging
+are in place. The remaining work is outward release plumbing: push the branch,
+set repository metadata, tag `v0.1.0`, publish the tarball and Debian package,
+and run the hardware soak on a physical MK.2.

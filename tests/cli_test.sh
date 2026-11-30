@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 ./starkad --help | grep -q -- "--no-device"
-./starkad --version | grep -q "beta"
+./starkad --version | grep -q "0.1.0"
 if ./starkad --definitely-not-an-option >/dev/null 2>&1; then
   echo "unknown option was accepted" >&2
   exit 1

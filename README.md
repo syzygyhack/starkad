@@ -2,7 +2,7 @@
 
 Starkad is a native Linux controller and editor for Elgato Stream Deck hardware. It talks to your deck directly over hidraw and runs as an Odin/SDL2 desktop application, not an Electron or browser wrapper. It also has a best-effort adapter for Elgato Node plugins.
 
-**Current beta: 0.2.0-beta2.** It has been validated on Debian 13, GNOME 48 and X11 with a Stream Deck MK.2. Other models and Wayland use the same protocol paths but have had less testing.
+**Current alpha: 0.1.0.** It has been validated on Debian 13, GNOME 48 and X11 with a Stream Deck MK.2. Other models and Wayland use the same protocol paths but have had less testing.
 
 ![Starkad editor in preview mode, showing the key grid and inspector](assets/readme/starkad-editor.png)
 
@@ -27,20 +27,20 @@ Detailed behavior, backend selection and plugin contracts are in [`docs/REFERENC
 
 ## Install a release
 
-Published betas live at [github.com/syzygyhack/starkad/releases](https://github.com/syzygyhack/starkad/releases). Each release carries a relocatable x86-64 tarball for Linux, a Debian package for Debian 13/Ubuntu 24.04 on x86-64, and a `SHA256SUMS` file.
+Published alphas live at [github.com/syzygyhack/starkad/releases](https://github.com/syzygyhack/starkad/releases). Each release carries a relocatable x86-64 tarball for Linux, a Debian package for Debian 13/Ubuntu 24.04 on x86-64, and a `SHA256SUMS` file.
 
 Debian 13 / Ubuntu 24.04 (x86-64):
 
 ```sh
-sudo apt install ./starkad_0.2.0-beta2_amd64.deb
+sudo apt install ./starkad_0.1.0_amd64.deb
 starkad
 ```
 
 The package installs the udev rule, desktop entry and icons. On other distributions, extract the tarball, install the udev rule, then run `./bin/starkad`:
 
 ```sh
-tar -xzf starkad-0.2.0-beta2-linux-x86_64.tar.gz
-cd starkad-0.2.0-beta2-linux-x86_64
+tar -xzf starkad-0.1.0-linux-x86_64.tar.gz
+cd starkad-0.1.0-linux-x86_64
 sudo sh share/starkad/scripts/install-udev.sh
 ./bin/starkad
 ```
@@ -79,12 +79,12 @@ Click a key to select it, drag an action from the palette onto it, or drag one k
 ```sh
 sh scripts/install.sh   # user install
 
-# relocatable beta tarball and Debian package
+# relocatable alpha tarball and Debian package
 ./scripts/package.sh
 ./scripts/package-deb.sh
 arch="$(uname -m)"
-tar -xzf "dist/starkad-0.2.0-beta2-linux-$arch.tar.gz"
-cd "starkad-0.2.0-beta2-linux-$arch"
+tar -xzf "dist/starkad-0.1.0-linux-$arch.tar.gz"
+cd "starkad-0.1.0-linux-$arch"
 ./bin/starkad
 ```
 
@@ -125,7 +125,7 @@ The transport is isolated in `src/device/linux.odin`. A Windows or macOS port wo
 
 ## Limitations
 
-Starkad is in beta, and these are its current limits:
+Starkad is in alpha, and these are its current limits:
 
 - Linux transport only.
 - Touch strips, Neo touch keys and dial rotation are not mapped. Dial presses are decoded on the Plus and Studio. Plus, Neo and Studio support is experimental.
@@ -182,9 +182,9 @@ tests/               hardware-free regression probes
 
 ## Documentation and license
 
-- [`docs/BETA.md`](docs/BETA.md): packaged release, validation checklist, bug reports.
+- [`docs/ALPHA.md`](docs/ALPHA.md): packaged release, validation checklist, bug reports.
 - [`docs/REFERENCE.md`](docs/REFERENCE.md): operator reference, plugin contract and contributor notes.
-- [`roadmap.md`](roadmap.md): open beta work, code-quality debt and v2 direction.
+- [`roadmap.md`](roadmap.md): open alpha work, code-quality debt and v2 direction.
 - [`SECURITY.md`](SECURITY.md): private vulnerability reporting and scope.
 
 Starkad is released under the MIT License. See [`LICENSE`](LICENSE). Bundled third-party assets keep their own licenses; see [`THIRD_PARTY.md`](THIRD_PARTY.md). The Inter font is under the SIL Open Font License 1.1 (see `assets/fonts/README.md`), and the bundled Elgato sample plugin keeps its MIT copyright notice in its source.

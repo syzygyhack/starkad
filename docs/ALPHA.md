@@ -1,9 +1,9 @@
-# Starkad beta testing
+# Starkad alpha testing
 
 Target: Debian 13 (trixie), GNOME 48, X11, Stream Deck MK.2. Wayland works
 through the documented fallbacks but is not the primary validation target yet.
 
-## Install a published beta
+## Install a published alpha
 
 Download the tarball or Debian package and `SHA256SUMS` from
 [GitHub Releases](https://github.com/syzygyhack/starkad/releases), then verify
@@ -17,14 +17,14 @@ Debian 13 / Ubuntu 24.04 (x86-64) users can install the package directly; it
 adds the udev rule, desktop entry and icons:
 
 ```sh
-sudo apt install ./starkad_0.2.0-beta2_amd64.deb
+sudo apt install ./starkad_0.1.0_amd64.deb
 ```
 
 For the tarball on another distribution:
 
 ```sh
-tar -xzf starkad-0.2.0-beta2-linux-x86_64.tar.gz
-cd starkad-0.2.0-beta2-linux-x86_64
+tar -xzf starkad-0.1.0-linux-x86_64.tar.gz
+cd starkad-0.1.0-linux-x86_64
 ./bin/starkad
 ```
 
@@ -116,7 +116,7 @@ outside the application tarball, so upgrades do not discard them. To use a
 different directory, edit `settings.plugin_dir` in `config.json` while Starkad
 is closed; there is no runtime Settings field for it.
 
-## Beta limitations
+## Alpha limitations
 
 - Dial rotation and touch strips are not mapped; dial presses are decoded on
   Plus and Studio. Neo touch keys are not mapped.

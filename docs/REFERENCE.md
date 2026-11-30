@@ -2,7 +2,7 @@
 
 This is the maintained technical reference for Starkad. It covers the operator
 workflow, the native plugin contract, and the implementation invariants that
-contributors must preserve. The README is the short entry point; BETA.md is the
+contributors must preserve. The README is the short entry point; ALPHA.md is the
 release checklist; `../roadmap.md` is the current plan.
 
 ## Part I — Operator reference
