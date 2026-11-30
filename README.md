@@ -25,6 +25,28 @@ What's included:
 
 Detailed behavior, backend selection and plugin contracts are in [`docs/REFERENCE.md`](docs/REFERENCE.md).
 
+## Install a release
+
+Published betas live at [github.com/syzygyhack/starkad/releases](https://github.com/syzygyhack/starkad/releases). Each release carries a relocatable tarball for any Linux, a Debian package for Debian/Ubuntu, and a `SHA256SUMS` file.
+
+Debian/Ubuntu:
+
+```sh
+sudo apt install ./starkad_0.2.0~beta2_amd64.deb
+starkad
+```
+
+The package installs the udev rule, desktop entry and icons. On other distributions, extract the tarball, install the udev rule, then run `./bin/starkad`:
+
+```sh
+tar -xzf starkad-0.2.0-beta2-linux-x86_64.tar.gz
+cd starkad-0.2.0-beta2-linux-x86_64
+sudo sh share/starkad/scripts/install-udev.sh
+./bin/starkad
+```
+
+Verify downloads with `sha256sum -c SHA256SUMS`. If no release is published yet, build from source below.
+
 ## Quick start
 
 You'll need Odin dev-2026-11a or a compatible version, a C toolchain, `ar`, the SDL2, X11, XTest, XScreenSaver, PulseAudio, D-Bus and ALSA runtime libraries, and Python 3. Node.js is only needed for Elgato plugins, and npm only when a plugin has a build step. `build.sh` links against the runtime libraries, so you don't need any `-dev` packages. Set `ODIN_BIN` if Odin isn't on `PATH`. If the stb archives are missing, Odin's `vendor/stb` directory must be writable.
@@ -57,8 +79,9 @@ Click a key to select it, drag an action from the palette onto it, or drag one k
 ```sh
 sh scripts/install.sh   # user install
 
-# relocatable beta tarball
+# relocatable beta tarball and Debian package
 ./scripts/package.sh
+./scripts/package-deb.sh
 arch="$(uname -m)"
 tar -xzf "dist/starkad-0.2.0-beta2-linux-$arch.tar.gz"
 cd "starkad-0.2.0-beta2-linux-$arch"

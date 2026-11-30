@@ -29,6 +29,10 @@ echo "== package_test"
 sh tests/package_test.sh
 echo "== plugin_install_test"
 sh tests/plugin_install_test.sh
+if command -v dpkg-deb >/dev/null 2>&1; then
+  echo "== deb_test"
+  sh tests/deb_test.sh
+fi
 echo "== config_guard_test"
 sh tests/config_guard_test.sh
 echo "== selftest"

@@ -1,0 +1,97 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      ODIN_VERSION: dev-2026-11a
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install runtime and build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential ca-certificates curl \
+            libsdl2-2.0-0 libx11-6 libxtst6 libxss1 libpulse0 \
+            libdbus-1-3 libasound2t64 libxkbcommon0 \
+            python3 python3-gi nodejs npm ffmpeg \
+            libglib2.0-bin xdg-utils
+
+      - name: Install Odin
+        run: |
+          mkdir -p "$HOME/.local/odin"
+          curl -fsSL \
+            "https://github.com/odin-lang/Odin/releases/download/${ODIN_VERSION}/odin-linux-amd64-${ODIN_VERSION}.tar.gz" \
+            | tar -xz -C "$HOME/.local/odin" --strip-components=1
+          "$HOME/.local/odin/odin" version
+          echo "$HOME/.local/odin" >> "$GITHUB_PATH"
+
+      - name: Build and test
+        run: |
+          ./build.sh
+          sh tests/run_all.sh
+          odin check src -collection:starkad=src -vet
+
+      - name: Read release version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test "$(./starkad --version)" = "$version" || {
+            echo "tag $GITHUB_REF_NAME does not match binary version $(./starkad --version)" >&2
+            exit 1
+          }
+          echo "STARKAD_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build tarball and Debian package
+        run: |
+          rm -rf dist
+          ./scripts/package.sh
+          sh scripts/package-deb.sh
+          cd dist
+          sha256sum "starkad-${STARKAD_VERSION}-linux-$(uname -m).tar.gz" \
+            "starkad_$(printf '%s' "$STARKAD_VERSION" | sed 's/-\(beta\|rc\)/~\1/')_amd64.deb" \
+            > SHA256SUMS
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: starkad-${{ env.STARKAD_VERSION }}
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          prerelease=""
+          case "$tag" in
+            *-beta*|*-rc*) prerelease="--prerelease" ;;
+          esac
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/*.tar.gz dist/*.deb dist/SHA256SUMS --clobber
+          else
+            gh release create "$tag" \
+              dist/*.tar.gz dist/*.deb dist/SHA256SUMS \
+              --title "Starkad $tag" \
+              --generate-notes \
+              $prerelease
+          fi

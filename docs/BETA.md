@@ -3,14 +3,37 @@
 Target: Debian 13 (trixie), GNOME 48, X11, Stream Deck MK.2. Wayland works
 through the documented fallbacks but is not the primary validation target yet.
 
-## Run the packaged beta
+## Install a published beta
+
+Download the tarball or Debian package and `SHA256SUMS` from
+[GitHub Releases](https://github.com/syzygyhack/starkad/releases), then verify it:
+
+```sh
+sha256sum -c SHA256SUMS
+```
+
+Debian/Ubuntu users can install the package directly; it adds the udev rule,
+desktop entry and icons:
+
+```sh
+sudo apt install ./starkad_0.2.0~beta2_amd64.deb
+```
+
+For the tarball on another distribution:
+
+```sh
+tar -xzf starkad-0.2.0-beta2-linux-$(uname -m).tar.gz
+cd starkad-0.2.0-beta2-linux-$(uname -m)
+./bin/starkad
+```
+
+## Build a local package
+
+Maintainers can build the same artifacts locally:
 
 ```sh
 ./scripts/package.sh
-arch="$(uname -m)"
-tar -xzf "dist/starkad-0.2.0-beta2-linux-$arch.tar.gz"
-cd "starkad-0.2.0-beta2-linux-$arch"
-./bin/starkad
+./scripts/package-deb.sh
 ```
 
 The extracted tree contains assets, reference plugins, the Elgato adapter, tray
@@ -46,7 +69,7 @@ unreadable” and shows the udev instruction when permissions are the problem.
 
 ## First-run checklist
 
-1. Run `./bin/starkad --doctor` if the deck is not detected. It reports udev,
+1. Run `starkad --doctor` (or `./bin/starkad --doctor` from the tarball) if the deck is not detected. It reports udev,
    session, input, focus and runtime problems without changing the config.
 2. Start Starkad; the deck shows the default page and Settings reports model,
    serial and firmware.
@@ -62,7 +85,7 @@ unreadable” and shows the udev instruction when permissions are the problem.
    looping, ignored audio and ffmpeg teardown on wake.
 10. Close the window; confirm the process and deck stay alive. Reopen from the
     desktop entry, tray or binary. Quit from Settings or `Ctrl+Q`.
-11. Run `./bin/starkad --help`, `--screenshot /tmp/starkad.png --no-device` and
+11. Run `starkad --help`, `--screenshot /tmp/starkad.png --no-device` and
     `--selftest`.
 12. Back up from **Import & Export → Configuration Backup**, or use
     `--backup-config`; restore with `--restore-config` while the editor is
