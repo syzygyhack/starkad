@@ -1085,7 +1085,8 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 	}
 	app.plugin_dir = strings.clone(pdir)
 	if !diagnostic { recover_plugin_transactions_locked(app.plugin_dir) }
-	plugins.set_bridge_path(fmt.tprintf("%s/scripts/elgato_bridge.py", root))
+	bridge_script, bridge_abs_err := os.get_absolute_path(fmt.tprintf("%s/scripts/elgato_bridge.py", root), context.allocator)
+	if bridge_abs_err == nil { plugins.set_bridge_path(bridge_script); delete(bridge_script) }
 	app.plugins = plugins.load_plugins(app.plugin_dir)
 
 	app_migrate_app_matches(app)

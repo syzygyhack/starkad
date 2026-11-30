@@ -15,7 +15,7 @@ if [ -z "$version" ]; then
   version="$(./starkad --version)"
 fi
 
-stage_root="${TMPDIR:-/tmp}/starkad-package.$$"
+stage_root="$(mktemp -d "${TMPDIR:-/tmp}/starkad-package.XXXXXX")"
 trap 'rm -rf "$stage_root"' EXIT HUP INT TERM
 pkg="$stage_root/starkad-$version-linux-$arch"
 mkdir -p "$pkg/bin" "$pkg/share/starkad" \

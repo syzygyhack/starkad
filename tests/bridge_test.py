@@ -117,6 +117,7 @@ def check_manifest_escape():
     old_config, old_cache = mod.CONFIG_DIR, mod.CACHE_DIR
     mod.CONFIG_DIR = os.path.join(root, "config")
     mod.CACHE_DIR = os.path.join(root, "cache")
+    mod.LOG_PATH = os.path.join(mod.CACHE_DIR, "elgato_bridge.log")
     os.makedirs(mod.CONFIG_DIR, exist_ok=True)
     os.makedirs(mod.CACHE_DIR, exist_ok=True)
     try:

@@ -25,7 +25,13 @@ fi
 install -d "$prefix/bin" "$share/assets" "$share/plugins" "$prefix/share/applications" "$prefix/share/icons/hicolor/64x64/apps" "$prefix/share/icons/hicolor/scalable/apps"
 install -m 755 "$root/starkad" "$bin"
 cp -r "$root/assets/." "$share/assets/"
-cp -r "$root/plugins/." "$share/plugins/"
+for src_plugin in "$root"/plugins/*; do
+  [ -e "$src_plugin" ] || continue
+  dest_plugin="$share/plugins/$(basename "$src_plugin")"
+  if [ ! -e "$dest_plugin" ]; then
+    cp -r "$src_plugin" "$dest_plugin"
+  fi
+done
 find "$share/plugins" -type d -name __pycache__ -prune -exec rm -rf {} +
 find "$share/plugins" -name '*.pyc' -delete
 install -d "$share/extensions"

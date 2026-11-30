@@ -381,6 +381,7 @@ app_reload_plugins :: proc(app: ^App) {
 	// Drain settings emitted immediately before the reload; destroying the
 	// host first would discard the plugin's last accepted update.
 	app_apply_plugin_settings(app)
+	app_drag_reset(app)
 	if app.plugins != nil {
 		plugins.destroy_host(app.plugins)
 		app.plugins = nil
@@ -434,7 +435,7 @@ ui_plugins_modal :: proc(app: ^App) {
 			if !install_confirmed {
 				if len(app.install_confirm_url) > 0 { delete(app.install_confirm_url) }
 				app.install_confirm_url = strings.clone(trimmed)
-				app_toast(app, "Plugins run code with your permissions; click Confirm install")
+				app_toast(app, "Plugins run code and can replace a same-ID plugin; click Confirm install")
 			} else if app_start_install_plugin(app, app.install_url) {
 				if len(app.install_url) > 0 { delete(app.install_url) }
 				app.install_url = ""

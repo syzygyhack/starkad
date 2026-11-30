@@ -167,7 +167,14 @@ plugin_finish_stop :: proc(p: ^Plugin) {
 
 
 @(private)
+plugin_cache_id_safe :: proc(id: string) -> bool {
+	if len(id) == 0 || id == "." || id == ".." { return false }
+	for c in id { if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-') { return false } }
+	return true
+}
+
 plugin_clear_inspector_url :: proc(p: ^Plugin) {
+	if !plugin_cache_id_safe(p.manifest.id) { return }
 	cache, cerr := os.user_cache_dir(context.temp_allocator)
 	if cerr != nil { return }
 	_ = os.remove(fmt.tprintf("%s/starkad/elgato_inspector_%s.url", cache, p.manifest.id))
@@ -633,7 +640,7 @@ plugin_action_has_inspector :: proc(p: ^Plugin, action: string) -> bool {
 // The bridge writes this URL after starting a plugin with an HTML property
 // inspector. The caller appends the selected key context/action.
 plugin_inspector_url :: proc(p: ^Plugin, ctx, action: string) -> string {
-	if p == nil || !plugin_alive(p) || !plugin_action_has_inspector(p, action) { return "" }
+	if p == nil || !plugin_alive(p) || !plugin_action_has_inspector(p, action) || !plugin_cache_id_safe(p.manifest.id) { return "" }
 	cache, cerr := os.user_cache_dir(context.temp_allocator)
 	if cerr != nil { return "" }
 	path := fmt.tprintf("%s/starkad/elgato_inspector_%s.url", cache, p.manifest.id)
