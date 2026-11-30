@@ -31,16 +31,20 @@ lockdir="/run/user/$(id -u)/starkad"
 mkdir -p "$lockdir"
 lockfile="$lockdir/instance.lock"
 : > "$lockfile"
-python3 - "$lockfile" <<'PY' &
-import fcntl, sys, time
+python3 - "$lockfile" "$locktmp/ready" <<'PY' &
+import fcntl, pathlib, sys, time
 with open(sys.argv[1], "a+") as f:
     fcntl.lockf(f, fcntl.LOCK_EX)
-    print("locked", flush=True)
+    pathlib.Path(sys.argv[2]).write_text("locked", encoding="utf-8")
     time.sleep(3)
 PY
 holder=$!
-sleep 0.4
-if XDG_CONFIG_HOME="$locktmp/config" XDG_CACHE_HOME="$locktmp/cache" ./starkad --reset-config >"$locktmp/lock.txt" 2>&1; then
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  [ -s "$locktmp/ready" ] && break
+  sleep 0.05
+done
+[ -s "$locktmp/ready" ] || { echo "lock helper did not start" >&2; exit 1; }
+if XDG_RUNTIME_DIR="$locktmp/wrong-runtime" XDG_CONFIG_HOME="$locktmp/config" XDG_CACHE_HOME="$locktmp/cache" ./starkad --reset-config >"$locktmp/lock.txt" 2>&1; then
   kill "$holder" 2>/dev/null || true
   echo "second editor ignored a held instance lock" >&2
   exit 1

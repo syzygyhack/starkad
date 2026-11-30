@@ -422,7 +422,8 @@ app_single_instance :: proc() -> bool {
 	uid := int(posix.geteuid())
 	root := fmt.tprintf("/run/user/%d", uid)
 	if info, err := os.stat(root, context.temp_allocator); err != nil || info.type != .Directory {
-		root = fmt.tprintf("/var/tmp/starkad-%d", uid)
+		instance_lock_error = fmt.tprintf("No secure per-user runtime directory at /run/user/%d; cannot lock the editor", uid)
+		return false
 	}
 	dir := fmt.tprintf("%s/starkad", root)
 	if err := os.make_directory_all(dir); err != nil && err != .Exist {
