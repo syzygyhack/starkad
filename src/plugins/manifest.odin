@@ -272,6 +272,20 @@ Plugin_Host :: struct {
 	mutex:   sync.Mutex,
 }
 
+@(private)
+free_preset :: proc(pr: Plugin_Preset) {
+	if len(pr.id) > 0 { delete(pr.id) }
+	if len(pr.name) > 0 { delete(pr.name) }
+	if len(pr.description) > 0 { delete(pr.description) }
+	if len(pr.icon) > 0 { delete(pr.icon) }
+	if len(pr.label) > 0 { delete(pr.label) }
+	if len(pr.style) > 0 { delete(pr.style) }
+	if len(pr.bg) > 0 { delete(pr.bg) }
+	if len(pr.fg) > 0 { delete(pr.fg) }
+	if len(pr.action) > 0 { delete(pr.action) }
+	if len(pr.settings_json) > 0 { delete(pr.settings_json) }
+}
+
 load_plugins :: proc(dir: string) -> ^Plugin_Host {
 	if len(bridge_path) == 0 {
 		abs := dir
@@ -314,6 +328,8 @@ load_plugins :: proc(dir: string) -> ^Plugin_Host {
 					manifest = converted
 					jerr = nil
 				}
+				free_elgato_strings(&em)
+				free_elgato_actions(em.Actions)
 			}
 		}
 		delete(data)
@@ -327,13 +343,16 @@ load_plugins :: proc(dir: string) -> ^Plugin_Host {
 			clean := make([dynamic]Plugin_Preset, 0, len(manifest.presets))
 			seen := make(map[string]bool)
 			for pr in manifest.presets {
-				if len(pr.id) == 0 || len(pr.name) == 0 || len(pr.action) == 0 || pr.id in seen { continue }
-				if _, ok := plugin_find_action_in(&manifest, pr.action); !ok { continue }
-				if !preset_settings_valid(pr.settings_json) { continue }
+				if len(pr.id) == 0 || len(pr.name) == 0 || len(pr.action) == 0 || pr.id in seen {
+					free_preset(pr); continue
+				}
+				if _, ok := plugin_find_action_in(&manifest, pr.action); !ok { free_preset(pr); continue }
+				if !preset_settings_valid(pr.settings_json) { free_preset(pr); continue }
 				seen[pr.id] = true
 				append(&clean, pr)
 			}
 			delete(seen)
+			delete(manifest.presets)
 			manifest.presets = clean[:]
 		}
 		p := new(Plugin)

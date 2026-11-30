@@ -1010,7 +1010,8 @@ plugin_stop_all :: proc(host: ^Plugin_Host, grace_ms := 100) {
 	}
 	if grace_ms > 0 { time.sleep(time.Duration(grace_ms) * time.Millisecond) }
 	for p in host.plugins {
-		plugin_finish_stop(p)
+		// The reader only uses p.stdout/p.running. Let it observe running=0 and
+		// exit before the process handle is reaped and reset.
 		if p.thread != nil {
 			thread.join(p.thread)
 			thread.destroy(p.thread)
@@ -1020,5 +1021,6 @@ plugin_stop_all :: proc(host: ^Plugin_Host, grace_ms := 100) {
 			_ = os.close(p.stdout)
 			p.stdout = nil
 		}
+		plugin_finish_stop(p)
 	}
 }

@@ -1308,6 +1308,13 @@ native_audio_available :: proc() -> bool {
 	return c.volume == "libpulse" || pulse.connected()
 }
 
+mute_state_native :: proc(target: string) -> (bool, bool) {
+	if pulse.connected() {
+		return pulse.mute_state(target)
+	}
+	return false, false
+}
+
 mute_state :: proc(target: string) -> bool {
 	c := detect_capabilities()
 	if c.volume == "libpulse" || pulse.connected() {

@@ -939,7 +939,7 @@ app_init :: proc(app: ^App, root: string, screenshot: string, no_device := false
 	app.undo_page = -1
 	app.palette_tab = .Actions
 	app.last_input = app_now()
-	if !app.diagnostic {
+	if !app.diagnostic && !actions.native_audio_available() {
 		app.mute_worker = thread.create_and_start_with_data(rawptr(app), app_mute_worker, self_cleanup = false)
 	}
 	if !app.diagnostic {
@@ -3432,6 +3432,27 @@ app_install_log_path :: proc() -> string {
 
 app_start_install_plugin :: proc(app: ^App, src: string) -> bool {
 	if app.install_running || len(strings.trim_space(src)) == 0 { return false }
+	if strings.has_prefix(strings.to_lower(strings.trim_space(src)), "http://") {
+		app_toast_error(app, "Plugin downloads must use https")
+		return false
+	}
+	if info, serr := os.stat(src, context.temp_allocator); serr == nil && info.type == .Directory {
+		data, derr := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.json", src), context.temp_allocator)
+		if derr == nil {
+			Named :: struct { id: string `json:"id"`, UUID: string `json:"UUID"` }
+			n: Named
+			if json.unmarshal(data, &n) == nil {
+				id := len(n.UUID) > 0 ? n.UUID : n.id
+				if len(id) > 0 {
+					name := strings.has_suffix(id, ".sdPlugin") ? id : fmt.tprintf("%s.sdPlugin", id)
+					if os.exists(fmt.tprintf("%s/%s", app.plugin_dir, name)) {
+						app_toast_error(app, fmt.tprintf("%s is already installed; remove it before reinstalling", id))
+						return false
+					}
+				}
+			}
+		}
+	}
 	exe := os.args[0]
 	if real, err := os.read_link("/proc/self/exe", context.temp_allocator); err == nil && len(real) > 0 {
 		exe = real
@@ -4444,8 +4465,9 @@ app_poll_mute :: proc(app: ^App) {
 		}
 		return
 	}
-	m := actions.mute_state_cli_probe("mic")
-	o := actions.mute_state_cli_probe("speaker")
+	m, m_ok := actions.mute_state_native("mic")
+	o, o_ok := actions.mute_state_native("speaker")
+	if !m_ok || !o_ok { return }
 	if m != app.mute_mic || o != app.mute_speaker {
 		app.mute_mic = m
 		app.mute_speaker = o
