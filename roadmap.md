@@ -25,6 +25,8 @@ actions.
       restore, video teardown.
 - [ ] One-command diagnostics bundle for beta reports.
 - [ ] Rebuild and package after the remaining UI/hardware items close.
+- [ ] Add CI, repository description/topics and contribution guidance.
+- [ ] Tag and publish the `v0.2.0-beta2` release asset.
 
 ## Reference adoption
 
@@ -39,7 +41,7 @@ actions.
 
 ## Code-quality debt
 
-- [ ] Replace mixed literal/owned live-config strings with one owned model and
+- [x] Replace mixed literal/owned live-config strings with one owned model and
       replacement/destruction helpers.
 - [ ] Split App persistence, process supervision, input and bundle
       responsibilities into cohesive services with explicit mutation APIs.
@@ -75,6 +77,8 @@ Ordered by leverage, not effort:
 
 ## Next slice
 
-Close the beta2 checklist, run `tests/run_all.sh`, `tests/package_test.sh`, the
-bridge test and `odin check -vet`, then take the final Settings/inspector/
-trigger/plugin screenshots and complete the independent release review.
+The independent release review returned GO. The code and package are
+release-ready; since that review only documentation and model-label corrections
+have landed. The remaining work is outward release plumbing:
+push the branch, set repository metadata, add CI, tag `v0.2.0-beta2`, attach the
+tarball and run the hardware soak on a physical MK.2.

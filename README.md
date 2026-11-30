@@ -2,7 +2,7 @@
 
 Starkad is a native Linux controller and editor for Elgato Stream Deck hardware. It talks to your deck directly over hidraw and runs as an Odin/SDL2 desktop application, not an Electron or browser wrapper. It also has a best-effort adapter for Elgato Node plugins.
 
-**Current release: 0.2.0-beta2.** It has been validated on Debian 13, GNOME 48 and X11 with a Stream Deck MK.2. Other models and Wayland use the same protocol paths but have had less testing.
+**Current beta: 0.2.0-beta2.** It has been validated on Debian 13, GNOME 48 and X11 with a Stream Deck MK.2. Other models and Wayland use the same protocol paths but have had less testing.
 
 ![Starkad editor showing the key grid and inspector](assets/readme/starkad-editor.png)
 
@@ -29,7 +29,7 @@ You'll need Odin dev-2026-11a or a compatible version, a C toolchain, `ar`, the 
 
 ```sh
 sudo apt install libsdl2-2.0-0 libx11-6 libxtst6 libxss1 libpulse0 \
-  libdbus-1-3 libasound2 python3
+  libdbus-1-3 libasound2t64 libxkbcommon0 python3
 sudo apt install nodejs npm   # Elgato plugins only
 sudo apt install ydotool      # GNOME/KDE Wayland input
 sudo apt install python3-gi gir1.2-webkit2-4.1  # optional in-app inspector window
@@ -75,9 +75,9 @@ Install plugins from the Plugins dialog or from the command line:
 
 **Plugins → Browse** opens curated links to the Elgato Marketplace, samples, the SDK and community search. Nothing is downloaded or installed until you choose to do it. Plugin cards show READY until the runtime is requested, and **Info → Start** loads a plugin and reports any errors.
 
-Plugins run with your user permissions, so only install them from sources you trust. Git and archive installs may run npm lifecycle or build scripts before first use. Git URLs need `git`, remote archives need `curl` over HTTPS, and Python handles extraction. Native plugin stderr goes to `~/.cache/starkad/plugins/<id>.log` and the adapter logs to `~/.cache/starkad/elgato_bridge.log`. Plugin stdout is reserved for JSON.
+Plugins run with your user permissions, so only install them from sources you trust. Git, archive and local-folder installs may run npm lifecycle or build scripts before first use. Remote sources must use HTTPS; archives need `curl` over HTTPS, and a plugin ID that is already installed cannot be replaced from a different source until it is removed. Native plugin stderr goes to `~/.cache/starkad/plugins/<id>.log` and the adapter logs to `~/.cache/starkad/elgato_bridge.log`. Plugin stdout is reserved for JSON.
 
-**Elgato plugins** are supported on a best-effort basis and have been tested with the Node samples. The adapter honors `CodePathLin` and `manifest.linux.json` and reports the connected deck's real grid size. If `python3-gi`/WebKitGTK is available, HTML property inspectors open in a small WebKit window. Otherwise they open in the system browser. Property inspectors are optional in the Elgato manifest and many actions don't define one, so for those actions Starkad shows its JSON settings field instead. Platform-specific native binaries, dial/touch events and missing SDK modules are not covered. The native plugin contract and settings are documented in [`docs/REFERENCE.md`](docs/REFERENCE.md).
+**Elgato plugins** are supported on a best-effort basis and have been tested with the bundled Node sample. The adapter honors `CodePathLin` and `manifest.linux.json` and reports the connected deck's real grid size. If `python3-gi`/WebKitGTK is available, HTML property inspectors open in a small WebKit window. Otherwise they open in the system browser. Property inspectors are optional in the Elgato manifest and many actions don't define one, so for those actions Starkad shows its JSON settings field instead. Platform-specific native binaries, dial/touch events and missing SDK modules are not covered. The native plugin contract and settings are documented in [`docs/REFERENCE.md`](docs/REFERENCE.md).
 
 ## Hardware
 
@@ -88,10 +88,10 @@ Plugins run with your user permissions, so only install them from sources you tr
 | Original / Original V2 | `0x0060` / `0x006d` | 15 | Protocol implemented |
 | Mini / Mini MK.2 / Discord | `0x0063` / `0x0090` / `0x00b3` | 6 | Protocol implemented |
 | XL / XL V2 | `0x006c` / `0x008f` | 32 | Protocol implemented |
-| Plus | `0x0084` | 8 | Keys and dial presses |
+| Plus | `0x0084` | 8 | Experimental; keys and dial presses |
 | Pedal | `0x0086` | 3 | Input only |
-| Neo | `0x009a` | 8 | Keys only; touch unsupported |
-| Studio | `0x00aa` | 32 | Keys and dial presses |
+| Neo | `0x009a` | 8 | Experimental; keys only, touch unsupported |
+| Studio | `0x00aa` | 32 | Experimental; keys and dial presses |
 | Mirabox Stream Dock 293S | `0x6670` | 18 | Experimental; protocol independently implemented |
 
 The transport is isolated in `src/device/linux.odin`. A Windows or macOS port would also need abstractions for process supervision, POSIX pipes and signals, input injection, and desktop focus integration.

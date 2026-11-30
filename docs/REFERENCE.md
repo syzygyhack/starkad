@@ -34,8 +34,10 @@ refuses an existing destination or a destination that resolves to the live
 config or a backup. A save dialog is offered when the path field is empty.
 Import validates the full action tree before changing anything, then previews.
 Bundles preserve key indexes, steps, `app_match`, plugin settings and image
-references. Image files are **not** embedded, and absolute image paths are
-machine-local. Plugin settings JSON is included and may contain credentials.
+references. Page and profile switch targets are cleared because IDs are not
+portable between installations. Image files are **not** embedded, and absolute
+image paths are machine-local. Plugin settings JSON is included and may contain
+credentials.
 
 Export requires a fresh destination; delete or rename an old bundle first.
 
@@ -50,8 +52,8 @@ A key has a base action plus optional `steps`. With steps present, each normal
 press runs that step and advances; the runtime step index is memory-only and
 wraps after the last step. Reset the index on page/profile change, Back,
 replace, paste, swap, clear, undo and restart. A step can override label, icon,
-background, foreground, style and on-state fields. While a step is active its
-visuals win; empty fields inherit the key. Step actions run through the normal
+background, foreground and style. While a step is active its visuals win; empty
+fields inherit the key. Step actions run through the normal
 executor; a delayed Multi Action does not advance the step index.
 
 Multi Action chains actions with per-step delays. Plugin steps use the same
@@ -117,10 +119,10 @@ inherited `STARKAD_VAR_*` entries are stripped. Built-ins win normalized
 collisions. Values are never interpolated into shell text. Command-backed state
 is polled about every 2.5 s; a variable change does not immediately rerun it.
 
-State sources: None, Mic, Speaker, Caps, Command, Var. Command is ON when the
-command exits 0. Var is ON when the variable equals the configured value, or is
-truthy when the value is empty. ON fields override icon, label, background and
-text colour.
+State sources: None, Mic, Speaker, Caps, Media, Command, Var. Command is ON
+when the command exits 0. Var is ON when the variable equals the configured
+value, or is truthy when the value is empty. Media is ON while MPRIS reports
+`Playing`. ON fields override icon, label, background and text colour.
 
 ### Desktop integration
 
@@ -182,22 +184,25 @@ the process group, reaps it, frees the frame buffer and restores brightness.
 ### Plugins
 
 User plugins live under `${XDG_DATA_HOME:-~/.local/share}/starkad/plugins`;
-bundled plugins are seeded there on first run. The Plugins dialog installs from a
-git URL, `.streamDeckPlugin`/zip archive or local directory, and exposes logs,
-status, Start, Remove and a curated Browse list (Elgato Marketplace, samples, SDK
-and community search). Installing is explicit; Starkad does not silently install
-from a Browse link.
+bundled plugins are seeded there on first run. The Plugins dialog installs from
+an HTTPS git URL, an HTTPS `.streamDeckPlugin`/zip archive or a local directory,
+and exposes logs, status, Start, Remove and a curated Browse list (Elgato
+Marketplace, samples, SDK and community search). Non-HTTPS remote sources are
+rejected. Installing is explicit; Starkad does not silently install from a
+Browse link, and an installed plugin ID must be removed before a different
+source can replace it.
 
-Installing a git or archive plugin can run `npm install` / `npm run build` before
-first use when a manifest lacks its `CodePath` and a nearby `package.json`
-exists. Plugins run with the user's permissions; install only trusted sources.
-`git` is required for git URLs, `curl` for HTTPS remote archives, and Python
-performs extraction.
+Installing a git, archive or local-folder plugin can run `npm install` /
+`npm run build` before first use when a manifest lacks its `CodePath` and a
+nearby `package.json` exists. Plugins run with the user's permissions; install
+only trusted sources. `git` is required for HTTPS git URLs, `curl` for HTTPS
+remote archives, and Python performs extraction.
 
 Plugin cards show READY until the runtime is requested. Info → Start loads one
 immediately, reports errors and offers a copyable report. Native stderr goes to
-`~/.cache/starkad/plugins/<id>.log`; stdout is reserved for JSON protocol
-messages. Elgato adapter logs go to `~/.cache/starkad/elgato_bridge.log`. Native
+`${XDG_CACHE_HOME:-~/.cache}/starkad/plugins/<id>.log`; stdout is reserved for
+JSON protocol messages. Elgato adapter logs go to
+`${XDG_CACHE_HOME:-~/.cache}/starkad/elgato_bridge.log`. Native
 `log` messages appear in the host's terminal/log output.
 
 Plugin settings are JSON. Edits are sent as `set_settings`; native plugins should
@@ -318,8 +323,8 @@ SDK `willAppear`/`keyDown`/`keyUp`/`willDisappear`, and translates SDK
 `setTitle`, `setImage`, `logMessage`, `openUrl` and settings messages back.
 
 The bridge persists per-plugin settings under
-`~/.config/starkad/elgato_settings_<uuid>.json` and globals under
-`~/.config/starkad/elgato_global_<uuid>.json`, answering
+`${XDG_CONFIG_HOME:-~/.config}/starkad/elgato_settings_<uuid>.json` and globals
+under `${XDG_CONFIG_HOME:-~/.config}/starkad/elgato_global_<uuid>.json`, answering
 `getSettings`/`setSettings` and `getGlobalSettings`/`setGlobalSettings`. It
 prefers `CodePathLin`, merges an optional `manifest.linux.json` overlay, and
 advertises the connected deck's real grid size. HTML property inspectors are
@@ -341,16 +346,20 @@ unchanged. Settings can also be edited as JSON in Starkad's inspector.
 - `src/ui_*.odin`: shell, deck, inspector, modals and Settings.
 - `src/config/`: profiles, pages, actions, normalization and JSON persistence.
 - `src/device/linux.odin`: hidraw transport, device table, event decoding.
-- `src/actions/actions.odin`: XTest/uinput input, libpulse, MPRIS, OpenURI and
-  capability detection.
+- `src/actions/actions.odin`: XTest/uinput input, audio/media actions, OpenURI
+  and capability detection; `src/pulse/`, `src/mpris/` and `src/dbus/` hold the
+  runtime-loaded backends.
 - `src/plugins/`: manifest loading, Elgato adaptation and process supervision.
 - `src/screensaver/`: image/GIF composition and the external ffmpeg stream.
 - `src/bundle/`: versioned page/profile bundle validation and encoding.
 
-Persisted fields need a load/normalize/clone/free story. Live config strings
-loaded from disk are not freed by the running app; cloned keys are freed through
-`config.destroy_key`. Never call `config.destroy_key` on live config keys. Deep
-copy keys for undo, presets, clipboard, tests and bundles.
+Persisted fields need a load/normalize/clone/free story. `load_config` decodes
+into temporary memory, then deep-clones the whole config with `clone_config`;
+every live key is therefore owned by construction and may be destroyed with
+`config.destroy_key`. The `_owned` marker also marks undo/clipboard clones;
+borrowed fixture and temporary preset keys are not owned. Deep-copy keys for
+undo, clipboard and bundles, and never destroy a borrowed key whose fields point
+at literals.
 
 ### Input, focus and media invariants
 

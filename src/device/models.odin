@@ -48,10 +48,9 @@ MODELS := []Model {
 	{0x00a5, "Stream Deck MK.2 Scissor", 15, 5, 3, 72, 72, .JPEG, .V2, 1024, 8, true, true, false, true, true, 0, 0, false},
 	{0x00b9, "Stream Deck MK.2 V2", 15, 5, 3, 72, 72, .JPEG, .V2, 1024, 8, true, true, false, true, true, 0, 0, false},
 	{0x00b3, "Stream Deck Mini Discord", 6, 3, 2, 80, 80, .BMP, .V1, 1024, 16, false, true, false, true, true, 0, 0, false},
-	// Non-Elgato deck using the Stream Dock protocol. Driver ported from the
-	// Public protocol facts cross-checked against StreamController; this is an
-	// independent implementation and ships no StreamController code. Experimental
-	// until tested on hardware.
+	// Non-Elgato deck using the Stream Dock protocol. Public protocol facts were
+	// cross-checked against StreamController; this is an independent implementation
+	// and ships no StreamController code. Experimental until tested on hardware.
 	{0x6670, "Mirabox Stream Dock 293S", 18, 6, 3, 85, 85, .JPEG, .V2, 512, 0, false, false, false, true, true, 0, 0, true},
 }
 
@@ -124,9 +123,7 @@ Model_Support :: enum {
 // physically validated for this beta; do not let the existence of a PID imply
 // that touch strips or dial rotation have been tested.
 model_support :: proc(m: Model) -> Model_Support {
-	if m.pid == 0x0080 || m.pid == 0x00a5 || m.pid == 0x00b9 {
-		return .Validated
-	}
+	if m.pid == 0x0080 { return .Validated }
 	if m.pid == 0x6670 { return .Experimental }
 	if m.experimental {
 		return .Experimental

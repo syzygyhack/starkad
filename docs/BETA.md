@@ -27,8 +27,9 @@ To add a desktop entry, run this from the extracted root:
 Runtime packages and backend choices are listed in the README and
 [`REFERENCE.md`](REFERENCE.md#desktop-integration). For GNOME/KDE Wayland input,
 install `ydotool` and ensure its daemon/socket is running; `wtype` is for
-wlroots. Elgato plugins need Node.js/npm. Tray support needs `python3-gi`, GTK 3
-introspection and an AppIndicator runtime. The optional plugin-inspector window
+wlroots. Elgato plugins need Node.js; npm is only needed when a plugin has a
+build step. Tray support needs `python3-gi`, GTK 3 introspection and an
+AppIndicator runtime. The optional plugin-inspector window
 uses `python3-gi` plus `gir1.2-webkit2-4.1`; without it Starkad falls back to the
 system browser. Video needs `ffmpeg`.
 
@@ -62,7 +63,7 @@ unreadable” and shows the udev instruction when permissions are the problem.
 10. Close the window; confirm the process and deck stay alive. Reopen from the
     desktop entry, tray or binary. Quit from Settings or `Ctrl+Q`.
 11. Run `./bin/starkad --help`, `--screenshot /tmp/starkad.png --no-device` and
-    `--selftest` (195 checks).
+    `--selftest`.
 12. Back up from **Import & Export → Configuration Backup**, or use
     `--backup-config`; restore with `--restore-config` while the editor is
     closed. Check releases with `--check-update`.

@@ -1060,7 +1060,7 @@ print_usage :: proc() {
 	fmt.println("  --debug                enable debug behavior")
 	fmt.println()
 	fmt.println("Plugin install:")
-	fmt.println("  --install-plugin PATH  install from a local directory, git URL or .streamDeckPlugin/zip")
+	fmt.println("  --install-plugin PATH  install from a local directory, HTTPS git URL or .streamDeckPlugin/zip")
 	fmt.println("  --plugin-dir PATH      internal: install target used by the editor")
 	fmt.println()
 	fmt.println("Screenshots and deterministic probes:")
