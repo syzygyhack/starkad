@@ -16,6 +16,7 @@ tar -xzf "$archive" -C "$tmp"
 [ "$("$pkg/bin/starkad" --version)" = "$(printf '%s' "$(basename "$archive" .tar.gz)" | sed 's/^starkad-//; s/-linux-.*$//')" ]
 [ -f "$pkg/share/starkad/assets/fonts/Inter-Regular.ttf" ]
 [ -f "$pkg/share/starkad/README.md" ]
+[ -f "$pkg/share/starkad/CONTRIBUTING.md" ]
 [ -f "$pkg/share/starkad/LICENSE" ]
 [ -f "$pkg/THIRD_PARTY.md" ]
 [ -f "$pkg/share/starkad/THIRD_PARTY.md" ]

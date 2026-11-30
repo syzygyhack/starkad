@@ -184,6 +184,7 @@ tests/               hardware-free regression probes
 
 - [`docs/ALPHA.md`](docs/ALPHA.md): packaged release, validation checklist, bug reports.
 - [`docs/REFERENCE.md`](docs/REFERENCE.md): operator reference, plugin contract and contributor notes.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): build, test and pull-request expectations.
 - [`roadmap.md`](roadmap.md): open alpha work, code-quality debt and v2 direction.
 - [`SECURITY.md`](SECURITY.md): private vulnerability reporting and scope.
 

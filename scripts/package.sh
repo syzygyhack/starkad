@@ -33,6 +33,7 @@ find "$pkg/share/starkad/plugins" -type d -name __pycache__ -prune -exec rm -rf 
 find "$pkg/share/starkad/plugins" -name '*.pyc' -delete
 install -m 644 roadmap.md "$pkg/share/starkad/roadmap.md"
 install -m 644 README.md "$pkg/share/starkad/README.md"
+install -m 644 CONTRIBUTING.md "$pkg/share/starkad/CONTRIBUTING.md"
 install -m 644 LICENSE "$pkg/LICENSE"
 install -m 644 THIRD_PARTY.md "$pkg/THIRD_PARTY.md"
 install -m 644 LICENSE "$pkg/share/starkad/LICENSE"

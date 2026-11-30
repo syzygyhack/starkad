@@ -1,6 +1,6 @@
 # Security policy
 
-Starkad is a beta desktop application that can run user-installed plugins and
+Starkad is an alpha desktop application that can run user-installed plugins and
 system commands with your user permissions. Treat plugins and command actions
 as code you chose to trust.
 
@@ -11,9 +11,10 @@ Please use GitHub's private security advisory flow for
 
 https://github.com/syzygyhack/starkad/security/advisories/new
 
-Do not open a public issue for a suspected vulnerability, and do not attach
-live credentials, tokens or an unsanitized configuration. A minimal reproducer
-and the `--doctor` output are usually enough.
+If that flow is unavailable, open a minimal public issue asking for a private
+contact channel; do not include exploit details, live credentials, tokens or an
+unsanitized configuration in the issue. A minimal reproducer and the
+`--doctor` output are usually enough once a private channel is established.
 
 ## Scope
 
