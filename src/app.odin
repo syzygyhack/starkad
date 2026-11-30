@@ -3408,8 +3408,16 @@ install_manifest_usable :: proc(dir: string) -> bool {
 		}
 		o: O
 		if json.unmarshal(od, &o) == nil {
-			if len(o.CodePath) > 0 || len(o.CodePathLin) > 0 { has_code = true }
-			if len(o.actions) > 0 || len(o.Actions) > 0 { has_actions = true }
+			if val, perr := json.parse_bytes(od); perr == .None {
+				defer json.destroy_value(val)
+				if obj, is_obj := val.(json.Object); is_obj {
+					had_code := false
+					if _, ok := obj["CodePathLin"]; ok { had_code = true; has_code = len(o.CodePathLin) > 0 }
+					if _, ok := obj["CodePath"]; ok && !had_code { has_code = len(o.CodePath) > 0 }
+					if _, ok := obj["Actions"]; ok { has_actions = len(o.Actions) > 0 }
+					if _, ok := obj["actions"]; ok { has_actions = len(o.actions) > 0 }
+				}
+			}
 		}
 	}
 	return has_code && has_actions
@@ -3419,9 +3427,13 @@ install_manifest_usable :: proc(dir: string) -> bool {
 install_manifest_id :: proc(dir: string) -> string {
 	data, err := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.json", dir), context.temp_allocator)
 	if err != nil { return "" }
-	M :: struct { id: string `json:"id"`, UUID: string `json:"UUID"` }
+	M :: struct { id: string `json:"id"`, UUID: string `json:"UUID"`, command: []string `json:"command"` }
 	m: M
 	if json.unmarshal(data, &m) != nil { return "" }
+	if len(m.command) > 0 {
+		if len(m.id) > 0 { return m.id }
+		return m.UUID
+	}
 	if od, oerr := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.linux.json", dir), context.temp_allocator); oerr == nil {
 		O :: struct { id: string `json:"id"`, UUID: string `json:"UUID"` }
 		o: O
@@ -3619,7 +3631,8 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 	if len(strings.trim_space(src)) == 0 {
 		return false, "No plugin source given"
 	}
-	if strings.has_prefix(strings.to_lower(strings.trim_space(src)), "http://") {
+	lower_src := strings.to_lower(strings.trim_space(src))
+	if strings.contains(lower_src, "://") && !strings.has_prefix(lower_src, "https://") {
 		return false, "Plugin downloads must use https"
 	}
 	dest_root := app.plugin_dir
@@ -3667,7 +3680,7 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 		work = src
 	} else {
 		repo := fmt.tprintf("%s/repo", tmp)
-		if !run_sync([]string{"git", "-c", "protocol.http.allow=never", "-c", "http.followRedirects=false", "clone", "--depth", "1", "--", src, repo}) {
+		if !run_sync([]string{"git", "-c", "protocol.http.allow=never", "-c", "protocol.git.allow=never", "-c", "http.followRedirects=false", "clone", "--depth", "1", "--", src, repo}) {
 			return false, "git clone failed"
 		}
 		work = repo
@@ -4537,6 +4550,8 @@ app_poll_mute :: proc(app: ^App) {
 		m_ok, o_ok = app.mute_cache_mic_valid, app.mute_cache_speaker_valid
 		sync.mutex_unlock(&app.mute_cache_mutex)
 		changed := false
+		if !m_ok { if v, ok := actions.mute_state_native("mic"); ok { m = v; m_ok = true } }
+		if !o_ok { if v, ok := actions.mute_state_native("speaker"); ok { o = v; o_ok = true } }
 		if m_ok && m != app.mute_mic { app.mute_mic = m; changed = true }
 		if o_ok && o != app.mute_speaker { app.mute_speaker = o; changed = true }
 		if changed {

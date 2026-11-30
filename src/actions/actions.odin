@@ -1310,7 +1310,7 @@ mute_state_cli_ok :: proc(target: string) -> (bool, bool) {
 		out := run_capture([]string{"wpctl", "get-volume", dev})
 		defer if len(out) > 0 { delete(out) }
 		if len(out) == 0 { return false, false }
-		return strings.contains(out, "MUTED"), true
+		if strings.contains(out, "Volume") || strings.contains(out, "MUTED") { return strings.contains(out, "MUTED"), true }
 	}
 	if have_tool("pactl") {
 		args := microphone ? []string{"pactl", "get-source-mute", "@DEFAULT_SOURCE@"} : []string{"pactl", "get-sink-mute", "@DEFAULT_SINK@"}
@@ -1319,14 +1319,14 @@ mute_state_cli_ok :: proc(target: string) -> (bool, bool) {
 		if len(out) == 0 { return false, false }
 		lower := strings.to_lower(out)
 		defer delete(lower)
-		return strings.contains(lower, "yes"), true
+		if strings.contains(lower, "mute:") { return strings.contains(lower, "yes"), true }
 	}
 	if have_tool("amixer") {
 		dev := microphone ? "Capture" : "Master"
 		out := run_capture([]string{"amixer", "-D", "pulse", "get", dev})
 		defer if len(out) > 0 { delete(out) }
 		if len(out) == 0 { return false, false }
-		return strings.contains(out, "[off]"), true
+		if strings.contains(out, "[off]") || strings.contains(out, "[on]") { return strings.contains(out, "[off]"), true }
 	}
 	return false, false
 }
