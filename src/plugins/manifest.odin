@@ -146,7 +146,7 @@ set_bridge_path :: proc(path: string) {
 
 @(private)
 resolve_icon :: proc(dir, icon: string) -> string {
-	if len(icon) == 0 { return "puzzle" }
+	if len(icon) == 0 { return strings.clone("puzzle") }
 	base := icon
 	if !strings.has_prefix(base, "/") {
 		base = fmt.tprintf("%s/%s", dir, icon)
@@ -158,7 +158,7 @@ resolve_icon :: proc(dir, icon: string) -> string {
 			return strings.clone(cand)
 		}
 	}
-	return "puzzle"
+	return strings.clone("puzzle")
 }
 
 @(private)
@@ -234,30 +234,31 @@ elgato_to_native :: proc(dir: string, em: Elgato_Manifest) -> (Plugin_Manifest, 
 		return {}, false
 	}
 	m := Plugin_Manifest {
-		id = em.UUID,
-		name = em.Name,
-		version = em.Version,
-		author = em.Author,
-		description = em.Description,
+		id = strings.clone(em.UUID),
+		name = strings.clone(em.Name),
+		version = strings.clone(em.Version),
+		author = strings.clone(em.Author),
+		description = strings.clone(em.Description),
 		property_inspector = strings.clone(em.PropertyInspectorPath),
 	}
 	m.command = make([]string, 3)
-	m.command[0] = "python3"
-	m.command[1] = bridge_path
+	m.command[0] = strings.clone("python3")
+	m.command[1] = strings.clone(bridge_path)
 	abs := dir
 	if !strings.has_prefix(abs, "/") {
 		cwd, _ := os.get_working_directory(context.allocator)
 		abs = fmt.tprintf("%s/%s", cwd, dir)
 	}
-	m.command[2] = abs
+	m.command[2] = strings.clone(abs)
+	if abs != dir { delete(abs) }
 	m.actions = make([]Plugin_Action_Info, len(em.Actions))
 	for a, i in em.Actions {
 		m.actions[i] = Plugin_Action_Info {
-			id = a.UUID,
-			name = a.Name,
+			id = strings.clone(a.UUID),
+			name = strings.clone(a.Name),
 			icon = resolve_icon(dir, a.Icon),
-			description = a.Tooltip,
-			default_style = "icon_label",
+			description = strings.clone(a.Tooltip),
+			default_style = strings.clone("icon_label"),
 			property_inspector = strings.clone(a.PropertyInspectorPath),
 		}
 	}

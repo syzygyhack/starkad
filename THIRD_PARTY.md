@@ -11,11 +11,10 @@ in `assets/fonts/OFL.txt`.
 
 ## Elgato sample plugins and Stream Deck SDK
 
-`plugins/com.elgato.hello-world.sdPlugin/` and
-`plugins/com.elgato.lightsout.sdPlugin/` are Elgato sample plugins. Their
+`plugins/com.elgato.hello-world.sdPlugin/` is an Elgato sample plugin. Its
 bundled Stream Deck SDK and plugin code carry the MIT license notice,
-Copyright (c) Corsair Memory Inc. They are included as compatibility examples;
-they are not required for Starkad to build or run.
+Copyright (c) Corsair Memory Inc. It is included as a compatibility example and
+is not required for Starkad to build or run.
 
 ## stb
 

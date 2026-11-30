@@ -24,7 +24,9 @@ mkdir -p "$pkg/bin" "$pkg/share/starkad" \
 
 install -m 755 starkad "$pkg/bin/starkad"
 # Ship only tracked release inputs, never stray local plugins, secrets or assets.
-git ls-files -z -- assets plugins docs extensions | tar --null -T - -cf - | tar -xf - -C "$pkg/share/starkad"
+git ls-files -z -- assets plugins docs extensions > "$stage_root/release-files"
+tar --null -T "$stage_root/release-files" -cf "$stage_root/release-inputs.tar"
+tar -xf "$stage_root/release-inputs.tar" -C "$pkg/share/starkad"
 find "$pkg/share/starkad/plugins" -type d -name __pycache__ -prune -exec rm -rf {} +
 find "$pkg/share/starkad/plugins" -name '*.pyc' -delete
 install -m 644 roadmap.md "$pkg/share/starkad/roadmap.md"
