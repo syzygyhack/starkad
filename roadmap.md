@@ -77,4 +77,4 @@ Ordered by leverage, not effort:
 
 Close the beta2 checklist, run `tests/run_all.sh`, `tests/package_test.sh`, the
 bridge test and `odin check -vet`, then take the final Settings/inspector/
-trigger/plugin screenshots and get a Codex go/no-go.
+trigger/plugin screenshots and complete the independent release review.

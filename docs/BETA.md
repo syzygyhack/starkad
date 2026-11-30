@@ -62,7 +62,7 @@ unreadable” and shows the udev instruction when permissions are the problem.
 10. Close the window; confirm the process and deck stay alive. Reopen from the
     desktop entry, tray or binary. Quit from Settings or `Ctrl+Q`.
 11. Run `./bin/starkad --help`, `--screenshot /tmp/starkad.png --no-device` and
-    `--selftest` (134 checks).
+    `--selftest` (195 checks).
 12. Back up from **Import & Export → Configuration Backup**, or use
     `--backup-config`; restore with `--restore-config` while the editor is
     closed. Check releases with `--check-update`.
