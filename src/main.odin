@@ -61,9 +61,14 @@ Version_Info :: struct {
 
 parse_version :: proc(text: string) -> (v: Version_Info, ok: bool) {
 	s := strings.trim_prefix(strings.trim_space(text), "v")
-	if i := strings.index(s, "+"); i >= 0 { s = s[:i] }
+	if len(s) == 0 { return v, false }
+	if i := strings.index(s, "+"); i >= 0 {
+		if i == len(s) - 1 { return v, false }
+		s = s[:i]
+	}
 	core := s
 	if i := strings.index(s, "-"); i >= 0 {
+		if i == len(s) - 1 { return v, false }
 		core = s[:i]
 		v.pre = s[i + 1:]
 	}
@@ -143,6 +148,8 @@ ui_selftest :: proc(app: ^App) -> bool {
 	check(!version_newer("0.2.0-beta1", "0.2.0-beta2"), "older beta is not newer", &pass, &fail)
 	check(version_newer("0.2.0", "0.2.0-beta2"), "stable beats beta", &pass, &fail)
 	check(!version_newer("0.1.9", "0.2.0-beta2"), "older stable is not newer", &pass, &fail)
+	check(!version_newer("0.2.0-beta1+build", "0.2.0-beta2"), "build metadata is ignored", &pass, &fail)
+	check(!version_newer("0.2.0-", "0.2.0-beta2"), "empty prerelease is rejected", &pass, &fail)
 	click :: proc(app: ^App, x, y: f32) {
 		app.mouse_x = int(x)
 		app.mouse_y = int(y)
@@ -1309,10 +1316,14 @@ main :: proc() {
 		}
 		best := ""
 		fetched := false
+		incomplete := false
 		for page in 1 ..= 5 {
 			url := fmt.tprintf("https://api.github.com/repos/syzygyhack/starkad/releases?per_page=100&page=%d", page)
 			data := actions.run_capture([]string{"curl", "-fsSL", "--max-time", "6", url}, 8.0)
-			if len(data) == 0 { break }
+			if len(data) == 0 {
+				if page > 1 { incomplete = true }
+				break
+			}
 			fetched = true
 			releases: []Release_Info
 			if json.unmarshal(transmute([]u8)data, &releases) != nil {
@@ -1328,6 +1339,11 @@ main :: proc() {
 			count := len(releases)
 			delete(data)
 			if count < 100 { break }
+			if page == 5 { incomplete = true }
+		}
+		if incomplete {
+			fmt.println("Check updates: release list incomplete; try again later")
+			return
 		}
 		if !fetched {
 			fmt.println("Check updates: no release metadata available")

@@ -57,7 +57,7 @@ Section: utils
 Priority: optional
 Architecture: $debarch
 Maintainer: syzygyhack <syzygyhack@users.noreply.github.com>
-Installed-Size: $(du -sk "$root" | awk '{print $1}')
+Installed-Size: $(find "$root" -type f -printf '%s\n' | awk '{ s += $1 } END { print int((s + 1023) / 1024) }')
 Depends: libsdl2-2.0-0, libx11-6, libxtst6, libxss1, libpulse0, libdbus-1-3, libasound2t64, libxkbcommon0, python3
 Recommends: nodejs, npm, ffmpeg, ydotool, python3-gi, gir1.2-webkit2-4.1
 Homepage: https://github.com/syzygyhack/starkad

@@ -76,8 +76,7 @@ Report issues with:
   - Debian version, GNOME version, X11 or Wayland
   - Stream Deck model and firmware
   - exact command and terminal output
-  - ${XDG_CACHE_HOME:-~/.cache}/starkad logs and a minimal config excerpt
-    with secrets removed
+  - ~/.cache/starkad logs and a minimal config excerpt with secrets removed
 EOF
 
 # Normalize the staged tree before archiving. Never ship builder ownership or
