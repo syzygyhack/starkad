@@ -3247,11 +3247,12 @@ ensure_code_built_for :: proc(mf: string) -> bool {
 	// The Linux overlay may replace either entry point. Mirror the bridge's
 	// presence-based merge so the build and runtime choose the same path.
 	overlay_path := fmt.tprintf("%s/manifest.linux.json", dir)
+	ov: plugins.Elgato_Manifest
+	ov_loaded := false
 	if overlay_data, oerr := os.read_entire_file_from_path(overlay_path, context.allocator); oerr == nil {
 		defer delete(overlay_data)
-		ov: plugins.Elgato_Manifest
 		if json.unmarshal(overlay_data, &ov) == nil {
-			defer plugins.free_elgato_manifest(&ov)
+			ov_loaded = true
 			if overlay_value, perr := json.parse_bytes(overlay_data); perr == .None {
 				defer json.destroy_value(overlay_value)
 				if obj, is_obj := overlay_value.(json.Object); is_obj {
@@ -3261,6 +3262,7 @@ ensure_code_built_for :: proc(mf: string) -> bool {
 			}
 		}
 	}
+	if ov_loaded { defer plugins.free_elgato_manifest(&ov) }
 	effective := code_lin
 	if len(effective) == 0 { effective = code }
 	if len(effective) == 0 {
@@ -3393,7 +3395,18 @@ install_manifest_usable :: proc(dir: string) -> bool {
 	m: M
 	if json.unmarshal(data, &m) != nil { return false }
 	if len(m.id) == 0 && len(m.UUID) == 0 { return false }
-	return len(m.command) > 0 || len(m.CodePath) > 0 || len(m.CodePathLin) > 0 || len(m.actions) > 0 || len(m.Actions) > 0
+	return len(m.command) > 0 || len(m.CodePath) > 0 || len(m.CodePathLin) > 0
+}
+
+@(private)
+install_manifest_id :: proc(dir: string) -> string {
+	data, err := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.json", dir), context.temp_allocator)
+	if err != nil { return "" }
+	M :: struct { id: string `json:"id"`, UUID: string `json:"UUID"` }
+	m: M
+	if json.unmarshal(data, &m) != nil { return "" }
+	if len(m.UUID) > 0 { return m.UUID }
+	return m.id
 }
 
 @(private)
@@ -3412,6 +3425,21 @@ install_plugin_tree :: proc(dest_root, name, src: string, allow_replace := false
 	}
 	if !install_manifest_usable(stage) {
 		return false, "Plugin copy has no usable manifest"
+	}
+	id := install_manifest_id(stage)
+	if len(id) > 0 {
+		if dirf, derr := os.open(dest_root, {.Read}); derr == nil {
+			dirs, _ := os.read_directory(dirf, -1, context.temp_allocator)
+			_ = os.close(dirf)
+			for fi in dirs {
+				if fi.type != .Directory || strings.has_prefix(fi.name, ".") { continue }
+				other := fmt.tprintf("%s/%s", dest_root, fi.name)
+				if other == dest { continue }
+				if install_manifest_id(other) == id {
+					return false, fmt.tprintf("Plugin ID %s is already installed in %s", id, fi.name)
+				}
+			}
+		}
 	}
 	had_old := os.exists(dest)
 	if had_old && !allow_replace {
@@ -3600,10 +3628,8 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 			downloaded := false
 			if tool_exists("curl") {
 				downloaded = run_sync([]string{"curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "-o", archive, "--", src})
-			} else if tool_exists("wget") {
-				downloaded = run_sync([]string{"wget", "--https-only", "-q", "-O", archive, "--", src})
 			}
-			if !downloaded { return false, "Download failed (need curl or wget)" }
+			if !downloaded { return false, "Download failed; install curl for HTTPS plugin downloads" }
 		}
 		unpack := fmt.tprintf("%s/unpacked", tmp)
 		_ = os.make_directory_all(unpack)
@@ -4493,11 +4519,11 @@ app_poll_mute :: proc(app: ^App) {
 	}
 	m, m_ok := actions.mute_state_native("mic")
 	o, o_ok := actions.mute_state_native("speaker")
-	if !m_ok && !o_ok {
+	if !m_ok || !o_ok {
 		if app.mute_worker == nil && !app.diagnostic {
 			app.mute_worker = thread.create_and_start_with_data(rawptr(app), app_mute_worker, self_cleanup = false)
 		}
-		return
+		if !m_ok && !o_ok { return }
 	}
 	changed := false
 	if m_ok && m != app.mute_mic { app.mute_mic = m; changed = true }

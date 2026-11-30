@@ -328,6 +328,7 @@ load_plugins :: proc(dir: string) -> ^Plugin_Host {
 		jerr := json.unmarshal(data, &manifest)
 		dir_abs := fmt.tprintf("%s/%s", dir, fi.name)
 		if jerr != nil || len(manifest.id) == 0 || len(manifest.command) == 0 {
+			free_native_manifest(&manifest)
 			em, eok := load_elgato_manifest(dir_abs, data)
 			if eok {
 				if converted, ok := elgato_to_native(dir_abs, em); ok {
@@ -432,6 +433,10 @@ plugin_find_action :: proc(p: ^Plugin, action_id: string) -> (Plugin_Action_Info
 // destroy_host stops the plugin processes and releases the host record.
 // Plugin-internal maps are left to process teardown; this removes the
 // per-reload host allocation and plugin records without risking a use-after-free.
+free_native_manifest :: proc(m: ^Plugin_Manifest) {
+	free_manifest(m)
+}
+
 @(private)
 free_manifest :: proc(m: ^Plugin_Manifest) {
 	if len(m.id) > 0 { delete(m.id) }
