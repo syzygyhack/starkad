@@ -45,6 +45,7 @@ MAX_HANDSHAKE = 16 * 1024
 MAX_FRAME = 1024 * 1024
 MAX_RX_BUFFER = 2 * MAX_FRAME
 MAX_STDIN_LINE = 1024 * 1024
+MAX_SETTINGS_JSON = 64 * 1024
 MAX_OUTBOX = 256
 MAX_INSPECTOR_CONNECTIONS = 16
 INSPECTOR_AUTH_TIMEOUT = 10.0
@@ -1097,6 +1098,9 @@ class Bridge:
             return
         if event == "setSettings":
             settings = settings_object(payload.get("settings", payload))
+            if len(json.dumps(settings, separators=(",", ":"))) > MAX_SETTINGS_JSON:
+                log("setSettings exceeds 64 KiB; update dropped")
+                return
             if context:
                 settings_message = None
                 with self.pi_lock:

@@ -513,7 +513,10 @@ handle_plugin_line :: proc(p: ^Plugin, line: string) {
 			plugin_mark_dirty(p.host)
 		}
 	} else if kind == "set_settings" {
-		if len(msg.settings_json) > 64 * 1024 { return }
+		if len(msg.settings_json) > 64 * 1024 {
+			fmt.eprintln("starkad: plugin", p.manifest.id, "settings exceed 64 KiB; update dropped")
+			return
+		}
 		sync.mutex_lock(&p.mutex)
 		if _, owned := p.contexts[msg.ctx]; !owned {
 			sync.mutex_unlock(&p.mutex)
