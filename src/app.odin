@@ -3395,16 +3395,17 @@ install_manifest_usable :: proc(dir: string) -> bool {
 	}
 	m: M
 	if json.unmarshal(data, &m) != nil { return false }
-	if len(m.command) > 0 && len(m.id) > 0 { return true }
+	if len(m.command) > 0 && len(m.command[0]) > 0 && len(m.id) > 0 { return true }
 	effective_id := m.UUID
 	lin := m.CodePathLin
 	code := m.CodePath
 	has_actions := len(m.Actions) > 0 || len(m.actions) > 0
 	if od, oerr := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.linux.json", dir), context.temp_allocator); oerr == nil {
 		O :: struct {
-			id: string `json:"id"`, UUID: string `json:"UUID"`,
+			Name: string `json:"Name"`,
+			UUID: string `json:"UUID"`,
 			CodePath: string `json:"CodePath"`, CodePathLin: string `json:"CodePathLin"`,
-			actions: []struct{} `json:"actions"`, Actions: []struct{} `json:"Actions"`,
+			Actions: []struct{} `json:"Actions"`,
 		}
 		o: O
 		if json.unmarshal(od, &o) == nil {
@@ -3412,17 +3413,21 @@ install_manifest_usable :: proc(dir: string) -> bool {
 				defer json.destroy_value(val)
 				if obj, is_obj := val.(json.Object); is_obj {
 					if _, has_uuid := obj["UUID"]; has_uuid { effective_id = o.UUID }
-					else if _, has_id := obj["id"]; has_id { effective_id = o.id }
 					if _, ok := obj["CodePathLin"]; ok { lin = o.CodePathLin }
 					if _, ok := obj["CodePath"]; ok { code = o.CodePath }
 					if _, has_actions_upper := obj["Actions"]; has_actions_upper { has_actions = len(o.Actions) > 0 }
-					else if _, has_actions_lower := obj["actions"]; has_actions_lower { has_actions = len(o.actions) > 0 }
 				}
 			}
 		}
 	}
 	if len(effective_id) == 0 { return false }
-	return (len(lin) > 0 || len(code) > 0) && has_actions
+	if !has_actions { return false }
+	effective := lin
+	if len(effective) == 0 { effective = code }
+	if len(effective) > 0 {
+		if info, serr := os.stat(fmt.tprintf("%s/%s", dir, effective), context.temp_allocator); serr == nil && info.type == .Directory { return false }
+	}
+	return len(effective) > 0
 }
 
 @(private)
@@ -3434,7 +3439,7 @@ install_manifest_id :: proc(dir: string) -> string {
 	if json.unmarshal(data, &m) != nil { return "" }
 	if len(m.command) > 0 && len(m.id) > 0 { return m.id }
 	if od, oerr := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.linux.json", dir), context.temp_allocator); oerr == nil {
-		O :: struct { id: string `json:"id"`, UUID: string `json:"UUID"` }
+		O :: struct { Name: string `json:"Name"`, UUID: string `json:"UUID"` }
 		o: O
 		if json.unmarshal(od, &o) == nil {
 			if len(o.UUID) > 0 { return o.UUID }
@@ -3630,8 +3635,10 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 		return false, "No plugin source given"
 	}
 	lower_src := strings.to_lower(strings.trim_space(src))
-	if (strings.contains(lower_src, "://") && !strings.has_prefix(lower_src, "https://")) ||
-	   strings.contains(lower_src, "git@") || strings.has_prefix(lower_src, "ssh:") {
+	if strings.contains(lower_src, "://") && !strings.has_prefix(lower_src, "https://") {
+		return false, "Plugin downloads must use https"
+	}
+	if !os.exists(src) && strings.contains(lower_src, ":") {
 		return false, "Plugin downloads must use https"
 	}
 	dest_root := app.plugin_dir
