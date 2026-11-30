@@ -105,6 +105,11 @@ jobs:
             python3 python3-gi python3-dbus nodejs npm ffmpeg \
             libglib2.0-bin xdg-utils dbus xvfb xauth
 
+      - name: Verify checkout
+        run: |
+          git rev-parse --show-toplevel
+          git ls-files | head -3
+
       - name: Install Odin
         run: |
           archive="$RUNNER_TEMP/odin.tar.gz"
