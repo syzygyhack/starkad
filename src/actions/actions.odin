@@ -1303,6 +1303,34 @@ mute_state_cli_probe :: proc(target: string) -> bool {
 	return mute_state_cli(target)
 }
 
+mute_state_cli_ok :: proc(target: string) -> (bool, bool) {
+	microphone := target == "mic"
+	if have_tool("wpctl") {
+		dev := microphone ? "@DEFAULT_AUDIO_SOURCE@" : "@DEFAULT_AUDIO_SINK@"
+		out := run_capture([]string{"wpctl", "get-volume", dev})
+		defer if len(out) > 0 { delete(out) }
+		if len(out) == 0 { return false, false }
+		return strings.contains(out, "MUTED"), true
+	}
+	if have_tool("pactl") {
+		args := microphone ? []string{"pactl", "get-source-mute", "@DEFAULT_SOURCE@"} : []string{"pactl", "get-sink-mute", "@DEFAULT_SINK@"}
+		out := run_capture(args)
+		defer if len(out) > 0 { delete(out) }
+		if len(out) == 0 { return false, false }
+		lower := strings.to_lower(out)
+		defer delete(lower)
+		return strings.contains(lower, "yes"), true
+	}
+	if have_tool("amixer") {
+		dev := microphone ? "Capture" : "Master"
+		out := run_capture([]string{"amixer", "-D", "pulse", "get", dev})
+		defer if len(out) > 0 { delete(out) }
+		if len(out) == 0 { return false, false }
+		return strings.contains(out, "[off]"), true
+	}
+	return false, false
+}
+
 native_audio_available :: proc() -> bool {
 	c := detect_capabilities()
 	return c.volume == "libpulse" || pulse.connected()

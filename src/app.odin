@@ -135,6 +135,8 @@ App :: struct {
 	mute_cache_mutex: sync.Mutex,
 	mute_cache_mic: bool,
 	mute_cache_speaker: bool,
+	mute_cache_mic_valid: bool,
+	mute_cache_speaker_valid: bool,
 	mute_cache_valid: bool,
 	caps_worker: ^thread.Thread,
 	caps_worker_stop: i32,
@@ -3238,6 +3240,7 @@ ensure_code_built_for :: proc(mf: string) -> bool {
 	defer delete(data)
 	em: plugins.Elgato_Manifest
 	if json.unmarshal(data, &em) != nil {
+		plugins.free_elgato_manifest(&em)
 		return false
 	}
 	defer plugins.free_elgato_manifest(&em)
@@ -3248,11 +3251,10 @@ ensure_code_built_for :: proc(mf: string) -> bool {
 	// presence-based merge so the build and runtime choose the same path.
 	overlay_path := fmt.tprintf("%s/manifest.linux.json", dir)
 	ov: plugins.Elgato_Manifest
-	ov_loaded := false
+	defer plugins.free_elgato_manifest(&ov)
 	if overlay_data, oerr := os.read_entire_file_from_path(overlay_path, context.allocator); oerr == nil {
 		defer delete(overlay_data)
 		if json.unmarshal(overlay_data, &ov) == nil {
-			ov_loaded = true
 			if overlay_value, perr := json.parse_bytes(overlay_data); perr == .None {
 				defer json.destroy_value(overlay_value)
 				if obj, is_obj := overlay_value.(json.Object); is_obj {
@@ -3262,7 +3264,6 @@ ensure_code_built_for :: proc(mf: string) -> bool {
 			}
 		}
 	}
-	if ov_loaded { defer plugins.free_elgato_manifest(&ov) }
 	effective := code_lin
 	if len(effective) == 0 { effective = code }
 	if len(effective) == 0 {
@@ -3395,7 +3396,23 @@ install_manifest_usable :: proc(dir: string) -> bool {
 	m: M
 	if json.unmarshal(data, &m) != nil { return false }
 	if len(m.id) == 0 && len(m.UUID) == 0 { return false }
-	return len(m.command) > 0 || len(m.CodePath) > 0 || len(m.CodePathLin) > 0
+	if len(m.command) > 0 { return true }
+	has_code := len(m.CodePath) > 0 || len(m.CodePathLin) > 0
+	has_actions := len(m.actions) > 0 || len(m.Actions) > 0
+	if od, oerr := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.linux.json", dir), context.temp_allocator); oerr == nil {
+		O :: struct {
+			CodePath: string `json:"CodePath"`,
+			CodePathLin: string `json:"CodePathLin"`,
+			actions: []struct{} `json:"actions"`,
+			Actions: []struct{} `json:"Actions"`,
+		}
+		o: O
+		if json.unmarshal(od, &o) == nil {
+			if len(o.CodePath) > 0 || len(o.CodePathLin) > 0 { has_code = true }
+			if len(o.actions) > 0 || len(o.Actions) > 0 { has_actions = true }
+		}
+	}
+	return has_code && has_actions
 }
 
 @(private)
@@ -3405,6 +3422,14 @@ install_manifest_id :: proc(dir: string) -> string {
 	M :: struct { id: string `json:"id"`, UUID: string `json:"UUID"` }
 	m: M
 	if json.unmarshal(data, &m) != nil { return "" }
+	if od, oerr := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.linux.json", dir), context.temp_allocator); oerr == nil {
+		O :: struct { id: string `json:"id"`, UUID: string `json:"UUID"` }
+		o: O
+		if json.unmarshal(od, &o) == nil {
+			if len(o.UUID) > 0 { return o.UUID }
+			if len(o.id) > 0 { return o.id }
+		}
+	}
 	if len(m.UUID) > 0 { return m.UUID }
 	return m.id
 }
@@ -3642,7 +3667,7 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 		work = src
 	} else {
 		repo := fmt.tprintf("%s/repo", tmp)
-		if !run_sync([]string{"git", "clone", "--depth", "1", "--", src, repo}) {
+		if !run_sync([]string{"git", "-c", "protocol.http.allow=never", "-c", "http.followRedirects=false", "clone", "--depth", "1", "--", src, repo}) {
 			return false, "git clone failed"
 		}
 		work = repo
@@ -4477,12 +4502,12 @@ app_has_mute_actions :: proc(app: ^App) -> bool {
 app_mute_worker :: proc(data: rawptr) {
 	app := (^App)(data)
 	for sync.atomic_load(&app.mute_worker_stop) == 0 {
-		m := actions.mute_state_cli_probe("mic")
-		o := actions.mute_state_cli_probe("speaker")
+		m, m_ok: bool = actions.mute_state_cli_ok("mic")
+		o, o_ok: bool = actions.mute_state_cli_ok("speaker")
 		sync.mutex_lock(&app.mute_cache_mutex)
-		app.mute_cache_mic = m
-		app.mute_cache_speaker = o
-		app.mute_cache_valid = true
+		if m_ok { app.mute_cache_mic = m; app.mute_cache_mic_valid = true }
+		if o_ok { app.mute_cache_speaker = o; app.mute_cache_speaker_valid = true }
+		app.mute_cache_valid = app.mute_cache_mic_valid || app.mute_cache_speaker_valid
 		sync.mutex_unlock(&app.mute_cache_mutex)
 		time.sleep(2 * time.Second)
 	}
@@ -4505,20 +4530,27 @@ app_poll_mute :: proc(app: ^App) {
 	if app.mute_worker != nil {
 		m: bool
 		o: bool
-		valid := false
+		m_ok: bool
+		o_ok: bool
 		sync.mutex_lock(&app.mute_cache_mutex)
-		m, o, valid = app.mute_cache_mic, app.mute_cache_speaker, app.mute_cache_valid
+		m, o = app.mute_cache_mic, app.mute_cache_speaker
+		m_ok, o_ok = app.mute_cache_mic_valid, app.mute_cache_speaker_valid
 		sync.mutex_unlock(&app.mute_cache_mutex)
-		if valid && (m != app.mute_mic || o != app.mute_speaker) {
-			app.mute_mic = m
-			app.mute_speaker = o
+		changed := false
+		if m_ok && m != app.mute_mic { app.mute_mic = m; changed = true }
+		if o_ok && o != app.mute_speaker { app.mute_speaker = o; changed = true }
+		if changed {
 			clear_key_textures(&app.cache)
 			if !app.screensaver { app_render_all_device(app) }
 		}
 		return
 	}
-	m, m_ok := actions.mute_state_native("mic")
-	o, o_ok := actions.mute_state_native("speaker")
+	m: bool
+	m_ok: bool
+	o: bool
+	o_ok: bool
+	m, m_ok = actions.mute_state_native("mic")
+	o, o_ok = actions.mute_state_native("speaker")
 	if !m_ok || !o_ok {
 		if app.mute_worker == nil && !app.diagnostic {
 			app.mute_worker = thread.create_and_start_with_data(rawptr(app), app_mute_worker, self_cleanup = false)

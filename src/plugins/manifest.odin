@@ -197,6 +197,7 @@ replace_string :: proc(dst: ^string, value: string) {
 load_elgato_manifest :: proc(dir: string, data: []u8) -> (Elgato_Manifest, bool) {
 	em: Elgato_Manifest
 	if json.unmarshal(data, &em) != nil {
+		free_elgato_manifest(&em)
 		return {}, false
 	}
 	overlay_path := fmt.tprintf("%s/manifest.linux.json", dir)
@@ -227,6 +228,8 @@ load_elgato_manifest :: proc(dir: string, data: []u8) -> (Elgato_Manifest, bool)
 						ov.Actions = nil
 					}
 					free_elgato_strings(&ov)
+				} else {
+					free_elgato_manifest(&ov)
 				}
 			}
 		}
