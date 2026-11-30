@@ -92,6 +92,11 @@ jobs:
       ODIN_SHA256: 65c9f6e97d6f8a30930e151f270ce5aeaa98fe8b2ba49fe067394e2af04f7618
       DEBIAN_FRONTEND: noninteractive
     steps:
+      - name: Install git
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
       - name: Check out
         uses: actions/checkout@v4
 
@@ -104,15 +109,6 @@ jobs:
             libdbus-1-3 libasound2t64 libxkbcommon0 \
             python3 python3-gi python3-dbus nodejs npm ffmpeg \
             libglib2.0-bin xdg-utils dbus xvfb xauth
-
-      - name: Verify checkout
-        run: |
-          pwd
-          env | grep -E '^(GIT|GITHUB_WORKSPACE)' || true
-          ls -la | head
-          ls -ld "$GITHUB_WORKSPACE/.git" || true
-          git -C "$GITHUB_WORKSPACE" rev-parse --show-toplevel
-          git -C "$GITHUB_WORKSPACE" ls-files | head -3
 
       - name: Install Odin
         run: |
