@@ -3395,11 +3395,14 @@ install_manifest_usable :: proc(dir: string) -> bool {
 	}
 	m: M
 	if json.unmarshal(data, &m) != nil { return false }
-	if len(m.command) > 0 && len(m.command[0]) > 0 && len(m.id) > 0 { return true }
+	if len(m.command) > 0 {
+		if len(m.command[0]) == 0 { return false }
+		if len(m.id) > 0 { return true }
+	}
 	effective_id := m.UUID
 	lin := m.CodePathLin
 	code := m.CodePath
-	has_actions := len(m.Actions) > 0 || len(m.actions) > 0
+	has_actions := len(m.Actions) > 0
 	if od, oerr := os.read_entire_file_from_path(fmt.tprintf("%s/manifest.linux.json", dir), context.temp_allocator); oerr == nil {
 		O :: struct {
 			Name: string `json:"Name"`,
@@ -3638,7 +3641,7 @@ app_install_plugin :: proc(app: ^App, src: string) -> (bool, string) {
 	if strings.contains(lower_src, "://") && !strings.has_prefix(lower_src, "https://") {
 		return false, "Plugin downloads must use https"
 	}
-	if !os.exists(src) && strings.contains(lower_src, ":") {
+	if !os.exists(src) && !strings.contains(lower_src, "://") && strings.contains(lower_src, ":") {
 		return false, "Plugin downloads must use https"
 	}
 	dest_root := app.plugin_dir

@@ -436,6 +436,8 @@ class Bridge:
                 return ""
         except ValueError:
             return ""
+        if os.path.isdir(candidate):
+            return ""
         return candidate
 
     def _globals_path(self):
