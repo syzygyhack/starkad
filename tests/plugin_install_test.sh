@@ -37,6 +37,12 @@ PY
 ./starkad --install-plugin "$tmp/source" >/dev/null
 [ -f "$tmp/plugins/com.starkad.install-test.sdPlugin/manifest.json" ]
 
+# The default policy must reject replacing an installed plugin from a different source.
+if ./starkad --install-plugin "$tmp/source" >/dev/null 2>&1; then
+  echo "plugin install silently replaced an existing plugin" >&2
+  exit 1
+fi
+
 # Reinstall from the installed destination must not delete it before copying.
 ./starkad --install-plugin "$tmp/plugins/com.starkad.install-test.sdPlugin" >/dev/null
 [ -f "$tmp/plugins/com.starkad.install-test.sdPlugin/plugin.py" ]
